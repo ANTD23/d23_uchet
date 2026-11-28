@@ -3690,10 +3690,10 @@ function attentionCalc() {
         else if (s.remaining === 1 && !c.nextSub) out.push({ tone: warned ? 'muted' : 'warn', a, text: `${nm}: пакет разовых — осталось одно занятие из ${N}${wtxt}`, sub: c.sub.id, tpl: warned ? null : 'Пакет разовых заканчивается' });
       }
       else if (s.remaining != null && !c.nextSub && !single) {
-        if (s.remaining <= 0 && (s.remaining === 0 || ne)) out.push({ tone: warned ? 'muted' : s.provSick ? 'sick' : 'bad', a, text: `${nm}: абонемент использован${s.end ? ' ' + D.ru(s.end) : ''}, нового нет${wtxt}`, tpl: warned ? null : 'Абонемент закончился', sub: c.sub.id, wait: true, ended: true, endSent: warned });
+        if (s.remaining <= 0 && (s.remaining === 0 || ne)) out.push({ tone: warned ? 'muted' : s.provSick ? 'sick' : 'bad', a, text: `${nm}: абонемент использован${s.end ? ' ' + D.ru(s.end) : ''}, нового нет${wtxt}`, tpl: warned ? null : 'Абонемент закончился', sub: c.sub.id, wait: true, ended: true, endSent: warned, endRemaining: 0 });
         else if (s.remaining > 0 && (s.remaining <= 2 || warned)) {
           const left = s.remaining === 1 ? 'осталось одно занятие' : s.remaining === 2 ? 'осталось два занятия' : s.remaining + ' ' + plural(s.remaining, 'занятие', 'занятия', 'занятий') + ' в остатке';
-          out.push({ tone: warned ? 'muted' : s.provSick ? 'sick' : s.remaining === 1 ? 'bad' : 'warn', a, text: `${nm}: ${left}${s.end ? ' (последнее ' + D.ru(s.end) + ')' : ''}${wtxt}`, tpl: warned ? null : 'Абонемент заканчивается', sub: c.sub.id, endSent: warned });
+          out.push({ tone: warned ? 'muted' : s.provSick ? 'sick' : s.remaining === 1 ? 'bad' : 'warn', a, text: `${nm}: ${left}${s.end ? ' (последнее ' + D.ru(s.end) + ')' : ''}${wtxt}`, tpl: warned ? null : 'Абонемент заканчивается', sub: c.sub.id, endSent: warned, endRemaining: s.remaining });
         }
       }
     }
@@ -3877,7 +3877,7 @@ function alertSections(list, fn) {
   const byName = (x, y) => nm(x).localeCompare(nm(y), 'ru');
   const fz = frozenNow(), fzIds = new Set(fz.map(x => x.a.id)), lz = sickLooseNow(fzIds);
   const isFz = x => x.tone === 'sick' || (x.a && fzIds.has(x.a.id) && x.tone !== 'bad');   // болезнь и всё, кроме срочного, по тем, кто болеет, — в «Заморозку»
-  const sent = list.filter(x => x.endSent).sort(byName);
+  const sent = list.filter(x => x.endSent).sort((x, y) => x.endRemaining - y.endRemaining || byName(x, y));
   const frz = list.filter(x => !x.endSent && isFz(x)).sort(byName), rest = list.filter(x => !x.endSent && !isFz(x));
   const urgent = rest.filter(x => x.tone === 'bad').sort(byName);
   const soon = rest.filter(x => x.tone === 'warn').sort(byName);
@@ -7347,7 +7347,7 @@ async function exportData(newDir) {
 }
 /* 24.10.2026: «Поделиться копией» — системное меню телефона (Яндекс Диск, Telegram, почта…). Android отправляет только «простые» типы файлов,
    поэтому там копия уходит как «…json.txt» — внутри тот же JSON, программа её загружает так же */
-const APP_VER = '28.11.2026 (v209)';   // показывается в «Данные» и на экране PIN — чтобы видеть, обновилась ли программа
+const APP_VER = '28.11.2026 (v210)';   // показывается в «Данные» и на экране PIN — чтобы видеть, обновилась ли программа
 function canShareFiles() { try { return !!(navigator.share && navigator.canShare && navigator.canShare({ files: [new File(['{}'], 'x.txt', { type: 'text/plain' })] })); } catch (e) { return false; } }
 async function shareCopy() {
   const json = await exportPayload(), name = copyName(false), android = /Android/i.test(navigator.userAgent);
