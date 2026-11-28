@@ -628,6 +628,11 @@ body.jfs .card.flat.scroll.mscroll{max-height:calc(100vh - 48px)!important;max-h
 .it.compact .ph,.it.compact .it-a{display:none} .it.compact.open .ph{display:inline} .it.compact.open .it-a{display:flex;margin-top:8px} .it.compact.open .it-t{display:block;-webkit-line-clamp:unset}
 .attn-sec[data-end-sent] .it.compact{margin-top:6px;padding-block:7px}
 .attn-sec[data-end-sent] .it.compact .it-t{display:block;overflow:visible}
+.it-remaining{display:inline-grid;place-items:center;flex:none;min-inline-size:2rem;min-block-size:1.875rem;padding:0 6px;border:1px solid var(--line);border-radius:var(--r-s);background:var(--surface-2);color:var(--ink);font-size:1.25rem;font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
+.it-sent-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.it-sent-head .it-h{min-inline-size:0;overflow-wrap:anywhere}
+.it-sent-side{display:flex;flex:none;align-self:stretch;flex-direction:column;align-items:flex-end;justify-content:space-between;gap:4px}
+.it-sent-side .notice-undo{margin-inline-start:0}
 .it-more{margin-left:auto;color:var(--ink-3);font-size:.8rem;transition:transform var(--dur)} .it.compact.open .it-more{transform:rotate(180deg)}
 @media print{.it.compact .ph,.it.compact .it-a{display:revert}}
 .done-cb{width:var(--tap);height:var(--tap);border-radius:var(--r-s);border:2px solid var(--line-strong);background:var(--surface);color:var(--ok-fill);display:inline-grid;place-items:center;cursor:pointer;font-weight:800;font-size:1.125rem;flex:none}
@@ -2695,7 +2700,7 @@ const ui = {
   holidayYears: new Set(),
   people: { q: '', group: 'все', statuses: ['занимается'], belt: 'все', sex: 'все', ageMode: 'сейчас', ageFrom: '', ageTo: '', yFrom: '', yTo: '', sort: 'name' },
   subs: { filter: 'ending', q: '', sort: 'start', dir: -1 },
-  journal: { date: null, group: '' , tab: 'session', month: null, mgroup: '', history: { open: false, from: null, to: null, page: 0 } },
+  journal: { date: null, group: '' , tab: 'month', month: null, mgroup: '', history: { open: false, from: null, to: null, page: 0 } },
   attest: { tab: 'admission', group: 'все', date: '' },
   report: { from: null, to: null },
   leads: { filter: 'active', q: '', from: null, to: null, per: 'year' },
@@ -3980,11 +3985,15 @@ function attnItem(x, compact) {
     : `<button class="done-cb" data-act="attn-done" data-key="${h(attnKey(x))}" aria-label="Сделано — убрать из списка" title="Сделано — убрать из списка, пока ситуация не изменится">✓</button>`;
   const ph = c.contact ? `<span class="ph">${telLink(c.contact)}${c.contactWho && c.contactWho !== 'сам' ? ' · ' + h(c.contactWho) : ''}</span>` : '';
   const fr = attnFresh(x);
+  const heading = `${title ? `<b>${h(title)}</b>` : ''}${fr ? '<span class="it-new">новое</span>' : ''}${ph}`;
+  const balanceLabel = x.endSent ? 'Осталось занятий: ' + x.endRemaining : '';
+  const balance = balanceLabel ? `<span class="it-remaining" title="${balanceLabel}" aria-hidden="true">${x.endRemaining}</span>` : '';
   if (compact) {                                          // 23.10.2026: «Скоро», «Можно позже», «Заморозка» — одной-двумя строками; нажатие раскрывает телефон и кнопки
     const k = attnKey(x), open = (ui.itOpen || new Set()).has(k);
-    return `<article class="it compact ${x.tone}${x.taskRef ? ' is-task' : ''}${x.ended ? ' is-ended' : ''}${/ — предупреждён \d/.test(x.text) ? ' is-warned' : ''}${open ? ' open' : ''}${fr ? ' fresh' : ''}" data-it="${h(k)}"><div class="it-c"><div class="it-cm" role="button" tabindex="0" aria-expanded="${open}" title="Показать телефон и действия"><div class="it-h">${title ? `<b>${h(title)}</b>` : ''}${fr ? '<span class="it-new">новое</span>' : ''}${ph}<span class="it-more" aria-hidden="true">▾</span></div><p class="it-t">${attnTxt(body)}</p></div>${done}${undo}</div>${actsHTML(acts)}</article>`;
+    return `<article class="it compact ${x.tone}${x.taskRef ? ' is-task' : ''}${x.ended ? ' is-ended' : ''}${/ — предупреждён \d/.test(x.text) ? ' is-warned' : ''}${open ? ' open' : ''}${fr ? ' fresh' : ''}" data-it="${h(k)}"><div class="it-c"><div class="it-cm" role="button" tabindex="0" aria-expanded="${open}" title="Показать телефон и действия"><div class="it-h">${heading}<span class="it-more" aria-hidden="true">▾</span></div><p class="it-t">${attnTxt(body)}</p></div>${done}${balance ? `<div class="it-sent-side">${balance}${undo}</div>` : undo}</div>${actsHTML(acts)}</article>`;
   }
-  return `<article class="it ${x.tone}${x.taskRef ? ' is-task' : ''}${x.ended ? ' is-ended' : ''}${/ — предупреждён \d/.test(x.text) ? ' is-warned' : ''}${fr ? ' fresh' : ''}"><div class="it-h">${title ? `<b>${h(title)}</b>` : ''}${fr ? '<span class="it-new">новое</span>' : ''}${ph}</div><p class="it-t">${attnTxt(body, undo)}</p>${actsHTML(acts, done)}</article>`;
+  const head = `<div class="it-h">${heading}</div>`;
+  return `<article class="it ${x.tone}${x.taskRef ? ' is-task' : ''}${x.ended ? ' is-ended' : ''}${/ — предупреждён \d/.test(x.text) ? ' is-warned' : ''}${fr ? ' fresh' : ''}">${balance ? `<div class="it-sent-head">${head}${balance}</div>` : head}<p class="it-t">${attnTxt(body, undo)}</p>${actsHTML(acts, done)}</article>`;
 }
 function vToday() {
   const t = ix.today, dw = D.dow(t);
@@ -7393,7 +7402,7 @@ async function exportData(newDir) {
 }
 /* 24.10.2026: «Поделиться копией» — системное меню телефона (Яндекс Диск, Telegram, почта…). Android отправляет только «простые» типы файлов,
    поэтому там копия уходит как «…json.txt» — внутри тот же JSON, программа её загружает так же */
-const APP_VER = '29.11.2026 (v214)';   // показывается в «Данные» и на экране PIN — чтобы видеть, обновилась ли программа
+const APP_VER = '29.11.2026 (v216)';   // показывается в «Данные» и на экране PIN — чтобы видеть, обновилась ли программа
 function canShareFiles() { try { return !!(navigator.share && navigator.canShare && navigator.canShare({ files: [new File(['{}'], 'x.txt', { type: 'text/plain' })] })); } catch (e) { return false; } }
 async function shareCopy() {
   const json = await exportPayload(), name = copyName(false), android = /Android/i.test(navigator.userAgent);
