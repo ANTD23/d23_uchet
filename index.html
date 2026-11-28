@@ -616,7 +616,7 @@ body.jfs .card.flat.scroll.mscroll{max-height:calc(100vh - 48px)!important;max-h
 .it-h .ph{font-size:.9375rem;color:var(--ink-2)}
 .it-t{margin:4px 0 10px;line-height:1.45}
 .it-a{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.it.fresh{background:var(--fresh);border-color:var(--fresh-line)} .it-new{font-size:.72rem;font-weight:700;letter-spacing:.02em;color:var(--fresh-ink);border:1px solid var(--fresh-line);border-radius:var(--r-pill);padding:0 7px;margin-left:6px;vertical-align:1px;white-space:nowrap} @media print{.it.fresh{background:none}.it-new{border-color:#000;color:#000}}
+.it.fresh,.pl.fresh{background:var(--fresh);border-color:var(--fresh-line)} .it-new{font-size:.72rem;font-weight:700;letter-spacing:.02em;color:var(--fresh-ink);border:1px solid var(--fresh-line);border-radius:var(--r-pill);padding:0 7px;margin-left:6px;vertical-align:1px;white-space:nowrap} @media print{.it.fresh,.pl.fresh{background:none}.it-new{border-color:#000;color:#000}}
 .it.compact{padding:8px 8px 8px 16px} .it-c{display:flex;align-items:center;gap:10px} .it-cm{flex:1;min-width:0;cursor:pointer} .it.compact .it-t{margin:2px 0 0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .it.compact .ph,.it.compact .it-a{display:none} .it.compact.open .ph{display:inline} .it.compact.open .it-a{display:flex;margin-top:8px} .it.compact.open .it-t{display:block;-webkit-line-clamp:unset}
 .it-more{margin-left:auto;color:var(--ink-3);font-size:.8rem;transition:transform var(--dur)} .it.compact.open .it-more{transform:rotate(180deg)}
@@ -921,13 +921,13 @@ details.tdet[open] > summary::after{transform:rotate(-135deg)}
 @media print{.nt-card{background:none!important;border-color:#999!important} .nt-pin,.nt-cb::after{display:none}}
 /* 19.11.2026: «абонемент закончился, нового нет» — мягкий персиковый фон */
 :root{--ended-bg:color-mix(in srgb,#E8A57E 26%,var(--surface));--ended-line:color-mix(in srgb,#D99A62 40%,var(--surface))}
-.it.is-ended,.it.is-ended.fresh,.pl.is-ended{background:var(--ended-bg)} .it.is-ended{border-color:var(--ended-line)}
-.it.is-ended .it-cm:hover,.pl.is-ended:hover{background:color-mix(in srgb,#E8A57E 34%,var(--surface))}
+.it.is-ended:not(.fresh),.pl.is-ended:not(.fresh){background:var(--ended-bg)} .it.is-ended:not(.fresh){border-color:var(--ended-line)}
+.it.is-ended:not(.fresh) .it-cm:hover,.pl.is-ended:not(.fresh):hover{background:color-mix(in srgb,#E8A57E 34%,var(--surface))}
 @media print{.it.is-ended,.pl.is-ended{background:none}}
 /* 14.11.2026: задачи на «Сегодня» — нежно-салатовый фон */
 :root{--task-bg:color-mix(in srgb,#A6DA5B 22%,var(--surface));--task-line:color-mix(in srgb,#7FB82E 45%,var(--surface))}
-.it.is-task,.it.is-task.fresh,.pl.is-task{background:var(--task-bg)} .it.is-task{border-color:var(--task-line)}
-.it.is-task .it-cm:hover,.pl.is-task:hover{background:color-mix(in srgb,#A6DA5B 30%,var(--surface))}
+.it.is-task:not(.fresh),.pl.is-task:not(.fresh){background:var(--task-bg)} .it.is-task:not(.fresh){border-color:var(--task-line)}
+.it.is-task:not(.fresh) .it-cm:hover,.pl.is-task:not(.fresh):hover{background:color-mix(in srgb,#A6DA5B 30%,var(--surface))}
 @media print{.it.is-task,.pl.is-task{background:none}}
 /* задачи (14.11.2026) */
 .cal-kind{display:grid;grid-template-columns:1fr 1fr;width:100%;max-width:360px} .cal-kind label{display:flex;align-items:center;justify-content:center;min-height:38px;border-radius:var(--r-s);font-weight:600;color:var(--ink-2);cursor:pointer;position:relative}
@@ -3973,6 +3973,8 @@ function attnItem(x, compact) {
 }
 function vToday() {
   const t = ix.today, dw = D.dow(t);
+  const all = attention();
+  attnSeenUpd(all);
   const mode = meta.todayMode === 'plan' ? 'plan' : 'urg', P = mode === 'plan' ? dayPlan() : null;   // «По срочности» или «План на день» (запоминается на устройстве)
   const hol = ix.holiday.get(t);
   const planned = db.settings.groups.filter(g => daysOn(g, t)[dw] && !g.todayOff);   // 12.11.2026: группы, скрытые с «Сегодня», — не показываем
@@ -3987,7 +3989,7 @@ function vToday() {
     }
     return `<button class="btn ${s ? '' : 'primary'}" data-act="open-session" data-date="${t}" data-group="${h(g)}"><span>${s ? h(g || 'без группы') : 'Отметить «' + h(g) + '»'}</span>${status ? `<span class="group-mark-status">${status}</span>` : ''}</button>`;
   }).join('');
-  const all = attention(), doneMap = attnDoneMap(); attnSeenUpd(all);
+  const doneMap = attnDoneMap();
   const al = all.filter(x => !doneMap[attnKey(x)]), doneAny = all.filter(x => doneMap[attnKey(x)]), done = doneAny.filter(x => doneMap[attnKey(x)] === t);   // 13.11.2026: в «Сделано» — только отмеченное сегодня; отмеченное раньше не показывается и не возвращается
   const comp = [...(db.tourneys || [])].filter(T => T.date && T.date >= t).sort((x, y) => x.date.localeCompare(y.date))[0] || db.settings.competition;   // 31.10.2026: ближайший турнир из «Турниров»
   const days = comp.date && comp.date >= t ? D.diff(t, comp.date) : null;
@@ -4043,7 +4045,7 @@ function dayPlan() {
   const seen = new Set();
   for (const x of attention()) {
     if (x.checks) continue; // чеки — ниже, по одному
-    const key = attnKey(x), it = { x, key, a: x.a || null, text: strip(x), tone: x.tone, done: isDone(key) }; seen.add(key);
+    const key = attnKey(x), it = { x, key, a: x.a || null, text: strip(x), tone: x.tone, done: isDone(key), fresh: attnFresh(x) }; seen.add(key);
     if (done[key] && !it.done && !x.recur) continue;
     place(it);
   }
@@ -4053,7 +4055,7 @@ function dayPlan() {
       if (L.length === 1) { P.todo.push(L[0]); continue; }
       const who = [...new Set(L.flatMap(it => (/\((.+)\) — поставьте/.exec(it.text) || [, ''])[1].replace(/…$/, '').split(', ')).filter(Boolean))];
       const dates = L.map(it => it.text.slice(0, 5));
-      P.todo.push({ x: { session: L[0].x.session }, key: L.map(it => it.key).join('\n'), tone: 'warn', done: L.every(it => it.done),
+      P.todo.push({ x: { session: L[0].x.session }, key: L.map(it => it.key).join('\n'), tone: 'warn', done: L.every(it => it.done), fresh: L.some(it => it.fresh && !it.done),
         text: `${g}: нет отметок в ${L.length} занятиях (${dates.join(', ')}) у ${who.slice(0, 4).join(', ')}${who.length > 4 ? '…' : ''} — поставьте «+», «н» или «б»` });
     } }
   const log = db.planLog && db.planLog.d === t ? db.planLog.items || {} : {};
@@ -4112,6 +4114,7 @@ function planRecurText(r) {
 function planRow(it) {
   const x = it.x || {}, w = planWho(it), rc = x.recur;
   const name = rc ? rc.name : w.name, text = rc ? planRecurText(rc) : it.text;
+  const fresh = it.fresh && !it.done;
   const cb = rc ? `<button class="pl-cb" data-act="op-new" data-kind="out" data-rec="${h(rc.rec)}" data-period="${rc.ym}" data-amount="${rc.amt}" title="Оплачено — внести расход"></button>`
     : it.chk ? (it.done ? '<span class="pl-cb on">✓</span>' : `<button class="pl-cb" data-act="check-mark" data-src="${h(it.chk.src)}" data-id="${h(it.chk.id)}" title="Чек выбит"></button>`)
     : it.logged ? '<span class="pl-cb on" title="Сделано">✓</span>'
@@ -4136,7 +4139,7 @@ function planRow(it) {
     x.candAnon ? `<button class="btn sm" data-act="cand-anon">Обезличить</button>` : '',
     aid ? `<a class="btn sm ghost" href="#person/${h(aid)}">Карточка</a>` : '',
   ]);
-  return `<li class="pl t-${it.tone || 'warn'}${it.done ? ' done' : ''}${x.taskRef ? ' is-task' : ''}${x.ended ? ' is-ended' : ''}">${cb}<div class="pl-b"><div class="pl-h">${name ? `<b>${h(name)}</b>` : ''}${w.phone ? ` ${telLink(w.phone)}${w.rel ? ' <span class="small muted">' + h(w.rel) + '</span>' : ''}` : ''}${it.tone === 'bad' && !it.done ? ' <span class="chip bad">срочно</span>' : ''}</div>
+  return `<li class="pl t-${it.tone || 'warn'}${it.done ? ' done' : ''}${fresh ? ' fresh' : ''}${x.taskRef ? ' is-task' : ''}${x.ended ? ' is-ended' : ''}">${cb}<div class="pl-b"><div class="pl-h">${name ? `<b>${h(name)}</b>` : ''}${fresh ? '<span class="it-new">новое</span>' : ''}${w.phone ? ` ${telLink(w.phone)}${w.rel ? ' <span class="small muted">' + h(w.rel) + '</span>' : ''}` : ''}${it.tone === 'bad' && !it.done ? ' <span class="chip bad">срочно</span>' : ''}</div>
     <div class="pl-t">${attnTxt(text)}</div>${it.done || !btns ? '' : `<div class="pl-a">${btns}</div>`}</div></li>`;
 }
 function vPlan() { meta.todayMode = 'plan'; writeMeta(); return vToday(); }   // адрес #plan — «Сегодня» с открытым планом
@@ -7344,7 +7347,7 @@ async function exportData(newDir) {
 }
 /* 24.10.2026: «Поделиться копией» — системное меню телефона (Яндекс Диск, Telegram, почта…). Android отправляет только «простые» типы файлов,
    поэтому там копия уходит как «…json.txt» — внутри тот же JSON, программа её загружает так же */
-const APP_VER = '28.11.2026 (v208)';   // показывается в «Данные» и на экране PIN — чтобы видеть, обновилась ли программа
+const APP_VER = '28.11.2026 (v209)';   // показывается в «Данные» и на экране PIN — чтобы видеть, обновилась ли программа
 function canShareFiles() { try { return !!(navigator.share && navigator.canShare && navigator.canShare({ files: [new File(['{}'], 'x.txt', { type: 'text/plain' })] })); } catch (e) { return false; } }
 async function shareCopy() {
   const json = await exportPayload(), name = copyName(false), android = /Android/i.test(navigator.userAgent);
