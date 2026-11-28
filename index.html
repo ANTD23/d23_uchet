@@ -2692,14 +2692,14 @@ const STORAGE_OK = (() => { try { localStorage.setItem('d23crm.test', '1'); loca
 let db = null, ix = null, meta = { lastExport: null, exportedRev: 0, handle: false };
 const UI_DEFAULTS = {
   people: { q: '', group: 'все', statuses: ['занимается'], belt: 'все', sex: 'все', ageMode: 'сейчас', ageFrom: '', ageTo: '', yFrom: '', yTo: '', sort: 'name' },
-  subs: { filter: 'ending', q: '', sort: 'start', dir: -1 },
+  subs: { filter: 'ending', q: '', sort: 'rem', dir: 1 },
   attest: { group: 'все', q: '', adm: 'все' },
 };
 const ui = {
   settingsOpen: new Set(),
   holidayYears: new Set(),
   people: { q: '', group: 'все', statuses: ['занимается'], belt: 'все', sex: 'все', ageMode: 'сейчас', ageFrom: '', ageTo: '', yFrom: '', yTo: '', sort: 'name' },
-  subs: { filter: 'ending', q: '', sort: 'start', dir: -1 },
+  subs: { ...UI_DEFAULTS.subs },
   journal: { date: null, group: '' , tab: 'month', month: null, mgroup: '', history: { open: false, from: null, to: null, page: 0 } },
   attest: { tab: 'admission', group: 'все', date: '' },
   report: { from: null, to: null },
@@ -7402,7 +7402,7 @@ async function exportData(newDir) {
 }
 /* 24.10.2026: «Поделиться копией» — системное меню телефона (Яндекс Диск, Telegram, почта…). Android отправляет только «простые» типы файлов,
    поэтому там копия уходит как «…json.txt» — внутри тот же JSON, программа её загружает так же */
-const APP_VER = '29.11.2026 (v216)';   // показывается в «Данные» и на экране PIN — чтобы видеть, обновилась ли программа
+const APP_VER = '29.11.2026 (v217)';   // показывается в «Данные» и на экране PIN — чтобы видеть, обновилась ли программа
 function canShareFiles() { try { return !!(navigator.share && navigator.canShare && navigator.canShare({ files: [new File(['{}'], 'x.txt', { type: 'text/plain' })] })); } catch (e) { return false; } }
 async function shareCopy() {
   const json = await exportPayload(), name = copyName(false), android = /Android/i.test(navigator.userAgent);
