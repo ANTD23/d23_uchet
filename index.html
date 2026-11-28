@@ -3349,7 +3349,7 @@ function persist(msg) {
   const result = storeDb(json, () => {
     owner.rev = revision; owner.updatedAt = updatedAt; writeRev(revision); writeMeta();
     if (db !== owner || request !== saveRequest) return;
-    saveStatus(false); render();
+    saveStatus(false); rerender();
     if (msg && prev && !skipUndo && msg !== 'Изменение отменено') undoToast(msg, () => undoTo(prev));
     else if (msg) toast(msg);
   }).catch(() => { if (db === owner && request === saveRequest) saveStatus(true); });
@@ -3629,8 +3629,8 @@ function pendWarnTxt(p) { const e = notifyState(p, 'end'); return e ? ' — пр
 function warnedOf(a) {                            // «предупреждён»: плашка горит — отметка об окончании (или об оплате у «ждём оплату») есть и не устарела, следующий не оплачен
   const c = a && ix.athCalc.get(a.id); if (!c || a.status === 'ушёл' || c.nextSub) return null;
   const p = c.pendingSub || c.sub; if (!p) return null;
-  const finished = !c.pendingSub && c.subCalc?.remaining === 0;
-  const e = notifyState(p, finished ? 'finished' : 'end'); return e && !e.stale ? { at: e.at, pend: !!c.pendingSub, finished } : null;
+  const e = c.pendingSub ? notifyState(p, 'end') : endNotice(p, c.subCalc);
+  return e && !e.stale ? { at: e.at, pend: !!c.pendingSub, finished: e.finished } : null;
 }
 function warnedIc(w, a) { const t = (a ? shortName(a) + ': ' : '') + (w ? (w.pend ? 'предупреждён об оплате' : w.finished ? 'об окончании сообщено' : 'предупреждён об окончании абонемента') + ' ' + D.ru(w.at) : '');   // нажатие — подсказка внизу (на телефоне title не показывается)
   return w ? `<span class="wn-ic" role="button" tabindex="0" data-act="mark-info" data-txt="${h(t)}" title="${h(t)}" aria-label="${h(t)}">✉</span>` : ''; }
@@ -3682,15 +3682,20 @@ function attentionCalc() {
     } else if (s) {
       const single = (+c.sub.count || 0) <= 1;
       if (s.remaining < 0 && !(c.debtDates || []).length) out.push({ tone: 'bad', a, text: `${nm}: долг ${-s.remaining} ${plural(-s.remaining, 'занятие', 'занятия', 'занятий')} сверх оплаты`, tpl: 'Долг по занятиям' });
-      const ne = notifyState(c.sub, s.remaining === 0 ? 'finished' : 'end'), warned = !!ne, wtxt = (s.provSick ? ' (' + certHint(s) + ')' : '') + (warned ? ' — предупреждён ' + D.short(ne.at) : '');
+      const ne = endNotice(c.sub, s), warned = !!ne && !ne.stale;
+      const wtxt = (s.provSick ? ' (' + certHint(s) + ')' : '') + (warned ? ' — предупреждён ' + D.short(ne.at) : ne ? ' · ранее сообщено ' + D.short(ne.at) : '');
       if (s.pkg) {                                   // пакет разовых: без дат, только остаток
         const N = subTotal(c.sub);
         if (s.remaining === 0 && !c.nextSub) out.push({ tone: warned ? 'muted' : 'warn', a, text: `${nm}: пакет разовых использован (${N} из ${N}${s.end ? ', последнее ' + D.ru(s.end) : ''}), новой оплаты нет${wtxt}`, sub: c.sub.id, tpl: warned ? null : 'Пакет разовых использован' });
-        else if (s.remaining === 1 && !c.nextSub && !warned) out.push({ tone: warned ? 'muted' : 'warn', a, text: `${nm}: пакет разовых — осталось одно занятие из ${N}${wtxt}`, sub: c.sub.id, tpl: 'Пакет разовых заканчивается' });
+        else if (s.remaining === 1 && !c.nextSub) out.push({ tone: warned ? 'muted' : 'warn', a, text: `${nm}: пакет разовых — осталось одно занятие из ${N}${wtxt}`, sub: c.sub.id, tpl: warned ? null : 'Пакет разовых заканчивается' });
       }
-      else if (s.remaining === 0 && !c.nextSub && !single) out.push({ tone: warned ? 'muted' : s.provSick ? 'sick' : 'bad', a, text: `${nm}: абонемент использован${s.end ? ' ' + D.ru(s.end) : ''}, нового нет${wtxt}`, tpl: warned ? null : 'Абонемент закончился', sub: c.sub.id, wait: true, ended: true });
-      else if (s.remaining === 1 && !c.nextSub && !single && !warned) out.push({ tone: warned ? 'muted' : s.provSick ? 'sick' : 'bad', a, text: `${nm}: осталось одно занятие${s.end ? ' (' + D.ru(s.end) + ')' : ''}${wtxt}`, tpl: 'Абонемент заканчивается', sub: c.sub.id });
-      else if (s.remaining === 2 && !c.nextSub && !single && !warned) out.push({ tone: warned ? 'muted' : s.provSick ? 'sick' : 'warn', a, text: `${nm}: осталось два занятия${s.end ? ' (последнее ' + D.ru(s.end) + ')' : ''}${wtxt}`, tpl: 'Абонемент заканчивается', sub: c.sub.id });
+      else if (s.remaining != null && !c.nextSub && !single) {
+        if (s.remaining <= 0 && (s.remaining === 0 || ne)) out.push({ tone: warned ? 'muted' : s.provSick ? 'sick' : 'bad', a, text: `${nm}: абонемент использован${s.end ? ' ' + D.ru(s.end) : ''}, нового нет${wtxt}`, tpl: warned ? null : 'Абонемент закончился', sub: c.sub.id, wait: true, ended: true, endSent: warned });
+        else if (s.remaining > 0 && (s.remaining <= 2 || warned)) {
+          const left = s.remaining === 1 ? 'осталось одно занятие' : s.remaining === 2 ? 'осталось два занятия' : s.remaining + ' ' + plural(s.remaining, 'занятие', 'занятия', 'занятий') + ' в остатке';
+          out.push({ tone: warned ? 'muted' : s.provSick ? 'sick' : s.remaining === 1 ? 'bad' : 'warn', a, text: `${nm}: ${left}${s.end ? ' (последнее ' + D.ru(s.end) + ')' : ''}${wtxt}`, tpl: warned ? null : 'Абонемент заканчивается', sub: c.sub.id, endSent: warned });
+        }
+      }
     }
     { const g = noSubGap(a); if (g && D.diff(g.end, t) >= 14) out.push({ tone: 'muted', a, text: `${nm}: не ходит 14 дней и больше после окончания абонемента (${D.ru(g.end)}), оплаты нет — поставить «приостановил» или «ушёл»?`, go: '#person/' + a.id }); }   // №34
     if (c.debtDates.length && !c.pendingSub) {
@@ -3705,7 +3710,7 @@ function attentionCalc() {
     if (c.noParentPhone) out.push({ tone: 'muted', a, text: `${nm}: нет телефона родителя` });
     // «б» без заморозки за последние 60 дней
     const fr = ix.freezesByAth.get(a.id) || [];
-    const loose = a.payPerVisit && !a.payPerVisitFrom ? [] : (ix.marks.get(a.id) || []).filter(m => m.mark === 'б' && !perVisitOn(a, m.date) && D.diff(m.date, t) <= 60 && m.date >= (db.settings.sickCheckFrom || '') && !fr.some(f => { const g = freezeRange(ix, f); return g && m.date >= g.from && m.date <= g.to; })
+    const loose = a.noSub || (a.payPerVisit && !a.payPerVisitFrom) ? [] : (ix.marks.get(a.id) || []).filter(m => m.mark === 'б' && !perVisitOn(a, m.date) && D.diff(m.date, t) <= 60 && m.date >= (db.settings.sickCheckFrom || '') && !fr.some(f => { const g = freezeRange(ix, f); return g && m.date >= g.from && m.date <= g.to; })
       && !(ix.subsByAth.get(a.id) || []).some(p => { const r = ix.subCalc.get(p.id); return r && r.pkg && r.first && r.first <= m.date && (!r.end || r.end >= m.date); }));   // №5: заморозка без абонемента не действует; в пакете разовых «б» не списывается
     // №33: «б» вскоре после окончания заморозки (до 7 дней) — скорее всего, болеет дольше: исправить дату «по» в этой заморозке
     const nearF = m => fr.map(f => ({ f, g: freezeRange(ix, f) })).filter(x => x.g && x.g.to < m.date && D.diff(x.g.to, m.date) <= 7).sort((x, y) => y.g.to.localeCompare(x.g.to))[0];
@@ -3781,7 +3786,7 @@ function attentionCalc() {
     }
   }
   for (const f of db.freezes) {
-    const a = ix.ath.get(f.athleteId); if (!a) continue;
+    const a = ix.ath.get(f.athleteId); if (!a || a.noSub) continue;
     const c = calcFreeze(ix, f);
     if (c.mode === 'err' || c.mode === 'incomplete') { out.push({ tone: 'bad', a, text: `${shortName(a)}: ошибка в заморозке ${f.from ? 'с ' + D.ru(f.from) : ''} — ${c.text}. Откройте и исправьте`, freeze: f.id }); continue; }   // №22
     { const L = longSick(f), U = sickDue(f, c); if (L) out.push({ tone: 'warn', a, freeze: f.id, text: L.late ? `${shortName(a)}: ждали возвращения к ${D.ru(f.expect)} (болеет с ${D.ru(f.from)}) — уточните у родителей, как дела и когда вернётся; внесите новую дату в заморозке${U ? '. Учтите: ' + sickDueTxt(U) : ''}` : `${shortName(a)}: болеет больше ${L.wk} ${plural(L.wk, 'недели', 'недель', 'недель')} (с ${D.ru(f.from)}), когда вернётся — не известно. Уточните у родителей; если срок известен (травма) — внесите «Ждём примерно к» в заморозке${U ? '. Учтите: ' + sickDueTxt(U) : ''}` });
@@ -3872,7 +3877,8 @@ function alertSections(list, fn) {
   const byName = (x, y) => nm(x).localeCompare(nm(y), 'ru');
   const fz = frozenNow(), fzIds = new Set(fz.map(x => x.a.id)), lz = sickLooseNow(fzIds);
   const isFz = x => x.tone === 'sick' || (x.a && fzIds.has(x.a.id) && x.tone !== 'bad');   // болезнь и всё, кроме срочного, по тем, кто болеет, — в «Заморозку»
-  const frz = list.filter(isFz).sort(byName), rest = list.filter(x => !isFz(x));
+  const sent = list.filter(x => x.endSent).sort(byName);
+  const frz = list.filter(x => !x.endSent && isFz(x)).sort(byName), rest = list.filter(x => !x.endSent && !isFz(x));
   const urgent = rest.filter(x => x.tone === 'bad').sort(byName);
   const soon = rest.filter(x => x.tone === 'warn').sort(byName);
   const later = rest.filter(x => !['bad', 'sick', 'warn'].includes(x.tone)).sort(byName);
@@ -3880,11 +3886,12 @@ function alertSections(list, fn) {
   const people = new Set([...fzIds, ...lz.map(x => x.a.id), ...frz.filter(x => x.a).map(x => x.a.id)]);
   const rosterAll = [...fz.map(x => ({ ...x, k: 'f' })), ...lz.map(x => ({ ...x, k: 'l' }))].sort((x, y) => shortName(x.a).localeCompare(shortName(y.a), 'ru'));
   const rosterLi = x => x.k === 'f'
-    ? `<li class="click" data-go="#person/${x.a.id}"><div class="who"><b>${h(shortName(x.a))}</b><span class="small">${h(x.a.group || '')} · с ${D.ru(x.g.from)} ${x.g.open ? '— пока болеет' : 'по ' + D.ru(x.g.to)} · ${x.f.certDate ? 'справка ' + D.ru(x.f.certDate) : 'справки нет'}</span></div><span class="chip sick">болеет</span></li>`
-    : `<li class="click" data-go="#person/${x.a.id}"><div class="who"><b>${h(shortName(x.a))}</b><span class="small">${h(x.a.group || '')} · «б» с ${D.ru(x.from)} (${x.n} ${plural(x.n, 'занятие', 'занятия', 'занятий')}) · заморозка не оформлена — см. «Что сделать» ниже</span></div><span class="chip warn">нет заморозки</span></li>`;
-  const roster = rosterAll.length ? `<div class="fz-sub">Сейчас болеют · ${rosterAll.length} <span class="muted">— список для обзора${lz.length ? '' : ', делать ничего не нужно'}</span></div><ul class="list fz-list">${rosterAll.map(rosterLi).join('')}</ul>` : '';
+    ? `<li class="click" data-go="#person/${x.a.id}"><div class="who"><b>${h(shortName(x.a))}</b><span class="small">${h(x.a.group || '')} · с ${D.ru(x.g.from)} ${x.g.open ? '— пока болеет' : 'по ' + D.ru(x.g.to)}${x.a.noSub ? '' : ' · ' + (x.f.certDate ? 'справка ' + D.ru(x.f.certDate) : 'справки нет')}</span></div><span class="chip sick">болеет</span></li>`
+    : `<li class="click" data-go="#person/${x.a.id}"><div class="who"><b>${h(shortName(x.a))}</b><span class="small">${h(x.a.group || '')} · «б» с ${D.ru(x.from)} (${x.n} ${plural(x.n, 'занятие', 'занятия', 'занятий')})${x.a.noSub ? '</span></div><span class="chip sick">болеет</span>' : ' · заморозка не оформлена — см. «Что сделать» ниже</span></div><span class="chip warn">нет заморозки</span>'}</li>`;
+  const roster = rosterAll.length ? `<div class="fz-sub">Сейчас болеют · ${rosterAll.length} <span class="muted">— список для обзора${frz.length ? '' : ', делать ничего не нужно'}</span></div><ul class="list fz-list">${rosterAll.map(rosterLi).join('')}</ul>` : '';
   return (urgent.length ? `<section class="attn-sec s-bad">${head('Срочно', urgent.length)}${urgent.map(x => fn(x)).join('')}</section>` : '')
     + (soon.length ? `<section class="attn-sec s-warn">${head('Скоро', soon.length)}${soon.map(x => fn(x, true)).join('')}</section>` : '')
+    + (sent.length ? `<section class="attn-sec">${head('Об окончании сообщили', sent.length)}${sent.map(x => fn(x)).join('')}</section>` : '')
     + (later.length ? `<details class="attn-later attn-sec s-later" data-later ${meta.laterOpen ? 'open' : ''}><summary class="attn-h">Можно позже · ${later.length}</summary>${later.map(x => fn(x, true)).join('')}</details>` : '')
     + (people.size ? `<details class="attn-later attn-sec s-sick" data-frz ${meta.frzOpen ? 'open' : ''}><summary class="attn-h">Заморозка · ${people.size} ${plural(people.size, 'человек', 'человека', 'человек')}${frz.length ? ' · пунктов ' + frz.length : ''}</summary>${roster}${frz.length ? `<div class="fz-sub">Что сделать · ${frz.length}</div>` : ''}${frz.map(x => fn(x, true)).join('')}</details>` : '');
 }
@@ -3954,7 +3961,7 @@ function attnItem(x, compact) {
     x.unpaid ? B('no-sub', 'Без абонемента', ` data-id="${aid}" title="Занимается бесплатно — больше не напоминать"`) : '',
     aid && !x.freeze && !x.nosub ? `<a class="btn sm ghost" href="#person/${aid}">Карточка</a>` : '',   // №34: «Отметить» и «Не был» — обе на виду
   ];
-  const done = x.taskRef ? `<button class="done-cb" data-act="attn-done" data-key="${h(attnKey(x))}" aria-label="Задача выполнена" title="Выполнено — отметить задачу">✓</button>`
+  const done = x.endSent ? '' : x.taskRef ? `<button class="done-cb" data-act="attn-done" data-key="${h(attnKey(x))}" aria-label="Задача выполнена" title="Выполнено — отметить задачу">✓</button>`
     : `<button class="done-cb" data-act="attn-done" data-key="${h(attnKey(x))}" aria-label="Сделано — убрать из списка" title="Сделано — убрать из списка, пока ситуация не изменится">✓</button>`;
   const ph = c.contact ? `<span class="ph">${telLink(c.contact)}${c.contactWho && c.contactWho !== 'сам' ? ' · ' + h(c.contactWho) : ''}</span>` : '';
   const fr = attnFresh(x);
@@ -4004,7 +4011,7 @@ function vToday() {
   <div class="tg-b"><div class="card flat attn-card"><div class="row" style="padding:14px 16px 8px;gap:10px 12px"><h2 style="margin:0;flex:1 1 220px">Требует внимания <span class="muted small">${mode === 'plan' ? (P.total ? 'сделано ' + P.doneN + ' из ' + P.total : '') : (al.length || '') + (done.length ? ' · сделано ' + done.length : '')}</span></h2>
     <div class="seg no-print" role="group" aria-label="Вид списка">${[['urg', 'По срочности'], ['plan', 'План на день']].map(([m, l]) => `<button type="button" data-act="today-mode" data-m="${m}" class="${mode === m ? 'on' : ''}" aria-pressed="${mode === m}">${l}</button>`).join('')}</div></div>
     ${mode === 'plan' ? planBody(P) : `
-    ${al.length || frozenNow().length ? alertSections(al, attnItem)
+    ${al.length || frozenNow().length || sickLooseNow(new Set()).length ? alertSections(al, attnItem)
       : `<div class="empty">${doneAny.length ? 'Всё сделано.' : 'Всё в порядке: долгов, просроченных справок и заканчивающихся абонементов нет.'}</div>`}
     ${done.length ? `<details class="attn-donelist"><summary class="small">Сделано: ${done.length}</summary>${done.map(x => `<div class="alert done"><span class="dot"></span><div class="txt">${attnTxt(x.text)}<span class="small muted"> · сделано ${D.ru(doneMap[attnKey(x)])}</span></div>
       <div class="row">${x.a ? `<a class="btn sm ghost" href="#person/${x.a.id}">Карточка</a>` : ''}<button class="btn sm" data-act="attn-undo" data-key="${h(attnKey(x))}">Вернуть</button></div></div>`).join('')}</details>` : ''}`}</div></div>
@@ -5043,10 +5050,10 @@ function personSummary(a, c, freezes) {
       const btns = (ty, tpl) => `<span class="row no-print" style="gap:6px;margin-top:4px"><button class="btn sm" data-act="msg" data-id="${a.id}" data-sub="${sid}" data-tpl="${tpl}">Написать</button><button class="btn sm ghost" data-act="notify-mark" data-sub="${sid}" data-type="${ty}" title="Сообщение отправлено не из программы">Уже отправил</button></span>`;
       if (!s.pkg && (q || s.first >= (db.settings.notifyFrom || '9999'))) L.push(['Срок сообщён', q ? '✓ ' + D.ru(q.at) + (q.stale ? ` <span class="chip warn">срок изменился: теперь до ${D.ru(q.now)}</span><br><span class="small">было до ${D.ru(q.end)}${h(periodWhy(c.sub, s, q))}</span>` + btns('period', 'Абонемент продлён') : '')
         : (s.first >= (db.settings.notifyFrom || '9999') ? '<span class="muted">не отмечено</span>' + btns('period', 'Абонемент активирован') : '<span class="muted">—</span>')]);
-      if (s.remaining === 0 && !c.nextSub) {
-        const final = notifyState(c.sub, 'finished');
-        if (e) L.push(['Предупреждение об окончании', '✓ ' + D.ru(e.at)]);
-        L.push(['Об окончании', final ? '✓ сообщено ' + D.ru(final.at) :
+      if (s.remaining <= 0 && !c.nextSub) {
+        const final = endNotice(c.sub, s);
+        if (e && (!final || final.stale || final.finished)) L.push(['Предупреждение об окончании', '✓ ' + D.ru(e.at)]);
+        L.push(['Об окончании', final && !final.stale ? '✓ сообщено ' + D.ru(final.at) :
           'Не сообщено' + btns('finished', s.pkg ? 'Пакет разовых использован' : 'Абонемент закончился')]);
       } else if (e || (s.remaining <= (s.pkg ? 1 : 2) && !c.nextSub)) L.push(['Об окончании', e ? '✓ предупреждён ' + D.ru(e.at) + (e.stale && !s.pkg ? ` <span class="chip warn">окончание изменилось: теперь ${D.ru(e.now)}</span>` + btns('end', 'Абонемент заканчивается') : '')
         : '<b style="color:var(--bad)">не предупреждён</b>' + btns('end', s.pkg ? (s.remaining === 0 ? 'Пакет разовых использован' : 'Пакет разовых заканчивается') : s.remaining === 0 ? 'Абонемент закончился' : 'Абонемент заканчивается')]);
@@ -5832,6 +5839,15 @@ function notifyState(p, type) {                   // null — не отмече�
   const ch = !!(r && r.end && n.end && r.end !== n.end), hold = ch && freezeHold(p.id);
   return { at: n.at, end: n.end, now: (r && r.end) || '', stale: ch && !hold, hold };
 }
+function endNotice(p, r) {
+  const end = notifyState(p, 'end');
+  if (!r || r.remaining == null || r.remaining > 0) return end;
+  const finished = notifyState(p, 'finished');
+  if (finished && !finished.stale) return { ...finished, finished: true };
+  // Заранее сообщённая дата закрывает уведомление и после окончания обычного абонемента.
+  if (!r.pkg && end && !end.stale && end.end && end.end === r.end) return end;
+  return finished || (end && !r.pkg ? { ...end, stale: true } : null);
+}
 /* 22.10.2026: заморозка по абонементу ещё не решена (болеет, ждём возвращения или справку) — окончание пока предварительное;
    «срок изменился» / «окончание изменилось» не показываем, пока заморозка не закрыта (справка получена или заморозки нет) */
 function freezeHold(subId) {
@@ -5849,9 +5865,9 @@ function notifyBadges(p, r) {
   const c = ix.athCalc.get(p.athleteId) || {}, cur = c.sub === p, next = c.nextSub === p, q = notifyState(p, 'period'), e = notifyState(p, 'end'), b = [];
   if (q) b.push(`<span class="chip ${q.stale ? 'warn' : 'ok'}" title="${q.stale ? 'Срок сообщён ' + D.ru(q.at) + ', потом изменился — теперь до ' + D.ru(q.now) + '. Сообщите новый срок' : 'Срок действия сообщён ' + D.ru(q.at)}">📅 ${q.stale ? 'срок изменился' : D.short(q.at)}</span>`);
   else if ((cur || next) && r.first && !r.notActive && !r.pkg && r.first >= (db.settings.notifyFrom || '9999')) b.push('<span class="chip bad" title="Срок действия абонемента ещё не сообщён">📅 не сообщён</span>');   // у пакета срока нет
-  if (r.remaining === 0 && !c.nextSub && !c.pendingSub && cur) {
-    const final = notifyState(p, 'finished');
-    b.push(final ? '<span class="chip ok">✉ об окончании сообщено ' + D.short(final.at) + '</span>' :
+  if (r.remaining <= 0 && r.remaining != null && !c.nextSub && !c.pendingSub && cur) {
+    const final = endNotice(p, r);
+    b.push(final && !final.stale ? '<span class="chip ok">✉ об окончании сообщено ' + D.short(final.at) + '</span>' :
       '<span class="chip bad">✉ об окончании не сообщено</span>');
   } else if (e) b.push(`<span class="chip ${e.stale ? 'warn' : 'ok'}" title="${e.stale ? 'Предупреждён об окончании ' + D.ru(e.at) + ', потом окончание изменилось — теперь ' + D.ru(e.now) : 'Предупреждён об окончании ' + D.ru(e.at)}">✉ ${e.stale ? 'окончание изменилось' : D.short(e.at)}</span>`);
   else if (cur && !c.nextSub && !c.pendingSub && r.remaining != null && r.remaining <= (r.pkg ? 1 : 2)) b.push(`<span class="chip bad" title="Осталось ${Math.max(0, r.remaining)} — об окончании не предупреждён">✉ не предупреждён</span>`);
@@ -7328,7 +7344,7 @@ async function exportData(newDir) {
 }
 /* 24.10.2026: «Поделиться копией» — системное меню телефона (Яндекс Диск, Telegram, почта…). Android отправляет только «простые» типы файлов,
    поэтому там копия уходит как «…json.txt» — внутри тот же JSON, программа её загружает так же */
-const APP_VER = '28.11.2026 (v207)';   // показывается в «Данные» и на экране PIN — чтобы видеть, обновилась ли программа
+const APP_VER = '28.11.2026 (v208)';   // показывается в «Данные» и на экране PIN — чтобы видеть, обновилась ли программа
 function canShareFiles() { try { return !!(navigator.share && navigator.canShare && navigator.canShare({ files: [new File(['{}'], 'x.txt', { type: 'text/plain' })] })); } catch (e) { return false; } }
 async function shareCopy() {
   const json = await exportPayload(), name = copyName(false), android = /Android/i.test(navigator.userAgent);
