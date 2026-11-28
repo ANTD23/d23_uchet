@@ -300,6 +300,8 @@ table.t tr.pend:hover td,table.t tr.rem1:hover td,table.t tr.rem2:hover td{filte
 .attn-sec.s-bad > .attn-h::before{background:var(--bad-fill)}
 .attn-sec.s-warn > .attn-h::before{background:var(--warn-fill)}
 .attn-sec.s-later > .attn-h{color:var(--ink-2);cursor:pointer;min-height:var(--tap)}
+.attn-sec[data-end-sent] > summary::after{content:"";margin-left:auto;width:8px;height:8px;border-right:2px solid var(--ink-3);border-bottom:2px solid var(--ink-3);transform:rotate(45deg);flex:none}
+.attn-sec[data-end-sent][open] > summary::after{transform:rotate(-135deg)}
 .attn-sec.s-sick > .attn-h{color:var(--ink-2);cursor:pointer;min-height:var(--tap)} .attn-sec.s-sick > .attn-h::before{background:var(--sick-fill)}
 .fz-list{border-bottom:1px solid var(--line)} .fin-sec{font-size:.78rem;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--ink-2);margin:20px 4px 8px} .fin-sec:first-child{margin-top:4px} table.fin-kv td{padding:5px 8px;border-bottom:1px solid var(--line)} table.fin-kv{width:100%} .fz-sub{font-size:.78rem;font-weight:600;color:var(--ink-2);margin:10px 4px 4px} .fz-sub .muted{font-weight:400}
 .attn-sec .alert:first-of-type{border-top:0}
@@ -619,6 +621,8 @@ body.jfs .card.flat.scroll.mscroll{max-height:calc(100vh - 48px)!important;max-h
 .it.fresh,.pl.fresh{background:var(--fresh);border-color:var(--fresh-line)} .it-new{font-size:.72rem;font-weight:700;letter-spacing:.02em;color:var(--fresh-ink);border:1px solid var(--fresh-line);border-radius:var(--r-pill);padding:0 7px;margin-left:6px;vertical-align:1px;white-space:nowrap} @media print{.it.fresh,.pl.fresh{background:none}.it-new{border-color:#000;color:#000}}
 .it.compact{padding:8px 8px 8px 16px} .it-c{display:flex;align-items:center;gap:10px} .it-cm{flex:1;min-width:0;cursor:pointer} .it.compact .it-t{margin:2px 0 0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .it.compact .ph,.it.compact .it-a{display:none} .it.compact.open .ph{display:inline} .it.compact.open .it-a{display:flex;margin-top:8px} .it.compact.open .it-t{display:block;-webkit-line-clamp:unset}
+.attn-sec[data-end-sent] .it.compact{margin-top:6px;padding-block:7px}
+.attn-sec[data-end-sent] .it.compact .it-t{display:block;overflow:visible}
 .it-more{margin-left:auto;color:var(--ink-3);font-size:.8rem;transition:transform var(--dur)} .it.compact.open .it-more{transform:rotate(180deg)}
 @media print{.it.compact .ph,.it.compact .it-a{display:revert}}
 .done-cb{width:var(--tap);height:var(--tap);border-radius:var(--r-s);border:2px solid var(--line-strong);background:var(--surface);color:var(--ok-fill);display:inline-grid;place-items:center;cursor:pointer;font-weight:800;font-size:1.125rem;flex:none}
@@ -3891,7 +3895,7 @@ function alertSections(list, fn) {
   const roster = rosterAll.length ? `<div class="fz-sub">Сейчас болеют · ${rosterAll.length} <span class="muted">— список для обзора${frz.length ? '' : ', делать ничего не нужно'}</span></div><ul class="list fz-list">${rosterAll.map(rosterLi).join('')}</ul>` : '';
   return (urgent.length ? `<section class="attn-sec s-bad">${head('Срочно', urgent.length)}${urgent.map(x => fn(x)).join('')}</section>` : '')
     + (soon.length ? `<section class="attn-sec s-warn">${head('Скоро', soon.length)}${soon.map(x => fn(x, true)).join('')}</section>` : '')
-    + (sent.length ? `<section class="attn-sec">${head('Об окончании сообщили', sent.length)}${sent.map(x => fn(x)).join('')}</section>` : '')
+    + (sent.length ? `<details class="attn-later attn-sec s-later" data-end-sent ${meta.endSentOpen !== false ? 'open' : ''}><summary class="attn-h">Об окончании сообщили · ${sent.length}</summary>${sent.map(x => fn(x, x.endRemaining === 1 || x.endRemaining === 2)).join('')}</details>` : '')
     + (later.length ? `<details class="attn-later attn-sec s-later" data-later ${meta.laterOpen ? 'open' : ''}><summary class="attn-h">Можно позже · ${later.length}</summary>${later.map(x => fn(x, true)).join('')}</details>` : '')
     + (people.size ? `<details class="attn-later attn-sec s-sick" data-frz ${meta.frzOpen ? 'open' : ''}><summary class="attn-h">Заморозка · ${people.size} ${plural(people.size, 'человек', 'человека', 'человек')}${frz.length ? ' · пунктов ' + frz.length : ''}</summary>${roster}${frz.length ? `<div class="fz-sub">Что сделать · ${frz.length}</div>` : ''}${frz.map(x => fn(x, true)).join('')}</details>` : '');
 }
@@ -7347,7 +7351,7 @@ async function exportData(newDir) {
 }
 /* 24.10.2026: «Поделиться копией» — системное меню телефона (Яндекс Диск, Telegram, почта…). Android отправляет только «простые» типы файлов,
    поэтому там копия уходит как «…json.txt» — внутри тот же JSON, программа её загружает так же */
-const APP_VER = '28.11.2026 (v210)';   // показывается в «Данные» и на экране PIN — чтобы видеть, обновилась ли программа
+const APP_VER = '28.11.2026 (v212)';   // показывается в «Данные» и на экране PIN — чтобы видеть, обновилась ли программа
 function canShareFiles() { try { return !!(navigator.share && navigator.canShare && navigator.canShare({ files: [new File(['{}'], 'x.txt', { type: 'text/plain' })] })); } catch (e) { return false; } }
 async function shareCopy() {
   const json = await exportPayload(), name = copyName(false), android = /Android/i.test(navigator.userAgent);
@@ -10018,6 +10022,7 @@ document.addEventListener('toggle', e => {
     const year = e.target.dataset.holYear;
     if (e.target.open) ui.holidayYears.add(year); else ui.holidayYears.delete(year);
   }
+  if (e.target.matches('details[data-end-sent]')) { meta.endSentOpen = e.target.open; writeMeta(); }
   if (e.target.matches && e.target.matches('details[data-later]')) { meta.laterOpen = e.target.open; writeMeta(); }
   if (e.target.matches && e.target.matches('details[data-tripsold]')) ui.tripsOld = e.target.open;
   if (e.target.matches && e.target.matches('details[data-attrules]')) ui.attRules = e.target.open;
