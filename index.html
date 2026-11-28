@@ -316,6 +316,10 @@ ul.plan > .pl:first-child{border-top:0} .pl.t-bad{border-left-color:var(--bad-fi
 .alert .txt{flex:1;min-width:0}
 .alert{flex-wrap:wrap} .alert > .row{width:100%;padding-left:36px;gap:6px}   /* кнопки — под текстом, текст во всю ширину */
 .warned{display:inline-block;background:var(--ok-fill);color:var(--on-fill);font-weight:700;font-size:.8125rem;border-radius:6px;padding:1px 8px;margin-left:4px;white-space:nowrap}
+.notice-undo{display:inline-grid;place-items:center;inline-size:30px;block-size:30px;margin-inline-start:6px;padding:0;vertical-align:middle;flex:none;border:1px solid var(--line-strong);border-radius:50%;background:var(--surface);color:var(--ink-2);cursor:pointer;font:600 1.125rem/1 system-ui}
+.notice-undo:hover,.notice-undo:active{border-color:var(--accent);color:var(--ink);background:var(--sunk)}
+.it-c > .notice-undo{align-self:flex-end;margin-inline-start:0}
+@media (pointer:coarse){.notice-undo{inline-size:36px;block-size:36px}}
 .alert.is-warned{border-left-color:var(--ok-fill);background:var(--ok-bg)} .alert.is-warned .dot{background:var(--ok-fill)} .alert.is-warned .dot::before{content:'✓';font-size:.875rem}
 .banner{display:flex;gap:12px;align-items:center;flex-wrap:wrap;background:var(--warn-bg);border:0;color:var(--warn);font-weight:600;border-radius:var(--r);padding:12px 16px;margin-bottom:16px}
 .banner .btn:not(.primary){background:var(--surface);border-color:transparent}
@@ -618,6 +622,7 @@ body.jfs .card.flat.scroll.mscroll{max-height:calc(100vh - 48px)!important;max-h
 .it-h .ph{font-size:.9375rem;color:var(--ink-2)}
 .it-t{margin:4px 0 10px;line-height:1.45}
 .it-a{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.notice-status{display:inline-flex;align-items:center;vertical-align:middle}
 .it.fresh,.pl.fresh{background:var(--fresh);border-color:var(--fresh-line)} .it-new{font-size:.72rem;font-weight:700;letter-spacing:.02em;color:var(--fresh-ink);border:1px solid var(--fresh-line);border-radius:var(--r-pill);padding:0 7px;margin-left:6px;vertical-align:1px;white-space:nowrap} @media print{.it.fresh,.pl.fresh{background:none}.it-new{border-color:#000;color:#000}}
 .it.compact{padding:8px 8px 8px 16px} .it-c{display:flex;align-items:center;gap:10px} .it-cm{flex:1;min-width:0;cursor:pointer} .it.compact .it-t{margin:2px 0 0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .it.compact .ph,.it.compact .it-a{display:none} .it.compact.open .ph{display:inline} .it.compact.open .it-a{display:flex;margin-top:8px} .it.compact.open .it-t{display:block;-webkit-line-clamp:unset}
@@ -3840,7 +3845,12 @@ function attentionCalc() {
 /* ---------- СЕГОДНЯ ---------- */
 /* «Требует внимания»: отметка «сделано». Ключ — человек + текст пункта: изменилась ситуация (другой остаток, дата) — пункт появится снова */
 /* текст пункта: «— предупреждён ДД.ММ» — зелёной меткой */
-function attnTxt(t) { return h(t).replace(/ — (предупреждён \d\d\.\d\d)/, ' <span class="warned">✉ $1</span>'); }
+function attnTxt(t, undo = '') {
+  return h(t).replace(/ — (предупреждён \d\d\.\d\d)/, (_, label) => {
+    const badge = '<span class="warned">✉ ' + label + '</span>';
+    return undo ? ' <span class="notice-status">' + badge + undo + '</span>' : ' ' + badge;
+  });
+}
 const attnKey = x => x.akey || (x.a ? x.a.id : '') + '|' + x.text;   // задача: 'task|id|ключ'
 function attnMark(key, on) {
   if (key.startsWith('task|')) { const [, id, k] = key.split('|'); taskSet(id, k, on); return; }
@@ -3972,9 +3982,9 @@ function attnItem(x, compact) {
   const fr = attnFresh(x);
   if (compact) {                                          // 23.10.2026: «Скоро», «Можно позже», «Заморозка» — одной-двумя строками; нажатие раскрывает телефон и кнопки
     const k = attnKey(x), open = (ui.itOpen || new Set()).has(k);
-    return `<article class="it compact ${x.tone}${x.taskRef ? ' is-task' : ''}${x.ended ? ' is-ended' : ''}${/ — предупреждён \d/.test(x.text) ? ' is-warned' : ''}${open ? ' open' : ''}${fr ? ' fresh' : ''}" data-it="${h(k)}"><div class="it-c"><div class="it-cm" role="button" tabindex="0" aria-expanded="${open}" title="Показать телефон и действия"><div class="it-h">${title ? `<b>${h(title)}</b>` : ''}${fr ? '<span class="it-new">новое</span>' : ''}${ph}<span class="it-more" aria-hidden="true">▾</span></div><p class="it-t">${attnTxt(body)}</p></div>${done}</div>${actsHTML(acts, undo)}</article>`;
+    return `<article class="it compact ${x.tone}${x.taskRef ? ' is-task' : ''}${x.ended ? ' is-ended' : ''}${/ — предупреждён \d/.test(x.text) ? ' is-warned' : ''}${open ? ' open' : ''}${fr ? ' fresh' : ''}" data-it="${h(k)}"><div class="it-c"><div class="it-cm" role="button" tabindex="0" aria-expanded="${open}" title="Показать телефон и действия"><div class="it-h">${title ? `<b>${h(title)}</b>` : ''}${fr ? '<span class="it-new">новое</span>' : ''}${ph}<span class="it-more" aria-hidden="true">▾</span></div><p class="it-t">${attnTxt(body)}</p></div>${done}${undo}</div>${actsHTML(acts)}</article>`;
   }
-  return `<article class="it ${x.tone}${x.taskRef ? ' is-task' : ''}${x.ended ? ' is-ended' : ''}${/ — предупреждён \d/.test(x.text) ? ' is-warned' : ''}${fr ? ' fresh' : ''}"><div class="it-h">${title ? `<b>${h(title)}</b>` : ''}${fr ? '<span class="it-new">новое</span>' : ''}${ph}</div><p class="it-t">${attnTxt(body)}</p>${actsHTML(acts, done + undo)}</article>`;
+  return `<article class="it ${x.tone}${x.taskRef ? ' is-task' : ''}${x.ended ? ' is-ended' : ''}${/ — предупреждён \d/.test(x.text) ? ' is-warned' : ''}${fr ? ' fresh' : ''}"><div class="it-h">${title ? `<b>${h(title)}</b>` : ''}${fr ? '<span class="it-new">новое</span>' : ''}${ph}</div><p class="it-t">${attnTxt(body, undo)}</p>${actsHTML(acts, done)}</article>`;
 }
 function vToday() {
   const t = ix.today, dw = D.dow(t);
@@ -5852,7 +5862,7 @@ function notifyState(p, type) {                   // null — не отмече�
 }
 function notifyUndoButton(subId, type) {
   const title = type === 'finished' ? 'Снять отметку «Об окончании сообщено»' : 'Снять отметку «Предупреждён»';
-  return `<button type="button" class="btn sm ghost no-print" data-act="notify-undo" data-sub="${h(subId)}" data-type="${type}" title="${title}" aria-label="${title}">Снять отметку</button>`;
+  return `<button type="button" class="notice-undo no-print" data-act="notify-undo" data-sub="${h(subId)}" data-type="${type}" title="${title}" aria-label="${title}"><span aria-hidden="true">↶</span></button>`;
 }
 function undoEndNotice(p, type) {
   if (type !== 'end' && type !== 'finished') return;
@@ -7383,7 +7393,7 @@ async function exportData(newDir) {
 }
 /* 24.10.2026: «Поделиться копией» — системное меню телефона (Яндекс Диск, Telegram, почта…). Android отправляет только «простые» типы файлов,
    поэтому там копия уходит как «…json.txt» — внутри тот же JSON, программа её загружает так же */
-const APP_VER = '29.11.2026 (v213)';   // показывается в «Данные» и на экране PIN — чтобы видеть, обновилась ли программа
+const APP_VER = '29.11.2026 (v214)';   // показывается в «Данные» и на экране PIN — чтобы видеть, обновилась ли программа
 function canShareFiles() { try { return !!(navigator.share && navigator.canShare && navigator.canShare({ files: [new File(['{}'], 'x.txt', { type: 'text/plain' })] })); } catch (e) { return false; } }
 async function shareCopy() {
   const json = await exportPayload(), name = copyName(false), android = /Android/i.test(navigator.userAgent);
