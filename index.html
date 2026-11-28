@@ -3690,14 +3690,14 @@ function attentionCalc() {
       const wtxt = (s.provSick ? ' (' + certHint(s) + ')' : '') + (warned ? ' — предупреждён ' + D.short(ne.at) : ne ? ' · ранее сообщено ' + D.short(ne.at) : '');
       if (s.pkg) {                                   // пакет разовых: без дат, только остаток
         const N = subTotal(c.sub);
-        if (s.remaining === 0 && !c.nextSub) out.push({ tone: warned ? 'muted' : 'warn', a, text: `${nm}: пакет разовых использован (${N} из ${N}${s.end ? ', последнее ' + D.ru(s.end) : ''}), новой оплаты нет${wtxt}`, sub: c.sub.id, tpl: warned ? null : 'Пакет разовых использован' });
-        else if (s.remaining === 1 && !c.nextSub) out.push({ tone: warned ? 'muted' : 'warn', a, text: `${nm}: пакет разовых — осталось одно занятие из ${N}${wtxt}`, sub: c.sub.id, tpl: warned ? null : 'Пакет разовых заканчивается' });
+        if (s.remaining === 0 && !c.nextSub) out.push({ tone: warned ? 'muted' : 'warn', a, text: `${nm}: пакет разовых использован (${N} из ${N}${s.end ? ', последнее ' + D.ru(s.end) : ''}), новой оплаты нет${wtxt}`, sub: c.sub.id, tpl: warned ? null : 'Пакет разовых использован', noticeType: warned ? ne.type : '' });
+        else if (s.remaining === 1 && !c.nextSub) out.push({ tone: warned ? 'muted' : 'warn', a, text: `${nm}: пакет разовых — осталось одно занятие из ${N}${wtxt}`, sub: c.sub.id, tpl: warned ? null : 'Пакет разовых заканчивается', noticeType: warned ? ne.type : '' });
       }
       else if (s.remaining != null && !c.nextSub && !single) {
-        if (s.remaining <= 0 && (s.remaining === 0 || ne)) out.push({ tone: warned ? 'muted' : s.provSick ? 'sick' : 'bad', a, text: `${nm}: абонемент использован${s.end ? ' ' + D.ru(s.end) : ''}, нового нет${wtxt}`, tpl: warned ? null : 'Абонемент закончился', sub: c.sub.id, wait: true, ended: true, endSent: warned, endRemaining: 0 });
+        if (s.remaining <= 0 && (s.remaining === 0 || ne)) out.push({ tone: warned ? 'muted' : s.provSick ? 'sick' : 'bad', a, text: `${nm}: абонемент использован${s.end ? ' ' + D.ru(s.end) : ''}, нового нет${wtxt}`, tpl: warned ? null : 'Абонемент закончился', sub: c.sub.id, wait: true, ended: true, endSent: warned, endRemaining: 0, noticeType: warned ? ne.type : '' });
         else if (s.remaining > 0 && (s.remaining <= 2 || warned)) {
           const left = s.remaining === 1 ? 'осталось одно занятие' : s.remaining === 2 ? 'осталось два занятия' : s.remaining + ' ' + plural(s.remaining, 'занятие', 'занятия', 'занятий') + ' в остатке';
-          out.push({ tone: warned ? 'muted' : s.provSick ? 'sick' : s.remaining === 1 ? 'bad' : 'warn', a, text: `${nm}: ${left}${s.end ? ' (последнее ' + D.ru(s.end) + ')' : ''}${wtxt}`, tpl: warned ? null : 'Абонемент заканчивается', sub: c.sub.id, endSent: warned, endRemaining: s.remaining });
+          out.push({ tone: warned ? 'muted' : s.provSick ? 'sick' : s.remaining === 1 ? 'bad' : 'warn', a, text: `${nm}: ${left}${s.end ? ' (последнее ' + D.ru(s.end) + ')' : ''}${wtxt}`, tpl: warned ? null : 'Абонемент заканчивается', sub: c.sub.id, endSent: warned, endRemaining: s.remaining, noticeType: warned ? ne.type : '' });
         }
       }
     }
@@ -3853,7 +3853,7 @@ function attnMark(key, on) {
   if (!db.planLog || db.planLog.d !== ix.today) db.planLog = { d: ix.today, items: {} };
   if (!on) delete db.planLog.items[key];
   if (on) { const it = attention().find(x => attnKey(x) === key), ty = it && it.tpl && NOTIFY_TPL[it.tpl];   // «Сделано» по сообщению об окончании или о сроке = сообщение отправлено
-    if (it) db.planLog.items[key] = { aid: it.a ? it.a.id : '', text: it.text, tone: it.tone, tpl: it.tpl || '', money: !!it.money, go: it.go || '' };
+    if (it) db.planLog.items[key] = { aid: it.a ? it.a.id : '', text: it.text, tone: it.tone, tpl: it.tpl || '', sub: it.sub || '', money: !!it.money, go: it.go || '' };
     const sp = ty && it.a && notifySub(it.a.id, ty, it.sub); if (sp && !(notifyState(sp, ty) && !notifyState(sp, ty).stale)) markNotified(sp, ty); }
   render.keepScroll = true; persist(on ? 'Отмечено как сделанное' : 'Возвращено в список');
 }
@@ -3965,15 +3965,16 @@ function attnItem(x, compact) {
     x.unpaid ? B('no-sub', 'Без абонемента', ` data-id="${aid}" title="Занимается бесплатно — больше не напоминать"`) : '',
     aid && !x.freeze && !x.nosub ? `<a class="btn sm ghost" href="#person/${aid}">Карточка</a>` : '',   // №34: «Отметить» и «Не был» — обе на виду
   ];
+  const undo = x.noticeType ? notifyUndoButton(x.sub, x.noticeType) : '';
   const done = x.endSent ? '' : x.taskRef ? `<button class="done-cb" data-act="attn-done" data-key="${h(attnKey(x))}" aria-label="Задача выполнена" title="Выполнено — отметить задачу">✓</button>`
     : `<button class="done-cb" data-act="attn-done" data-key="${h(attnKey(x))}" aria-label="Сделано — убрать из списка" title="Сделано — убрать из списка, пока ситуация не изменится">✓</button>`;
   const ph = c.contact ? `<span class="ph">${telLink(c.contact)}${c.contactWho && c.contactWho !== 'сам' ? ' · ' + h(c.contactWho) : ''}</span>` : '';
   const fr = attnFresh(x);
   if (compact) {                                          // 23.10.2026: «Скоро», «Можно позже», «Заморозка» — одной-двумя строками; нажатие раскрывает телефон и кнопки
     const k = attnKey(x), open = (ui.itOpen || new Set()).has(k);
-    return `<article class="it compact ${x.tone}${x.taskRef ? ' is-task' : ''}${x.ended ? ' is-ended' : ''}${/ — предупреждён \d/.test(x.text) ? ' is-warned' : ''}${open ? ' open' : ''}${fr ? ' fresh' : ''}" data-it="${h(k)}"><div class="it-c"><div class="it-cm" role="button" tabindex="0" aria-expanded="${open}" title="Показать телефон и действия"><div class="it-h">${title ? `<b>${h(title)}</b>` : ''}${fr ? '<span class="it-new">новое</span>' : ''}${ph}<span class="it-more" aria-hidden="true">▾</span></div><p class="it-t">${attnTxt(body)}</p></div>${done}</div>${actsHTML(acts)}</article>`;
+    return `<article class="it compact ${x.tone}${x.taskRef ? ' is-task' : ''}${x.ended ? ' is-ended' : ''}${/ — предупреждён \d/.test(x.text) ? ' is-warned' : ''}${open ? ' open' : ''}${fr ? ' fresh' : ''}" data-it="${h(k)}"><div class="it-c"><div class="it-cm" role="button" tabindex="0" aria-expanded="${open}" title="Показать телефон и действия"><div class="it-h">${title ? `<b>${h(title)}</b>` : ''}${fr ? '<span class="it-new">новое</span>' : ''}${ph}<span class="it-more" aria-hidden="true">▾</span></div><p class="it-t">${attnTxt(body)}</p></div>${done}</div>${actsHTML(acts, undo)}</article>`;
   }
-  return `<article class="it ${x.tone}${x.taskRef ? ' is-task' : ''}${x.ended ? ' is-ended' : ''}${/ — предупреждён \d/.test(x.text) ? ' is-warned' : ''}${fr ? ' fresh' : ''}"><div class="it-h">${title ? `<b>${h(title)}</b>` : ''}${fr ? '<span class="it-new">новое</span>' : ''}${ph}</div><p class="it-t">${attnTxt(body)}</p>${actsHTML(acts, done)}</article>`;
+  return `<article class="it ${x.tone}${x.taskRef ? ' is-task' : ''}${x.ended ? ' is-ended' : ''}${/ — предупреждён \d/.test(x.text) ? ' is-warned' : ''}${fr ? ' fresh' : ''}"><div class="it-h">${title ? `<b>${h(title)}</b>` : ''}${fr ? '<span class="it-new">новое</span>' : ''}${ph}</div><p class="it-t">${attnTxt(body)}</p>${actsHTML(acts, done + undo)}</article>`;
 }
 function vToday() {
   const t = ix.today, dw = D.dow(t);
@@ -5059,10 +5060,10 @@ function personSummary(a, c, freezes) {
         : (s.first >= (db.settings.notifyFrom || '9999') ? '<span class="muted">не отмечено</span>' + btns('period', 'Абонемент активирован') : '<span class="muted">—</span>')]);
       if (s.remaining <= 0 && !c.nextSub) {
         const final = endNotice(c.sub, s);
-        if (e && (!final || final.stale || final.finished)) L.push(['Предупреждение об окончании', '✓ ' + D.ru(e.at)]);
-        L.push(['Об окончании', final && !final.stale ? '✓ сообщено ' + D.ru(final.at) :
+        if (e && (!final || final.stale || final.finished)) L.push(['Предупреждение об окончании', '✓ ' + D.ru(e.at) + ' ' + notifyUndoButton(sid, 'end')]);
+        L.push(['Об окончании', final && !final.stale ? '✓ сообщено ' + D.ru(final.at) + ' ' + notifyUndoButton(sid, final.type) :
           'Не сообщено' + btns('finished', s.pkg ? 'Пакет разовых использован' : 'Абонемент закончился')]);
-      } else if (e || (s.remaining <= (s.pkg ? 1 : 2) && !c.nextSub)) L.push(['Об окончании', e ? '✓ предупреждён ' + D.ru(e.at) + (e.stale && !s.pkg ? ` <span class="chip warn">окончание изменилось: теперь ${D.ru(e.now)}</span>` + btns('end', 'Абонемент заканчивается') : '')
+      } else if (e || (s.remaining <= (s.pkg ? 1 : 2) && !c.nextSub)) L.push(['Об окончании', e ? '✓ предупреждён ' + D.ru(e.at) + ' ' + notifyUndoButton(sid, 'end') + (e.stale && !s.pkg ? ` <span class="chip warn">окончание изменилось: теперь ${D.ru(e.now)}</span>` + btns('end', 'Абонемент заканчивается') : '')
         : '<b style="color:var(--bad)">не предупреждён</b>' + btns('end', s.pkg ? (s.remaining === 0 ? 'Пакет разовых использован' : 'Пакет разовых заканчивается') : s.remaining === 0 ? 'Абонемент закончился' : 'Абонемент заканчивается')]);
     }
     if (c.nextSub) { const nr = ix.subCalc.get(c.nextSub.id); L.push(['Следующий', 'оплачен' + (nr && nr.first ? ', с ' + D.ru(nr.first) : '')]); }
@@ -5837,14 +5838,45 @@ function markNotified(p, type) {
   if (type === 'period' && r?.earlyReturn) record.earlyReturn = r.earlyReturn;
   p.notified = { ...p.notified, [type]: record };
   if (record.end && !p.pending && !r.pkg) {
-    p.notified.lastPeriod = { ...record, extraVisits: (r.extraVisits || []).map(extraVisitKey), events: (r.extDates || []).map(x => x.k + x.d), bonus: +p.bonus || 0 };
+    record.extraVisits = (r.extraVisits || []).map(extraVisitKey);
+    record.events = (r.extDates || []).map(x => x.k + x.d);
+    record.bonus = +p.bonus || 0;
+    p.notified.lastPeriod = { ...record, type };
   }
 }
 function notifyState(p, type) {                   // null — не отмечено; stale — после отметки срок изменился (заморозка, отмена занятия)
   const n = p && p.notified && p.notified[type]; if (!n) return null;
   const r = ix.subCalc.get(p.id);
   const ch = !!(r && r.end && n.end && r.end !== n.end), hold = ch && freezeHold(p.id);
-  return { at: n.at, end: n.end, now: (r && r.end) || '', stale: ch && !hold, hold };
+  return { type, at: n.at, end: n.end, now: (r && r.end) || '', stale: ch && !hold, hold };
+}
+function notifyUndoButton(subId, type) {
+  const title = type === 'finished' ? 'Снять отметку «Об окончании сообщено»' : 'Снять отметку «Предупреждён»';
+  return `<button type="button" class="btn sm ghost no-print" data-act="notify-undo" data-sub="${h(subId)}" data-type="${type}" title="${title}" aria-label="${title}">Снять отметку</button>`;
+}
+function undoEndNotice(p, type) {
+  if (type !== 'end' && type !== 'finished') return;
+  const record = p.notified?.[type];
+  if (!record) return;
+  const last = p.notified.lastPeriod;
+  if (last && (last.type ? last.type === type : last.at === record.at && last.end === record.end && last.first === record.first)) {
+    delete p.notified.lastPeriod;
+  }
+  delete p.notified[type];
+
+  // Снять «Сделано» с вернувшегося напоминания и убрать старую строку из плана.
+  const reopen = new Set(attentionCalc().filter(x => x.sub === p.id && ['end', 'finished'].includes(NOTIFY_TPL[x.tpl])).map(attnKey));
+  const log = db.planLog?.items || {};
+  for (const [key, item] of Object.entries(log)) {
+    if (item.aid === p.athleteId && NOTIFY_TPL[item.tpl] === type &&
+        (item.sub ? item.sub === p.id : notifySub(item.aid, type) === p)) reopen.add(key);
+  }
+  for (const key of reopen) {
+    delete log[key];
+    if (db.attnDone) delete db.attnDone[key];
+  }
+  render.keepScroll = true;
+  persist('Отметка об уведомлении снята');
 }
 function endNotice(p, r) {
   const end = notifyState(p, 'end');
@@ -7351,7 +7383,7 @@ async function exportData(newDir) {
 }
 /* 24.10.2026: «Поделиться копией» — системное меню телефона (Яндекс Диск, Telegram, почта…). Android отправляет только «простые» типы файлов,
    поэтому там копия уходит как «…json.txt» — внутри тот же JSON, программа её загружает так же */
-const APP_VER = '28.11.2026 (v212)';   // показывается в «Данные» и на экране PIN — чтобы видеть, обновилась ли программа
+const APP_VER = '29.11.2026 (v213)';   // показывается в «Данные» и на экране PIN — чтобы видеть, обновилась ли программа
 function canShareFiles() { try { return !!(navigator.share && navigator.canShare && navigator.canShare({ files: [new File(['{}'], 'x.txt', { type: 'text/plain' })] })); } catch (e) { return false; } }
 async function shareCopy() {
   const json = await exportPayload(), name = copyName(false), android = /Android/i.test(navigator.userAgent);
@@ -8667,6 +8699,10 @@ const ACT = {
   'gsearch': () => openSearch(),
   'notify-mark': el => { const p = db.subs.find(x => x.id === el.dataset.sub); if (!p) return; markNotified(p, el.dataset.type);
     render.keepScroll = true; persist(el.dataset.type === 'finished' ? 'Отмечено: об окончании сообщено' : el.dataset.type === 'end' ? 'Отмечено: предупреждён об окончании' : 'Отмечено: срок действия сообщён'); },
+  'notify-undo': el => {
+    const p = db.subs.find(x => x.id === el.dataset.sub);
+    if (p) undoEndNotice(p, el.dataset.type);
+  },
   'cancel-undo': async el => { const s = db.sessions.find(x => x.id === el.dataset.id); if (!s) return;
     if (!await ask('Снять отмену занятия? Отметки «о» уберутся у всех, клетки станут пустыми — поставьте «+», «н» или «б».')) return;
     for (const k of Object.keys(s.marks)) if (s.marks[k] === 'о') delete s.marks[k];
