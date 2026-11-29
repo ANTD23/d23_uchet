@@ -17,7 +17,7 @@
   --accent-btn:#1A7A58; --accent-btn-ink:#FFFFFF;   /* главные кнопки — изумруд */
   --accent-btn-2:#2FA77A; --accent-btn-deep:#145F45; --tab-mark:#7FD7B0;   /* полоса и плитка ближайшего турнира, метка вкладки */
   /* нейтральные */
-  --fresh:#FFF6D8; --fresh-line:#E6CF85; --fresh-ink:#7A5A00; --bg:#F3F4F6; --surface:#FFFFFF; --surface-2:#F8F9FA; --sunk:#ECEEF1; --line:#DDE1E5; --line-strong:#C5CBD1;
+  --fresh:#FFF6D8; --fresh-line:#E6CF85; --fresh-ink:#7A5A00; --bg:#ECEFF2; --surface:#FFFFFF; --surface-2:#F8F9FA; --sunk:#ECEEF1; --line:#DDE1E5; --line-strong:#C5CBD1;
   --ink:#15181B; --ink-2:#4A525A; --ink-3:#5F6871;
   /* смысловые: текст / фон / заливка под белым текстом */
   --ok:#1F6B3F;   --ok-bg:#E2F2E8;   --ok-fill:#23804B;   --next-ring:#D9730D; --warned-nm:#1F5FBF;   /* кольцо «следующий абонемент оплачен» */
@@ -286,8 +286,6 @@ table.t tr.pend:hover td,table.t tr.rem1:hover td,table.t tr.rem2:hover td{filte
 .month{width:auto!important;min-width:60%} .month td.off{background:repeating-linear-gradient(135deg,var(--sunk) 0 4px,var(--surface-2) 4px 8px)} .month td,.month th{text-align:center;padding:6px 4px} .month td:first-child,.month th:first-child{text-align:left;white-space:nowrap}
 
 /* «сегодня» */
-.today-groups{display:flex;gap:10px;flex-wrap:wrap}
-.today-groups .btn{min-height:56px;padding:10px 18px;font-weight:650;font-size:1rem;border-radius:var(--r)}
 .alert{display:flex;gap:12px;align-items:flex-start;padding:12px 14px 12px 16px;border-top:1px solid var(--line);border-left:5px solid var(--line-strong)}
 .alert:first-child{border-top:0}
 .alert .dot{width:24px;height:24px;border-radius:50%;flex:none;background:var(--ink-3);color:var(--on-fill);display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:.875rem;line-height:1;margin-top:1px}
@@ -572,7 +570,7 @@ details.legend-d .legend{padding:4px 0 6px}
   table.t.month td,table.t.month th{padding:3px 2px} table.t.month th.miss{min-width:26px} table.t.month .cell-m{width:22px;height:22px;font-size:.8rem;border-radius:5px}
   table.t.month td:first-child,table.t.month th:first-child{font-size:.8125rem;line-height:1.15;text-align:left;white-space:nowrap;padding-left:6px;padding-right:6px}
   table.t.month th{font-size:.75rem}
-  main .topline.jm-top{margin-bottom:6px;gap:6px} .jm-tabs{gap:6px;flex-wrap:nowrap} .jm-tabs .menu-pop{left:auto;right:0} main .jm-tabs .btn,main .jm-tabs summary.btn{min-height:40px;padding:4px 10px} main .jm-top h1{font-size:1.05rem;margin:0}
+  main .topline.jm-top{margin-bottom:6px;gap:6px} .jm-tabs{gap:6px;flex-wrap:nowrap} .jm-tabs .menu-pop{left:auto;right:0} main .jm-tabs .btn,main .jm-tabs summary.btn{min-height:40px;padding:4px 10px} main .jm-top h1{margin:0}
   main .card.jm-ctl{padding:8px;margin-bottom:8px} main .jm-ctl .row{gap:6px;flex-wrap:wrap} main .jm-ctl .btn,main .jm-ctl select,main .jm-ctl input,main .jm-ctl summary.btn{min-height:38px;padding:4px 8px;font-size:16px}   /* не меньше 16px: иначе iPhone увеличивает страницу при нажатии на поле */
   main .jm-ctl input[type=month]{min-width:0;max-width:132px} main .jm-ctl select{min-width:0;max-width:120px}
 }
@@ -1031,14 +1029,58 @@ details.tdet[open] > summary::after{transform:rotate(-135deg)}
 .settings-section[open]{padding-bottom:14px}
 .result-list-toggle{width:100%;justify-content:flex-start;margin-bottom:8px}
 @media screen{.result-list-toggle[aria-expanded="false"] + :is(#people-results,#subs-results){display:none}}
-.group-mark-status::before{content:'· '}
+/* Основные вкладки */
+.page-head{align-items:center;gap:10px 16px;padding-bottom:12px;border-bottom:1px solid var(--line)}
+.page-head h1{margin:0;font-size:clamp(1.375rem, 3vw, 1.75rem)}
+.page-head .page-caption{margin-top:4px;color:var(--ink-2);font-size:.875rem}
+.page-actions{gap:6px}
+.page-actions > .btn,.page-actions > .menu > .btn{min-height:var(--tap);padding-inline:12px}
 @media (max-width:860px){
-  .tg-a .today-groups{display:grid;grid-template-columns:minmax(0,1fr);gap:6px}
-  .tg-a .today-groups .btn{min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere}
-  .tg-a .today-groups [data-act="open-session"]{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left}
-  .group-mark-status{font-size:.86em;font-weight:500}
-  .group-mark-status::before{content:none}
+  .page-head{margin-bottom:12px;align-items:flex-start}
+  .page-actions{width:100%}
+  .subs-actions > :is(.btn,.menu){flex:1 1 auto}
+  .subs-actions > .menu > summary{width:100%}
 }
+
+/* Группы и срочные пункты */
+.tg-a .today-groups{display:grid;gap:6px}
+.today-groups .today-group{min-height:var(--tap);justify-content:space-between;gap:6px 12px;padding:6px 12px;text-align:left;white-space:normal}
+.today-group > span:first-child{min-width:0;overflow-wrap:anywhere}
+.group-mark-status{flex:0 1 auto;max-inline-size:54%;border-radius:var(--r-pill);background:var(--surface-2);color:var(--ink-2);font-size:.78rem;font-weight:650;line-height:1.2;padding:4px 8px;text-align:center}
+.group-mark-status.need{background:var(--warn-bg);color:var(--warn)}
+.group-mark-status.complete{background:var(--ok-bg);color:var(--ok)}
+.today-groups .group-pick{min-height:var(--tap);padding:6px 12px;white-space:normal;color:var(--ink-2)}
+.today-quickpay{background:var(--accent-btn);border-color:var(--accent-btn);color:var(--accent-btn-ink)}
+.today-quickpay svg{color:inherit}
+.today-quickpay:hover{background:var(--accent-btn);filter:brightness(1.06)}
+.today-urgent{background:var(--bad-bg);color:var(--bad);border-color:var(--bad)}
+.today-urgent:hover{background:var(--surface);border-color:var(--bad)}
+#today-urgent{scroll-margin-top:calc(68px + env(safe-area-inset-top,0px))}
+
+/* Фильтры и сводка оплат */
+.subs-bar .srch-b{flex:1 1 12rem;min-width:0}
+.subs-sort-controls{display:flex;gap:6px;min-width:0}
+.subs-sort-controls select{width:auto;min-width:0}
+.subs-filter-foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 12px;margin-top:8px}
+.subs-filter-foot .btn{color:var(--ink-2)}
+.subs-payments.card{padding:0}
+.subs-payments > summary{display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:var(--tap);padding:10px 14px;font-weight:700;cursor:pointer;list-style:none}
+.subs-payments > summary::-webkit-details-marker{display:none}
+.subs-payments > summary::after{content:"";width:8px;height:8px;border:solid var(--ink-3);border-width:0 2px 2px 0;transform:translateY(-2px) rotate(45deg);flex:none}
+.subs-payments[open] > summary::after{transform:translateY(2px) rotate(225deg)}
+.subs-payments-content{padding:12px 14px 14px;border-top:1px solid var(--line)}
+.subs-period-controls{align-items:flex-end;margin-top:10px;gap:8px 12px}
+.subs-period-dates{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.subs-period-dates input{min-width:0}
+.subs-presets{gap:4px}
+.subs-presets .btn[aria-pressed="true"]{background:var(--ok-bg);color:var(--ok);border-color:var(--ok)}
+.subs-export .menu-pop{left:auto;right:0;min-width:148px}
+@media (max-width:860px){
+  .subs-bar .srch-b,.subs-sort-controls{flex-basis:100%}
+  .subs-sort-controls select{flex:1}
+  .subs-period-dates{width:100%}
+}
+
 </style></head>
 <body><div id="app"></div>
 <script>
@@ -3908,7 +3950,7 @@ function alertSections(list, fn) {
     ? `<li class="click" data-go="#person/${x.a.id}"><div class="who"><b>${h(shortName(x.a))}</b><span class="small">${h(x.a.group || '')} · с ${D.ru(x.g.from)} ${x.g.open ? '— пока болеет' : 'по ' + D.ru(x.g.to)}${x.a.noSub ? '' : ' · ' + (x.f.certDate ? 'справка ' + D.ru(x.f.certDate) : 'справки нет')}</span></div><span class="chip sick">болеет</span></li>`
     : `<li class="click" data-go="#person/${x.a.id}"><div class="who"><b>${h(shortName(x.a))}</b><span class="small">${h(x.a.group || '')} · «б» с ${D.ru(x.from)} (${x.n} ${plural(x.n, 'занятие', 'занятия', 'занятий')})${x.a.noSub ? '</span></div><span class="chip sick">болеет</span>' : ' · заморозка не оформлена — см. «Что сделать» ниже</span></div><span class="chip warn">нет заморозки</span>'}</li>`;
   const roster = rosterAll.length ? `<div class="fz-sub">Сейчас болеют · ${rosterAll.length} <span class="muted">— список для обзора${frz.length ? '' : ', делать ничего не нужно'}</span></div><ul class="list fz-list">${rosterAll.map(rosterLi).join('')}</ul>` : '';
-  return (urgent.length ? `<section class="attn-sec s-bad">${head('Срочно', urgent.length)}${urgent.map(x => fn(x)).join('')}</section>` : '')
+  return (urgent.length ? `<section class="attn-sec s-bad" id="today-urgent" tabindex="-1" aria-label="Срочно">${head('Срочно', urgent.length)}${urgent.map(x => fn(x)).join('')}</section>` : '')
     + (soon.length ? `<section class="attn-sec s-warn">${head('Скоро', soon.length)}${soon.map(x => fn(x, true)).join('')}</section>` : '')
     + (sent.length ? `<details class="attn-later attn-sec s-later" data-end-sent ${meta.endSentOpen !== false ? 'open' : ''}><summary class="attn-h">Об окончании сообщили · ${sent.length}</summary>${sent.map(x => fn(x, x.endRemaining === 1 || x.endRemaining === 2)).join('')}</details>` : '')
     + (later.length ? `<details class="attn-later attn-sec s-later" data-later ${meta.laterOpen ? 'open' : ''}><summary class="attn-h">Можно позже · ${later.length}</summary>${later.map(x => fn(x, true)).join('')}</details>` : '')
@@ -4006,15 +4048,19 @@ function vToday() {
   const hiddenToday = db.settings.groups.filter(g => g.todayOff && daysOn(g, t)[dw] && !todaySessions.some(s => s.group === g.name)).map(g => g.name);
   const groupsBtns = [...new Set([...planned.map(g => g.name), ...todaySessions.map(s => s.group)])].map(g => {
     const s = todaySessions.find(x => x.group === g);
-    let status = '';
+    const name = g || 'Без группы';
+    let status = '', tone = '', label = 'Открыть занятие группы «' + name + '»';
     if (g !== 'Разово') {
-      const { total, missing } = sessionProgress(s || { group:g, date:t, marks:{} });
-      status = missing.length ? 'осталось отметить ' + missing.length : total ? 'все отмечены' : 'нет обязательных отметок';
+      const { total, missing } = sessionProgress(s || { group: g, date: t, marks: {} });
+      status = missing.length ? 'Осталось ' + missing.length : total ? 'Все отмечены' : 'Нет обязательных отметок';
+      tone = missing.length ? 'need' : total ? 'complete' : '';
+      label += missing.length ? '. Осталось отметить ' + missing.length : '. ' + status;
     }
-    return `<button class="btn ${s ? '' : 'primary'}" data-act="open-session" data-date="${t}" data-group="${h(g)}"><span>${s ? h(g || 'без группы') : 'Отметить «' + h(g) + '»'}</span>${status ? `<span class="group-mark-status">${status}</span>` : ''}</button>`;
+    return `<button type="button" class="btn today-group" data-act="open-session" data-date="${t}" data-group="${h(g)}" aria-label="${h(label)}"><span>${h(name)}</span>${status ? `<span class="group-mark-status ${tone}">${status}</span>` : ''}</button>`;
   }).join('');
   const doneMap = attnDoneMap();
   const al = all.filter(x => !doneMap[attnKey(x)]), doneAny = all.filter(x => doneMap[attnKey(x)]), done = doneAny.filter(x => doneMap[attnKey(x)] === t);   // 13.11.2026: в «Сделано» — только отмеченное сегодня; отмеченное раньше не показывается и не возвращается
+  const urgentCount = al.filter(x => x.tone === 'bad' && !x.endSent).length;
   const comp = [...(db.tourneys || [])].filter(T => T.date && T.date >= t).sort((x, y) => x.date.localeCompare(y.date))[0] || db.settings.competition;   // 31.10.2026: ближайший турнир из «Турниров»
   const days = comp.date && comp.date >= t ? D.diff(t, comp.date) : null;
   const active = db.athletes.filter(a => a.status === 'занимается').length;
@@ -4022,14 +4068,15 @@ function vToday() {
   for (let k = 0; k < 7; k++) { const d = D.add(t, k); for (const a of db.athletes) if (a.status !== 'ушёл' && a.birth && bdayOn(a.birth, d)) bdays.push({ a, d, k, age: D.age(a.birth, d) }); }
   const banner = dirty() && (!meta.lastExport || Date.now() - Date.parse(meta.lastExport) > 3 * 3600e3)
     ? `<div class="banner no-print"><div class="spacer">${meta.lastExport ? 'Есть изменения после копии от ' + new Date(meta.lastExport).toLocaleString('ru', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : 'Копия данных ещё ни разу не сохранялась'}<span class="hide-m">. Сохраните копию, прежде чем работать на другом устройстве</span>.</div>${canShareFiles() ? '<button class="btn primary" data-act="export-share" title="Отправить копию в Яндекс Диск, Telegram, почту…">Поделиться в…</button><button class="btn" data-act="export" title="Сохранить копию файлом на этом устройстве">Сохранить</button>' : '<button class="btn primary" data-act="export">Сохранить копию</button>'}</div>` : '';   // 01.11.2026: на телефоне — сразу «Поделиться в…» (Яндекс Диск)
-  const quick = `<div class="quick no-print"><button class="qa" data-act="sub-new">${I.subs}Оплата</button><button class="qa" data-act="gsearch">${I.search}Найти спортсмена</button><button class="qa" data-act="gmsg">${I.leads}Сообщение группе</button></div>`;
+  const quick = `<div class="quick no-print"><button class="qa today-quickpay" data-act="sub-new">${I.subs}Оплата</button><button class="qa" data-act="gsearch">${I.search}Найти спортсмена</button><button class="qa" data-act="gmsg">${I.leads}Сообщение группе</button></div>`;
   return `${banner}
-  <div class="topline"><div><h1>${DOW_FULL[dw][0].toUpperCase() + DOW_FULL[dw].slice(1)}, ${D.ru(t)}</h1><div class="muted">Занимается: ${active}${days != null ? ' · «' + h(comp.name) + '» — ' + inDays(days) : ''}</div></div></div>
+  <div class="topline page-head"><div><h1>${DOW_FULL[dw][0].toUpperCase() + DOW_FULL[dw].slice(1)}, ${D.ru(t)}</h1><div class="page-caption">Занимается: ${active}${days != null ? ' · «' + h(comp.name) + '» — ' + inDays(days) : ''}</div></div>
+    ${urgentCount ? `<button type="button" class="btn sm today-urgent no-print" data-act="today-urgent">Срочно · ${urgentCount}</button>` : ''}</div>
   <div class="today-grid"><div class="tg-a">
   <div class="card"><div class="row tg-head"><h2>Тренировки сегодня</h2><button type="button" class="btn ghost sm no-print" data-act="today-groups" title="Какие группы показывать здесь">${I.settings}<span>Группы</span></button></div>
     ${hol ? `<p class="muted">Нерабочий день: ${h(hol)}. Занятия не идут в срок абонементов.</p>` : ''}
     <div class="today-groups">${groupsBtns || '<span class="muted">По расписанию занятий нет.</span>'}
-      <button class="btn ghost" data-act="open-session-pick">Другая группа или дата</button></div>
+      <button class="btn ghost group-pick" data-act="open-session-pick">Другая группа или дата</button></div>
     ${hiddenToday.length && !hol ? `<p class="small muted" style="margin:10px 0 0">Сегодня по расписанию, но скрыто: ${hiddenToday.map(n => '«' + h(n) + '»').join(', ')}. Отметить — «Другая группа или дата».</p>` : ''}</div>
   ${quick}</div>
   <div class="tg-c">${todayNotes(t)}${calSoonCard()}${trialsCard()}
@@ -4385,7 +4432,7 @@ function vJournal() {
   const history = J.history;
   if (history.from === null) history.from = D.add(ix.today, -6);
   if (history.to === null) history.to = ix.today;
-  return `<div class="topline"><h1>Посещения</h1>${tabs}</div>
+  return `<div class="topline page-head"><h1>Посещения</h1>${tabs}</div>
   <div class="card"><h2>Открыть занятие</h2>
     <div class="row"><label class="f" style="min-width:160px"><span>Дата</span><input type="date" data-noclr id="j-date" value="${J.date}"></label>
     <label class="f" style="min-width:180px;flex:1"><span>Группа</span><select id="j-group">${groups.map(g => opt(g, J.group || suggestGroup(J.date))).join('')}</select></label>
@@ -4745,7 +4792,7 @@ function monthView(tabs, groups) {
     return `<tr><td${tdc ? ` class="${tdc}"` : ''}${dn ? ' title="Есть неоплаченные посещения"' : ''}><span class="nm-f">${h(shortName(a))}</span><span class="nm-s">${h((a.last || '') + (a.first ? ' ' + a.first[0] + '.' : ''))}</span>${(() => { const x = pvIc(a, ymBounds(J.month)[1] < ix.today ? ymBounds(J.month)[1] : ix.today, J.mgroup); if (x) anyPv = true; return x; })()}${warnedIc(W, a)}${(() => { const x = stIc(a, J.month + '-01', ymBounds(J.month)[1]); if (x) anyRef = true; return x; })()}${(() => { const pi = provIc(a, J.month + '-01', ymBounds(J.month)[1]); if (pi) anyProv = true; return pi; })()}${showGroup ? ' <span class="small muted">' + h(a.group || '') + '</span>' : ''}${per ? ' <span class="small muted mper">' + per + '</span>' : ''}</td>${ms.map((x, i) => { const lc = lastCell(a, L, sess[i]) || nextCell(a, L, sess[i]), mc = sess[i].missing && !off[i] ? ' miss-col' : ''; return `<td${off[i] || lc || mc ? ` class="${off[i] ? 'off' : ''}${mc}${lc}"` : ''}>${x === '+' && debtOn(a.id, sess[i].id) ? '<span class="cell-m m-debt" title="Был, посещение не оплачено — после оплаты станет «+»">д</span>' : x === '+' && payMarks(a.id).tag.get(sess[i].date + '|' + sess[i].group) ? (tg => tg.kind === 'pkg' ? `<span class="cell-m m-plus m-pkg" title="Пакет разовых: ${tg.n}-е из ${tg.N}">${tg.n}/${tg.N}</span>` : '<span class="cell-m m-plus" title="Оплачено разово">р</span>')(payMarks(a.id).tag.get(sess[i].date + '|' + sess[i].group)) : x === '+' && freeOn(a, sess[i].date, sess[i].group) ? '<span class="cell-m m-free" title="Был, бесплатно (без абонемента)">+0</span>' : x ? `<span class="cell-m ${cls[x] || ''}">${h(x === 'б' && isBS(ix, a.id, sess[i].date) ? 'бс' : x)}</span>` : lc ? '<span class="cell-m m-none"></span>' : nsub(sess[i].date) && !off[i] ? `<span class="cell-m m-nosub" title="${waitFirst(a.id, sess[i].date) ? 'Абонемент закончился, новый оплачен — начнётся с первого посещения' : 'Абонемент закончился, новый не оплачен'}">—</span>` : ''}</td>`; }).join('')}<td class="num">${cnt('+')}</td><td class="num">${cnt('н')}</td><td class="num">${cnt('б')}</td></tr>`; }).join('');
   { const li = sess.map(s => s.date).filter(d => d <= ix.today).length - 1; render.monthFocus = li >= 0 ? li : 0; }   // прокрутка к сегодняшнему (последнему прошедшему) занятию
   return `<div class="jfs-bar no-print"><button class="btn" data-act="jmonth" data-m="${prev}" aria-label="Предыдущий месяц">←</button><b>${MONTHS[m - 1][0].toUpperCase() + MONTHS[m - 1].slice(1)} ${y}</b><button class="btn" data-act="jmonth" data-m="${next}" aria-label="Следующий месяц">→</button><select data-change="jmgroup" aria-label="Группа">${groups.map(g => opt(g, J.mgroup)).join('')}</select><span class="spacer"></span><button class="btn" data-act="jfs" aria-label="Выйти из полноэкранного режима">✕</button></div>
-  <div class="topline jm-top"><h1>Посещения — ${MONTHS[m - 1]} ${y}</h1><div class="row jm-tabs">${tabs}<button class="btn show-m" data-act="jfs" title="Во весь экран" aria-label="Во весь экран">⛶</button><details class="menu show-m"><summary class="btn" aria-label="Другие действия">⋯</summary><div class="menu-pop"><button class="btn" data-act="print-blank">Бланк для печати</button></div></details></div></div>
+  <div class="topline page-head jm-top"><h1>Посещения</h1><div class="row jm-tabs">${tabs}<button class="btn show-m" data-act="jfs" title="Во весь экран" aria-label="Во весь экран">⛶</button><details class="menu show-m"><summary class="btn" aria-label="Другие действия">⋯</summary><div class="menu-pop"><button class="btn" data-act="print-blank">Бланк для печати</button></div></details></div></div>
   <div class="card no-print jm-ctl"><div class="row"><button class="btn" data-act="jmonth" data-m="${prev}">←</button><input type="month" id="j-month" value="${J.month}" style="width:auto" data-change="jmonth-input">
   <button class="btn" data-act="jmonth" data-m="${next}">→</button><select data-change="jmgroup" style="width:auto">${groups.map(g => opt(g, J.mgroup)).join('')}</select><span class="spacer"></span><button class="btn primary hide-m" data-act="print-blank">Бланк для печати</button></div></div>
   <div class="print-only"><b>${h(db.settings.club)}</b> — журнал посещаемости: ${h(J.mgroup)}, ${MONTHS[m - 1]} ${y}</div>
@@ -4807,8 +4854,8 @@ function vPeople(forPrint = false) {
   const filtersOpen = ui.peopleFiltOpen ?? !PHONE_MQ.matches;
   const sel = (k, items, label) => `<label class="f"><span>${label}</span><select data-change="pf" data-k="${k}">${items.map(x => opt(x, F[k])).join('')}</select></label>`;
   const num = (k, label, ph) => `<label class="f"><span>${label}</span><input type="number" inputmode="numeric" data-change="pf" data-k="${k}" value="${h(F[k])}" placeholder="${ph}"></label>`;
-  return `<div class="topline"><div><h1>Спортсмены</h1><div class="muted">${list.length} из ${db.athletes.length}</div></div>
-    <div class="row no-print ppl-acts"><button class="btn primary" data-act="person-new">＋ Добавить</button><button class="btn" data-act="cand-new" title="Новый человек пришёл на пробное — без полной анкеты">＋ Кандидат</button>
+  return `<div class="topline page-head"><div><h1>Спортсмены</h1><div class="page-caption">${list.length} из ${db.athletes.length}</div></div>
+    <div class="row no-print ppl-acts page-actions"><button class="btn primary" data-act="person-new">＋ Добавить</button><button class="btn" data-act="cand-new" title="Новый человек пришёл на пробное — без полной анкеты">＋ Кандидат</button>
       <details class="menu ppl-menu"><summary class="btn" aria-label="Печать и выгрузка списка">${'<span class="hide-m">Печать и выгрузка</span><span class="show-m">Печать</span>'} <span aria-hidden="true">▾</span></summary><div class="menu-pop" role="menu">
         <div class="menu-h" title="Печатается то, что сейчас в списке — с учётом поиска и фильтров">Печать списка (${list.length})</div>
         <button class="btn" data-act="people-print" role="menuitem">Список спортсменов</button><button class="btn" data-act="parents-list" role="menuitem" title="ФИО родителей и телефоны — печать, Word, Excel">Список родителей</button><button class="btn" data-act="people-entry" role="menuitem">Список для заявки</button><button class="btn" data-act="weigh-list" role="menuitem">Взвешивание</button>
@@ -4816,7 +4863,7 @@ function vPeople(forPrint = false) {
       <a class="btn" href="#archive" title="Ушедшие и отказавшиеся от договора — вернуть, если снова пришёл">Архив${archList().length ? ' · ' + archList().length : ''}</a></div></div>
   ${(() => { const C = db.athletes.filter(a => a.status === 'кандидат').sort((x, y) => (x.candFrom || '').localeCompare(y.candFrom || '')); return C.length ? `<div class="card no-print cand-list"><h2 style="margin:0 0 6px">Кандидаты · ${C.length}</h2><p class="small muted" style="margin:0 0 8px">Пришли на пробное. В составе групп и статистике их нет, пока вы не решите: «В группу» или «В архив».</p><ul class="cand-pl">${C.map(a => { const tr = candTrials(a);
     return `<li class="click" data-go="#person/${a.id}" role="link" tabindex="0"><div class="who"><b>${h(shortName(a))}</b><span class="small">${h(a.group || '')}${a.birth ? ' · ' + D.age(a.birth, ix.today) + ' ' + plural(D.age(a.birth, ix.today), 'год', 'года', 'лет') : ''} · ${tr.length ? 'пробное ' + tr.map(d => D.ru(d)).join(', ') : 'пробное ' + D.ru(a.candNext || a.candFrom)}${a.candNext && a.candNext >= ix.today && tr.length ? ' · следующее ' + D.ru(a.candNext) : ''}</span></div><span class="cand-go" aria-hidden="true">›</span></li>`; }).join('')}</ul></div>` : ''; })()}
-  <div class="card no-print"><input type="search" class="srch-b" placeholder="Поиск: фамилия, имя, родитель, телефон" data-change="pf" data-k="q" value="${h(F.q)}" style="margin-bottom:10px">
+  <div class="card no-print"><input type="search" class="srch-b" placeholder="Имя или телефон" aria-label="Поиск по фамилии, имени, родителю или телефону" data-change="pf" data-k="q" value="${h(F.q)}" style="margin-bottom:10px">
   <div><button type="button" class="btn people-filter-toggle" data-act="people-filters-toggle" aria-controls="people-filters" aria-expanded="${filtersOpen}">Фильтры${['group', 'belt', 'sex'].some(k => F[k] !== 'все') || statusChanged || F.ageFrom || F.ageTo || F.yFrom || F.yTo ? ' (включены)' : ''}</button>
   <div class="filters" id="people-filters" ${filtersOpen ? '' : 'hidden'}>${statusFilter}${sel('group', ['все', ...S.groups.map(g => g.name)], 'Группа')}${sel('belt', ['все', ...S.belts], 'Пояс')}${sel('sex', ['все', 'М', 'Ж'], 'Пол')}
   ${sel('ageMode', ['сейчас', 'на дату соревнований', 'на 31.12'], 'Возраст считать')}${num('ageFrom', 'Возраст от', '0')}${num('ageTo', 'Возраст до', '99')}${num('yFrom', 'Год рожд. от', '2008')}${num('yTo', 'Год рожд. до', '2020')}
@@ -5602,28 +5649,36 @@ function vSubs(forPrint = false) {
   /* 09.11.2026: печать и Excel/CSV — ровно то, что в списке (вкладка, период, поиск, сортировка) */
   U._shown = rows.map(x => x.p.id);
   U._title = (U.filter === 'period' ? 'Оплаты ' + pLabel : 'Абонементы — ' + ((seg.find(x => x[0] === U.filter) || ['', 'все'])[1]).toLowerCase()) + (q ? ' · поиск «' + U.q.trim() + '»' : '');
-  return `<div class="topline"><div><h1>Абонементы</h1><div class="muted">В списке: ${rows.length}</div></div>
-  <div class="row no-print"><button class="btn primary" data-act="sub-new">Оплата</button><button class="btn" data-act="reset-filters" data-page="subs">Сбросить фильтры</button><button class="btn" data-act="subs-print">Печать</button><button class="btn" data-act="subs-csv" data-fmt="xlsx">В Excel</button><button class="btn" data-act="subs-csv">CSV</button></div></div>
-  <div class="card no-print"><div class="row" style="align-items:flex-end">
-    <div class="stat" style="min-width:180px"><b>${money(paidP).toLocaleString('ru')} ₽</b><span class="small muted">оплачено ${pLabel} · ${paidP.length} ${plural(paidP.length, 'оплата', 'оплаты', 'оплат')}${refTxt(paidP)}</span></div>
-    <span class="spacer"></span>
-    <label class="f" style="width:auto"><span>С</span><input type="date" data-noclr data-change="subs-pfrom" value="${U.pFrom}" ${U.pAll ? 'disabled' : ''}></label>
-    <label class="f" style="width:auto"><span>По</span><input type="date" data-noclr data-change="subs-pto" value="${U.pTo}" ${U.pAll ? 'disabled' : ''}></label>
-    <div class="row" style="gap:4px">${[['month', 'Этот месяц'], ['prev', 'Прошлый'], ['year', 'С начала года'], ['all', 'С начала программы']].map(([k, l]) => `<button class="btn sm${subsPreset(U) === k ? ' primary' : ''}" data-act="subs-period" data-k="${k}" aria-pressed="${subsPreset(U) === k}">${l}</button>`).join('')}</div>
-</div>
-    <div class="small" style="margin-top:6px">${U.filter === 'period' ? `Список ниже — <b>оплаты ${pLabel}</b> (по дате оплаты).` : `Сумма выше — за ${pLabel}. Список ниже — «${(seg.find(x => x[0] === U.filter) || ['', ''])[1]}», он от периода не зависит: в нём абонементы с любой датой оплаты. Оплаты периода — «Показать» → «Оплаты за период».`}</div>
-    <p class="small muted" style="margin:6px 0 0">С начала ведения программы (${D.ru(pStart)}): ${money(paidAll).toLocaleString('ru')} ₽ · ${paidAll.length} ${plural(paidAll.length, 'оплата', 'оплаты', 'оплат')}${refTxt(paidAll)}. Возврат при отказе вычитается из оплаты того абонемента, за который возвращены деньги. Оплаты до ${D.ru(pStart)} (перенесённые из Excel) не считаются. Считается по дате оплаты; «ждём оплату» не входит.</p></div>
+  const periodPanel = `<details class="card no-print subs-payments" data-subs-payments ${ui.subsPaymentsOpen ? 'open' : ''}>
+    <summary>Оплаты за период</summary><div class="subs-payments-content">
+      <div class="stat"><b>${money(paidP).toLocaleString('ru')} ₽</b><span class="small muted">${pLabel} · ${paidP.length} ${plural(paidP.length, 'оплата', 'оплаты', 'оплат')}${refTxt(paidP)}</span></div>
+      <div class="row subs-period-controls">
+        <div class="subs-period-dates">
+          <label class="f"><span>С</span><input type="date" data-noclr data-change="subs-pfrom" value="${U.pFrom}" ${U.pAll ? 'disabled' : ''}></label>
+          <label class="f"><span>По</span><input type="date" data-noclr data-change="subs-pto" value="${U.pTo}" ${U.pAll ? 'disabled' : ''}></label>
+        </div>
+        <div class="row subs-presets">${[['month', 'Этот месяц'], ['prev', 'Прошлый'], ['year', 'С начала года'], ['all', 'С начала программы']].map(([k, l]) => `<button class="btn sm" data-act="subs-period" data-k="${k}" aria-pressed="${subsPreset(U) === k}">${l}</button>`).join('')}</div>
+      </div>
+      <p class="small muted" style="margin:8px 0 0">${U.filter === 'period' ? 'В списке показаны оплаты за выбранные даты.' : 'Чтобы увидеть эти оплаты в списке, выберите «Оплаты за период» в фильтре.'}</p>
+      <p class="small muted" style="margin:6px 0 0">С начала ведения программы (${D.ru(pStart)}) — ${money(paidAll).toLocaleString('ru')} ₽ · ${paidAll.length} ${plural(paidAll.length, 'оплата', 'оплаты', 'оплат')}${refTxt(paidAll)}. Суммы считаются по дате оплаты с учётом возвратов. Платежи до начала ведения программы и записи «Ждём оплату» в сумму не входят.</p>
+    </div></details>`;
+  return `<div class="topline page-head"><h1>Абонементы</h1>
+  <div class="row no-print page-actions subs-actions"><button class="btn primary" data-act="sub-new">Оплата</button><button class="btn" data-act="subs-print">Печать</button>
+    <details class="menu subs-export"><summary class="btn">Экспорт <span aria-hidden="true">▾</span></summary><div class="menu-pop">
+      <button class="btn" data-act="subs-csv" data-fmt="xlsx">В Excel</button><button class="btn" data-act="subs-csv">CSV</button>
+    </div></details></div></div>
   <div class="card no-print"><div class="row subs-bar">${(() => {
-    const hint = { ending: 'осталось 1–2 занятия, новый не оплачен', ended: 'занятий не осталось, новый не оплачен', pending: 'занимается в долг до оплаты', debt: 'занятий больше, чем оплачено', period: 'по дате оплаты, период выше', active: 'есть оплаченные занятия', all: 'с любой датой оплаты' };
+    const hint = { ending: 'осталось 1–2 занятия, новый не оплачен', ended: 'занятий не осталось, новый не оплачен', pending: 'занимается в долг до оплаты', debt: 'занятий больше, чем оплачено', period: 'по датам в блоке «Оплаты за период»', active: 'есть оплаченные занятия', all: 'с любой датой оплаты' };
     const it = k => { const l = (seg.find(x => x[0] === k) || ['', k])[1], n = cnt(k), on = U.filter === k;
       return `<button class="btn sf-it${on ? ' on' : ''}" data-act="subs-filter" data-f="${k}" role="menuitemradio" aria-checked="${on}"><span class="sf-ck" aria-hidden="true">${on ? '✓' : ''}</span><span class="sf-l"><b>${l}</b><span class="small">${hint[k]}</span></span><span class="sf-n${n && (k === 'debt' || k === 'pending' || k === 'ending' || k === 'ended') ? ' hot' : ''}">${n}</span></button>`; };
     const cur = (seg.find(x => x[0] === U.filter) || ['', 'Все'])[1];
     return `<details class="menu sf-menu"><summary class="btn sf-sum" aria-label="Показать: ${h(cur)}"><span><span class="hide-m small muted">Показать: </span><b>${h(cur)}</b> · ${cnt(U.filter)}</span><span aria-hidden="true">▾</span></summary><div class="menu-pop" role="menu">
       <div class="menu-h">Абонементы</div>${['active', 'ending', 'ended', 'all'].map(it).join('')}<div class="menu-h">Оплата</div>${['pending', 'debt', 'period'].map(it).join('')}</div></details>`; })()}
-  <input type="search" class="srch-b" placeholder="Поиск по фамилии" data-change="subs-q" value="${h(U.q)}" style="flex:1;min-width:180px">
-  <select data-change="subs-sort" style="width:auto">${[['name', 'по фамилии'], ['pay', 'по дате оплаты'], ['rem', 'по остатку'], ['end', 'по окончанию'], ['start', 'по дате начала']].map(([k, l]) => opt(k, U.sort, 'Сортировка: ' + l)).join('')}</select>
-  <button class="btn" data-act="subs-dir" title="Обратный порядок" aria-label="${U.dir > 0 ? 'По возрастанию' : 'По убыванию'}">${U.dir > 0 ? '▲<span class="hide-m"> по возрастанию</span>' : '▼<span class="hide-m"> по убыванию</span>'}</button></div>
-  <div class="legend" style="margin-top:10px"><span><i class="lg-rem1"></i>осталось 1 занятие</span><span><i class="lg-rem2"></i>осталось 2 занятия</span><span class="small opt-m">(если следующий ещё не оплачен)</span><span><i class="lg-pend"></i>ждём оплату</span></div></div>
+  <input type="search" class="srch-b" placeholder="Поиск по фамилии" aria-label="Поиск абонемента по фамилии" data-change="subs-q" value="${h(U.q)}">
+  <div class="subs-sort-controls"><select data-change="subs-sort" aria-label="Сортировка абонементов">${[['name', 'по фамилии'], ['pay', 'по дате оплаты'], ['rem', 'по остатку'], ['end', 'по окончанию'], ['start', 'по дате начала']].map(([k, l]) => opt(k, U.sort, 'Сортировка: ' + l)).join('')}</select>
+  <button class="btn" data-act="subs-dir" title="Обратный порядок" aria-label="${U.dir > 0 ? 'По возрастанию' : 'По убыванию'}">${U.dir > 0 ? '▲<span class="hide-m"> по возрастанию</span>' : '▼<span class="hide-m"> по убыванию</span>'}</button></div></div>
+  <div class="subs-filter-foot"><div class="legend"><span><i class="lg-rem1"></i>осталось 1 занятие</span><span><i class="lg-rem2"></i>осталось 2 занятия</span><span class="small opt-m">(если следующий ещё не оплачен)</span><span><i class="lg-pend"></i>ждём оплату</span></div><button class="btn ghost sm" data-act="reset-filters" data-page="subs">Сбросить фильтры</button></div></div>
+  ${periodPanel}
   <button type="button" class="btn result-list-toggle no-print" data-act="result-list-toggle" aria-controls="subs-results" aria-expanded="${!!ui.subsListOpen}"><span aria-hidden="true">${ui.subsListOpen ? '▾' : '▸'}</span> Список абонементов · ${rows.length}</button>
   <div id="subs-results">${ui.subsListOpen || forPrint === true ? subsResultRows(rows, U, subHl, th) : ''}</div>`;
 }
@@ -7402,7 +7457,7 @@ async function exportData(newDir) {
 }
 /* 24.10.2026: «Поделиться копией» — системное меню телефона (Яндекс Диск, Telegram, почта…). Android отправляет только «простые» типы файлов,
    поэтому там копия уходит как «…json.txt» — внутри тот же JSON, программа её загружает так же */
-const APP_VER = '29.11.2026 (v217)';   // показывается в «Данные» и на экране PIN — чтобы видеть, обновилась ли программа
+const APP_VER = '29.11.2026 (v219)';   // показывается в «Данные» и на экране PIN — чтобы видеть, обновилась ли программа
 function canShareFiles() { try { return !!(navigator.share && navigator.canShare && navigator.canShare({ files: [new File(['{}'], 'x.txt', { type: 'text/plain' })] })); } catch (e) { return false; } }
 async function shareCopy() {
   const json = await exportPayload(), name = copyName(false), android = /Android/i.test(navigator.userAgent);
@@ -8585,6 +8640,20 @@ function renameGroup(oldN, newN) {
 }
 const ACT = {
   'close': () => closeModal(),
+  'today-urgent': () => {
+    const showUrgent = () => {
+      const urgent = document.getElementById('today-urgent');
+      if (urgent) { urgent.focus({ preventScroll: true }); urgent.scrollIntoView({ block: 'start' }); }
+    };
+    if (meta.todayMode === 'plan') { meta.todayMode = ''; writeMeta(); }
+    if (route().v === 'plan') {
+      window.addEventListener('hashchange', showUrgent, { once: true });
+      location.hash = '#today';
+    } else {
+      if (!document.getElementById('today-urgent')) rerender();
+      showUrgent();
+    }
+  },
   'today-mode': el => { meta.todayMode = el.dataset.m === 'plan' ? 'plan' : ''; writeMeta(); if (route().v === 'plan') location.hash = '#today'; else rerender(); },
   'theme': el => { meta.theme = el.dataset.v || ''; writeMeta(); applyTheme(); rerender(); toast(meta.theme === 'dark' ? 'Тёмная тема' : meta.theme === 'amoled' ? 'Чёрная тема (AMOLED)' : meta.theme === 'soft' ? 'Тёмная мягкая тема' : meta.theme === 'light' ? 'Светлая тема' : 'Тема как в системе'); },
   'nosub-ack': el => { const a = ix.ath.get(el.dataset.id), g = a && noSubGap(a); if (!g) return;   // №34
@@ -8865,7 +8934,7 @@ const ACT = {
     rerender(); toast('Фильтры сброшены'); },
   'subs-sort': el => { const k = el.dataset.k; if (ui.subs.sort === k) ui.subs.dir = -ui.subs.dir; else { ui.subs.sort = k; ui.subs.dir = k === 'start' || k === 'pay' ? -1 : 1; } rerender(); },
   'subs-dir': () => { ui.subs.dir = -ui.subs.dir; rerender(); },
-  'subs-filter': el => { ui.subs.filter = el.dataset.f; rerender(); },
+  'subs-filter': el => { ui.subs.filter = el.dataset.f; if (ui.subs.filter === 'period') ui.subsPaymentsOpen = true; rerender(); },
   'off-check': () => { offState = null; offCheck().then(() => { render.keepScroll = true; rerender(); toast(offState && offState.ver ? 'Сохранена версия ' + offState.ver : 'Программа на устройстве ещё не сохранена'); }); },
   'freeze-new': el => openFreeze(null, el.dataset.id), 'freeze-edit': el => openFreeze(el.dataset.id),
   'freeze-del': async el => { if (!await ask('Удалить заморозку?')) return; db.freezes = db.freezes.filter(f => f.id !== el.dataset.id); closeModal(); persist('Заморозка удалена'); },
@@ -10077,6 +10146,7 @@ document.addEventListener('toggle', e => {
     const year = e.target.dataset.holYear;
     if (e.target.open) ui.holidayYears.add(year); else ui.holidayYears.delete(year);
   }
+  if (e.target.matches('details[data-subs-payments]')) ui.subsPaymentsOpen = e.target.open;
   if (e.target.matches('details[data-end-sent]')) { meta.endSentOpen = e.target.open; writeMeta(); }
   if (e.target.matches && e.target.matches('details[data-later]')) { meta.laterOpen = e.target.open; writeMeta(); }
   if (e.target.matches && e.target.matches('details[data-tripsold]')) ui.tripsOld = e.target.open;
