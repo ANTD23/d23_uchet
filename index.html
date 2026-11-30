@@ -1091,6 +1091,21 @@ details.tdet[open] > summary::after{transform:rotate(-135deg)}
 .forecast-results .forecast-negative{color:var(--bad)}
 .forecast-results ~ .money-fold:first-of-type{margin-top:12px}
 .money-obligation-links{padding:8px 12px}
+.electricity-report-controls{align-items:flex-end;gap:12px}
+.electricity-report-dates{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;width:min(100%,352px);min-width:0}
+.electricity-report-dates label,.electricity-report-dates input{min-width:0}
+.electricity-report-dates input{font-variant-numeric:tabular-nums}
+@media (max-width:540px){
+  .electricity-report-controls{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+  .electricity-report-controls>.seg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .electricity-report-dates{width:100%}
+  .electricity-report-dates input{padding-inline:8px}
+  .electricity-period-stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .electricity-period-stats .stat b{font-size:1.25rem;overflow-wrap:anywhere}
+  .electricity-period-table table{table-layout:fixed}
+  .electricity-period-table :is(th,td){overflow-wrap:anywhere}
+  .electricity-period-table .btn{width:100%;justify-content:flex-start;text-align:left;white-space:normal;padding-inline:0}
+}
 [data-money-fold="setup-recur"] > summary,[data-money-fold="electricity-report"] > summary{scroll-margin-top:calc(68px + env(safe-area-inset-top,0px))}
 @media (max-width:380px){.forecast-results .stat{padding:8px;font-size:.875rem}.forecast-results .stat b{font-size:1.25rem}}
 .fold-card.card{padding:0;min-width:0;margin-bottom:8px}
@@ -6754,23 +6769,25 @@ function electricityPeriodReport(from, to, allPayments) {
       <td class="r">${reading ? electricityUnits(reading.units) : '—'}</td><td class="r">${paid == null ? '—' : electricityRub(paid / 100)}</td></tr>`;
   }).join('');
   const paid = electricityPaidCents(payments) / 100;
-  return `<div class="stats" style="margin-top:8px">
+  return `<div class="stats electricity-period-stats" style="margin-top:8px">
     ${electricityStat(electricityRub(paid), 'выплачено за период')}
     ${electricityStat(byMonth.size ? electricityRub(paid / byMonth.size) : '—', 'в среднем в месяц · с оплатой ' + byMonth.size)}
     ${electricityStat(readMonths ? electricityUnits(units) : '—', 'общий расход')}
     ${electricityStat(readMonths ? electricityUnits(units / readMonths) : '—', 'в среднем в месяц · с показаниями ' + readMonths)}
     </div><p class="small muted">Выплаты считаются по датам операций. Потребление приводится за целый месяц, даже если в период попала часть месяца.</p>
-    ${rows ? `<div class="scroll"><table class="t"><thead><tr><th>Месяц</th><th class="r">Потребление</th><th class="r">Выплаты по датам</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p class="small muted">В этом периоде нет показаний и оплат.</p>'}`;
+    ${rows ? `<div class="scroll electricity-period-table"><table class="t"><thead><tr><th>Месяц</th><th class="r">Расход</th><th class="r">Выплаты по датам</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p class="small muted">В этом периоде нет показаний и оплат.</p>'}`;
 }
 function electricityReport() {
   const U = electricityReportState(), items = finItems(), payments = electricityPayments(items, ix.today);
   const tabs = [['month', 'Месяц'], ['period', 'Период']];
   return `${moneyFold('electricity-report', 'Электроэнергия', false, 'no-print')}
-    <div class="row"><div class="seg" role="group" aria-label="Вид отчёта по электроэнергии">${tabs.map(([id, label]) =>
+    <div class="row electricity-report-controls"><div class="seg" role="group" aria-label="Вид отчёта по электроэнергии">${tabs.map(([id, label]) =>
       `<button class="btn sm${U.mode === id ? ' on' : ''}" data-act="electricity-report-mode" data-mode="${id}" aria-pressed="${U.mode === id}">${label}</button>`).join('')}</div>
       ${U.mode === 'month' ? `<label class="f"><span>Месяц потребления</span><input type="month" data-change="electricity-report" data-k="month" value="${h(U.month)}" max="${ymOf(ix.today)}"></label>` :
-        `<label class="f"><span>С</span><input type="date" data-noclr data-change="electricity-report" data-k="from" value="${h(U.from)}" max="${ix.today}"></label>
-        <label class="f"><span>По</span><input type="date" data-noclr data-change="electricity-report" data-k="to" value="${h(U.to)}" max="${ix.today}"></label>`}
+        `<div class="electricity-report-dates" role="group" aria-label="Даты периода">
+          <label class="f"><span>С</span><input type="date" data-noclr data-change="electricity-report" data-k="from" value="${h(U.from)}" max="${ix.today}"></label>
+          <label class="f"><span>По</span><input type="date" data-noclr data-change="electricity-report" data-k="to" value="${h(U.to)}" max="${ix.today}"></label>
+        </div>`}
     </div>${U.mode === 'month' ? electricityMonthReport(U.month, items, payments) : electricityPeriodReport(U.from, U.to, payments)}
     </div></details>`;
 }
@@ -7830,7 +7847,7 @@ async function exportData(newDir) {
 }
 /* 24.10.2026: «Поделиться копией» — системное меню телефона (Яндекс Диск, Telegram, почта…). Android отправляет только «простые» типы файлов,
    поэтому там копия уходит как «…json.txt» — внутри тот же JSON, программа её загружает так же */
-const APP_VER = '30.11.2026 (v228)';   // показывается в «Данные» и на экране PIN — чтобы видеть, обновилась ли программа
+const APP_VER = '30.11.2026 (v229)';   // показывается в «Данные» и на экране PIN — чтобы видеть, обновилась ли программа
 function canShareFiles() { try { return !!(navigator.share && navigator.canShare && navigator.canShare({ files: [new File(['{}'], 'x.txt', { type: 'text/plain' })] })); } catch (e) { return false; } }
 async function shareCopy() {
   const json = await exportPayload(), name = copyName(false), android = /Android/i.test(navigator.userAgent);
