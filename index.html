@@ -1081,7 +1081,7 @@ details.tdet[open] > summary::after{transform:rotate(-135deg)}
   .subs-period-dates{width:100%}
 }
 
-/* Складные разделы денег */
+/* Складные карточки денег и сводки */
 .forecast-presets{margin-top:8px;gap:6px}
 .forecast-presets .btn[aria-pressed="true"]{background:var(--ok-bg);color:var(--ok);border-color:var(--ok)}
 .forecast-results{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}
@@ -1093,13 +1093,16 @@ details.tdet[open] > summary::after{transform:rotate(-135deg)}
 .money-obligation-links{padding:8px 12px}
 [data-money-fold="setup-recur"] > summary{scroll-margin-top:calc(68px + env(safe-area-inset-top,0px))}
 @media (max-width:380px){.forecast-results .stat{padding:8px;font-size:.875rem}.forecast-results .stat b{font-size:1.25rem}}
-.money-fold.card{padding:0;min-width:0;margin-bottom:8px}
-.money-fold > summary{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:var(--tap);padding:10px 14px;cursor:pointer;list-style:none;font-weight:700;line-height:1.3;overflow-wrap:anywhere}
-.money-fold > summary::-webkit-details-marker{display:none}
-.money-fold > summary::after{content:"";flex:none;width:8px;height:8px;border:solid var(--ink-3);border-width:0 2px 2px 0;transform:translateY(-2px) rotate(45deg)}
-.money-fold[open] > summary::after{transform:translateY(2px) rotate(225deg)}
-.money-fold-body{padding:12px 14px;min-width:0;border-top:1px solid var(--line)}
-.money-fold.flat > .money-fold-body{padding:0;overflow-x:auto}
+.fold-card.card{padding:0;min-width:0;margin-bottom:8px}
+.fold-card > summary{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:var(--tap);padding:10px 14px;cursor:pointer;list-style:none;font-weight:700;line-height:1.3;overflow-wrap:anywhere}
+.fold-card > summary::-webkit-details-marker{display:none}
+.fold-card > summary::after{content:"";flex:none;width:8px;height:8px;border:solid var(--ink-3);border-width:0 2px 2px 0;transform:translateY(-2px) rotate(45deg)}
+.fold-card[open] > summary::after{transform:translateY(2px) rotate(225deg)}
+.fold-body{padding:12px 14px;min-width:0;border-top:1px solid var(--line)}
+.fold-card.flat > .fold-body{padding:0;overflow-x:auto}
+.report-section + .report-section{margin-top:18px}
+.report-section-head{display:flex;align-items:baseline;gap:4px 12px;flex-wrap:wrap;margin:0 0 8px}
+.report-section-head h2{margin:0}
 .tax-month-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:14px}
 .tax-month-card{padding:10px 12px;background:var(--surface-2);border:1px solid var(--line);border-radius:var(--r-s);min-width:0}
 .tax-month-card h3,.tax-month-card .f > span{font-size:.9375rem;font-weight:700}
@@ -1119,8 +1122,9 @@ details.tdet[open] > summary::after{transform:rotate(-135deg)}
 .expense-cats .expense-order{display:flex;flex:none}
 .expense-cats .expense-order .btn{width:var(--tap);padding:0}
 @media print{
-  .money-fold::details-content{content-visibility:visible}
-  .money-fold > summary::after{display:none}
+  .fold-card::details-content{content-visibility:visible}
+  .fold-card > summary::after{display:none}
+  .report-fold.flat > .fold-body{overflow:visible}
 }
 </style></head>
 <body><div id="app"></div>
@@ -6268,35 +6272,39 @@ function vReport() {
   const pays = db.subs.filter(p => !p.pending && p.payDate >= pStart && p.payDate >= R.from && p.payDate <= R.to);
   const groups = db.settings.groups.map(g => g.name);
   const active = db.athletes.filter(a => a.status === 'занимается');
-  const ages = [['до 4', 0, 4], ['5–6', 5, 6], ['7–8', 7, 8], ['9–11', 9, 11], ['12–15', 12, 15], ['16–17', 16, 17], ['18+', 18, 200]];
+  const ages = [['до 4', 0, 4], ['5–6', 5, 6], ['7–8', 7, 8], ['9–11', 9, 11], ['12–15', 12, 15], ['16–17', 16, 17]];
+  const adults = active.filter(a => ix.athCalc.get(a.id).age >= 18).length, target = +db.settings.adultTarget || 0;
   const debtors = db.athletes.map(a => ({ a, c: ix.athCalc.get(a.id) })).filter(x => (x.c.subCalc && x.c.subCalc.remaining < 0) || (x.c.unpaid && x.c.unpaid.length && !x.c.pendingSub));
   const beltCount = {}; active.forEach(a => { const b = ix.athCalc.get(a.id).belt || 'не присвоен'; beltCount[b] = (beltCount[b] || 0) + 1; });
   return `<div class="topline"><h1>Сводка</h1><div class="row no-print"><input type="date" data-noclr data-change="rep" data-k="from" value="${R.from}" style="width:auto"> — <input type="date" data-noclr data-change="rep" data-k="to" value="${R.to}" style="width:auto"><button class="btn" data-act="reset-filters" data-page="report" title="Текущий месяц">Сбросить</button><button class="btn" data-act="print">Печать</button></div></div>
   ${reportTabs('report')}<div class="print-only">${h(db.settings.club)} — сводка за ${D.ru(R.from)} — ${D.ru(R.to)}</div>
-  <div class="card"><div class="stats"><div class="stat"><b>${sess.length}</b><span class="small muted">занятий проведено</span></div><div class="stat"><b>${cnt(sess, '+')}</b><span class="small muted">посещений</span></div>
+  <section class="report-section" aria-labelledby="report-range-title">
+  <div class="report-section-head"><h2 id="report-range-title">За выбранный период</h2></div>
+  ${foldCard('report', 'period-activity', 'Занятия и оплаты за период', true)}<div class="stats"><div class="stat"><b>${sess.length}</b><span class="small muted">занятий проведено</span></div><div class="stat"><b>${cnt(sess, '+')}</b><span class="small muted">посещений</span></div>
   <div class="stat"><b>${cnt(sess, 'н')}</b><span class="small muted">пропусков без заморозки</span></div><div class="stat"><b>${cnt(sess, 'б')}</b><span class="small muted">по болезни</span></div>
   <div class="stat"><b>${pays.length}</b><span class="small muted">оплат</span></div>${(() => { const refOld = finItems().filter(x => x.cat === '_ref' && x.date >= R.from && x.date <= R.to).reduce((n, x) => n + x.amount, 0);   // возвраты по оплатам до начала программы — в день выплаты
     const ref = pays.reduce((s, p) => s + ((refundBySub().get(p.id) || {}).sum || 0), 0) + refOld;
     return `<div class="stat"><b>${(pays.reduce((s, p) => s + subNet(p), 0) - refOld).toLocaleString('ru')} ₽</b><span class="small muted">получено${ref ? ', за вычетом возвратов ' + ref.toLocaleString('ru') + ' ₽' : ''}</span></div>`; })()}</div>
-  ${pStart ? `<div class="small muted" style="margin-top:8px">Оплаты считаются с начала ведения программы (${D.ru(pStart)}); перенесённые из Excel не входят.</div>` : ''}</div>
-  ${reportSummary(R)}
-  <div class="grid2"><div class="card flat"><table class="t"><thead><tr><th>Группа</th><th class="r">Занятий</th><th class="r">Посещений</th><th class="r">В среднем</th><th class="r">Оплат, ₽</th></tr></thead><tbody>
+  ${pStart ? `<div class="small muted" style="margin-top:8px">Оплаты считаются с начала ведения программы (${D.ru(pStart)}); перенесённые из Excel не входят.</div>` : ''}</div></details>
+  ${foldCard('report', 'period-groups', 'Занятия и оплаты по группам', false, 'flat')}<table class="t"><thead><tr><th>Группа</th><th class="r">Занятий</th><th class="r">Посещений</th><th class="r">В среднем</th><th class="r">Оплат, ₽</th></tr></thead><tbody>
   ${groups.map(g => { const gs = sess.filter(s => s.group === g), v = cnt(gs, '+'); const money = pays.filter(p => (p.onlyGroup || (ix.ath.get(p.athleteId) || {}).group) === g).reduce((s, p) => s + subNet(p), 0);
-    return gs.length || money ? `<tr><td>${h(g)}</td><td class="r num">${gs.length}</td><td class="r num">${v}</td><td class="r num">${gs.length ? (v / gs.length).toFixed(1) : ''}</td><td class="r num">${money.toLocaleString('ru')}</td></tr>` : ''; }).join('')}</tbody></table></div>
-  <div class="card flat"><table class="t"><thead><tr><th>Состав сейчас</th><th class="r">Человек</th></tr></thead><tbody>
+    return gs.length || money ? `<tr><td>${h(g)}</td><td class="r num">${gs.length}</td><td class="r num">${v}</td><td class="r num">${gs.length ? (v / gs.length).toFixed(1) : ''}</td><td class="r num">${money.toLocaleString('ru')}</td></tr>` : ''; }).join('')}</tbody></table></div></details>
+  ${reportSummary(R)}</section>
+  <section class="report-section" aria-labelledby="report-current-title">
+  <div class="report-section-head"><h2 id="report-current-title">На сегодня</h2><time class="small muted" datetime="${ix.today}">${D.ru(ix.today)}</time></div>
+  ${foldCard('report', 'period-members', 'Состав сейчас', false, 'flat')}<table class="t"><thead><tr><th>Состав</th><th class="r">Человек</th></tr></thead><tbody>
   ${groups.map(g => { const n = active.filter(a => a.group === g).length; return n ? `<tr><td>${h(g)}</td><td class="r num">${n}</td></tr>` : ''; }).join('')}<tr><td><b>Всего занимаются</b></td><td class="r num"><b>${active.length}</b></td></tr>
   ${ages.map(([l, f, t]) => { const n = active.filter(a => { const x = ix.athCalc.get(a.id).age; return x != null && x >= f && x <= t; }).length; return n ? `<tr><td class="muted">${l} лет</td><td class="r num">${n}</td></tr>` : ''; }).join('')}
-  ${Object.entries(beltCount).map(([b, n]) => `<tr><td class="muted">${h(b)}</td><td class="r num">${n}</td></tr>`).join('')}</tbody></table></div></div>
-  <div class="card flat"><div style="padding:14px 16px 6px"><h2>Должники</h2></div>${debtors.length ? `<ul class="list">${debtors.map(({ a, c }) => `<li class="click" data-go="#person/${a.id}"><div class="who"><b>${h(fullName(a))}</b><span class="small">${h(a.group)}</span></div><span class="chip bad">${c.subCalc && c.subCalc.remaining < 0 ? 'долг ' + (-c.subCalc.remaining) : 'не оплачено ' + c.unpaid.length}</span></li>`).join('')}</ul>` : '<div class="empty">Должников нет</div>'}</div>
+  <tr><td class="muted">Взрослые (18+)${target ? ' · факт / цель' : ''}</td><td class="r num">${adults}${target ? ' / ' + target : ''}</td></tr>
+  ${Object.entries(beltCount).map(([b, n]) => `<tr><td class="muted">${h(b)}</td><td class="r num">${n}</td></tr>`).join('')}</tbody></table></div></details>
+  ${foldCard('report', 'period-debts', 'Должники · ' + debtors.length, false, 'flat')}${debtors.length ? `<ul class="list">${debtors.map(({ a, c }) => `<li class="click" data-go="#person/${a.id}"><div class="who"><b>${h(fullName(a))}</b><span class="small">${h(a.group)}</span></div><span class="chip bad">${c.subCalc && c.subCalc.remaining < 0 ? 'долг ' + (-c.subCalc.remaining) : 'не оплачено ' + c.unpaid.length}</span></li>`).join('')}</ul>` : '<div class="empty">Должников нет</div>'}</div></details>
   ${(() => { const n = k => active.filter(a => (a.publish || '') === k).length;
-    return `<div class="card no-print"><h2>Фото и видео (Бланк 2.3)</h2><div class="stats"><div class="stat"><b>${n('да')}</b><span class="small muted">можно</span></div><div class="stat"><b>${n('частично')}</b><span class="small muted">частично</span></div><div class="stat"><b>${n('нет') + n('')}</b><span class="small muted">нельзя или нет бланка</span></div></div>
-    <div class="row" style="margin-top:10px"><button class="btn" data-act="print-nopublish">Печать: кого не публиковать</button></div></div>`; })()}`;
+    return `${foldCard('report', 'period-publish', 'Фото и видео (Бланк 2.3)', false, 'no-print')}<div class="stats"><div class="stat"><b>${n('да')}</b><span class="small muted">можно</span></div><div class="stat"><b>${n('частично')}</b><span class="small muted">частично</span></div><div class="stat"><b>${n('нет') + n('')}</b><span class="small muted">нельзя или нет бланка</span></div></div>
+    <div class="row" style="margin-top:10px"><button class="btn" data-act="print-nopublish">Печать: кого не публиковать</button></div></div></details>`; })()}</section>`;
 }
 function reportSummary(R) {
-  const S = db.settings, inP = d => d && d >= R.from && d <= R.to;
-  const pStart = S.programStart || S.sickCheckFrom || '';
-  const active = db.athletes.filter(a => a.status === 'занимается');
-  const adults = active.filter(a => { const x = ix.athCalc.get(a.id).age; return x != null && x >= 18; }).length, target = +S.adultTarget || 0;
+  const inP = d => d && d >= R.from && d <= R.to;
+  const pStart = pStartOf(db);
   const newcomers = db.athletes.filter(a => inP(a.addedAt) && a.addedAt >= pStart);
   const paidNew = newcomers.filter(a => (ix.subsByAth.get(a.id) || []).some(p => !p.pending && (+p.count || 0) > 1)).length;
   let ended = 0, renewed = 0;
@@ -6309,13 +6317,12 @@ function reportSummary(R) {
   const pct = (x, y) => y ? Math.round(x / y * 100) + '%' : '—';
   const trials = db.athletes.map(a => ({ a, d: ((ix.marks.get(a.id) || []).find(m => m.trial) || {}).date })).filter(x => inP(x.d));
   const trialPaid = trials.filter(x => (ix.subsByAth.get(x.a.id) || []).some(p => !p.pending && (+p.count || 0) > 1 && subKey(p) >= x.d)).length;
-  return `<div class="card"><h2>Итоги периода</h2><div class="stats">
-  <div class="stat"><b>${adults}${target ? ' / ' + target : ''}</b><span class="small muted">взрослых (18+) занимается${target ? ', цель' : ''}</span></div>
+  return `${foldCard('report', 'period-results', 'Итоги периода')}<div class="stats">
   <div class="stat"><b>${newcomers.length}</b><span class="small muted">новых, из них купили абонемент ${paidNew} (${pct(paidNew, newcomers.length)})</span></div>
   <div class="stat"><b>${renewed} из ${ended}</b><span class="small muted">продлили закончившийся абонемент (${pct(renewed, ended)})</span></div>
   <div class="stat"><b>${left}</b><span class="small muted">ушли (договор прекращён)</span></div>
   <div class="stat"><b>${trialPaid} из ${trials.length}</b><span class="small muted">после пробного купили абонемент (${pct(trialPaid, trials.length)})</span></div></div>
-  <p class="small muted" style="margin-top:8px">Взрослые — на сегодня. Новые — по дате «в клубе с». Продление — после абонемента, закончившегося в периоде, оплачен следующий. Пробные — по дате первого пробного занятия в периоде; «купили абонемент» — после него оплачен абонемент (разовые не считаются).</p></div>`;
+  <p class="small muted" style="margin-top:8px">Новые — по дате «в клубе с». Продление — после абонемента, закончившегося в периоде, оплачен следующий. Пробные — по дате первого пробного занятия в периоде; «купили абонемент» — после него оплачен абонемент (разовые не считаются).</p></div></details>`;
 }
 
 /* ---------- НАСТРОЙКИ ---------- */
@@ -6423,10 +6430,11 @@ function moneyMenu(tabs, tab) {                  // 13.11.2026: на телеф�
   return `<details class="menu sf-menu show-m mn-menu"><summary class="btn sf-sum" aria-label="Раздел: ${h(name(tab))}"><span><span class="small muted">Раздел: </span><b>${h(name(tab))}</b></span><span aria-hidden="true">▾</span></summary><div class="menu-pop" role="menu">
     <div class="menu-h">Каждый день</div>${['overview', 'ops'].map(it).join('')}<div class="menu-h">Отчёты</div>${['report', 'tax'].map(it).join('')}<div class="menu-h">Учёт</div>${['coaches', 'setup'].map(it).join('')}</div></details>`;
 }
-function moneyFold(key, title, startOpen = false, layout = '') {
-  const open = ui.money.folds?.get(key) ?? startOpen;
-  return `<details class="card money-fold ${layout}" data-money-fold="${h(key)}" ${open ? 'open' : ''}><summary>${h(title)}</summary><div class="money-fold-body">`;
+function foldCard(scope, key, title, startOpen = false, layout = '') {
+  const open = ui[scope].folds?.get(key) ?? startOpen;
+  return `<details class="card fold-card ${scope}-fold ${layout}" data-${scope}-fold="${h(key)}" ${open ? 'open' : ''}><summary>${h(title)}</summary><div class="fold-body">`;
 }
+function moneyFold(...args) { return foldCard('money', ...args); }
 function finSetupCard() {
   const F = finS(db);
   return `${moneyFold("start", 'Начать учёт денег', true, "")}<p class="small">Укажите, с какого дня вести учёт и сколько денег было на начало этого дня — наличными и на карте. Дальше остатки программа считает сама: оплаты абонементов, расходы, переводы.</p>
@@ -7259,18 +7267,18 @@ function yearReport(y) {
     { c: ['По новым', done.length > 1 ? nm(best(done, 'newcomers', 1)) + ' · ' + best(done, 'newcomers', 1).newcomers : '—', done.length > 1 ? nm(best(done, 'newcomers', -1)) + ' · ' + best(done, 'newcomers', -1).newcomers : '—'] } ],
     note: (cur ? 'Только закончившиеся месяцы. ' : '') + 'По прибыли — месяцы с начала учёта денег.' });
   const Fn = leadFunnel(db, ix, y + '-01-01', y + '-12-31');
-  if (Fn.length) S.push({ title: 'Откуда приходят', head: ['Источник', 'Заявок', 'Были на пробном', 'Купили'], rows: Fn.map(r => ({ c: [r.src, String(r.leads), String(r.trial), String(r.bought)] })) });
+  if (Fn.length) S.push({ title: 'Заявки, пробные и покупки по источникам', head: ['Источник', 'Заявок', 'Были на пробном', 'Купили'], rows: Fn.map(r => ({ c: [r.src, String(r.leads), String(r.trial), String(r.bought)] })) });
   const TA = tariffAudit(db, y + '-01-01', y + '-12-31');
   if (TA.kid || TA.base || TA.single) S.push({ title: 'Тарифы', head: ['', 'Значение'], rows: [{ c: ['Абонементов взрослым (базовый тариф)', String(TA.base)] }, { c: ['Абонементов детям (детский тариф)', String(TA.kid)] }, { c: ['Льгота по детскому тарифу, ₽', rubN(TA.kidSum)] }, { c: ['Разовых посещений', String(TA.single)] }],
     note: 'Льгота — разница базового и детского тарифа по Положению о льготах (без учёта индивидуальных договорённостей).' });
   return S;
 }
-function yearSectionsHTML(S, print) {
+function yearSectionsHTML(S, print, view = 'year') {
   return S.map(s => {
     const td = (v, i, r) => i ? `<td class="r num" style="text-align:right${r.b ? ';font-weight:700' : ''}">${h(v)}</td>` : `<td style="${r.b ? 'font-weight:700' : ''}">${h(v)}</td>`;
     const tb = `<table class="t"><thead><tr>${s.head.map((x, i) => `<th${i ? ' class="r" style="text-align:right"' : ''}>${h(x)}</th>`).join('')}</tr></thead><tbody>${s.rows.map(r => `<tr>${r.c.map((v, i) => td(v, i, r)).join('')}</tr>`).join('')}</tbody></table>`;
     return print ? `<h3>${h(s.title)}</h3>${tb}${s.note ? `<p style="font-size:9pt;margin:3px 0 0">${h(s.note)}</p>` : ''}`
-      : `<div class="card flat"><div style="padding:14px 16px 6px"><h2 style="margin:0">${h(s.title)}</h2></div><div class="scroll">${tb}</div>${s.note ? `<p class="small muted" style="padding:6px 16px 12px;margin:0">${h(s.note)}</p>` : ''}</div>`;
+      : `${foldCard('report', view + ':' + s.title, s.title, view === 'year' && s.title === 'Главное', 'flat')}<div class="scroll">${tb}</div>${s.note ? `<p class="small muted" style="padding:6px 16px 12px;margin:0">${h(s.note)}</p>` : ''}</div></details>`;
   }).join('');
 }
 function yearDoc(y) { return `<h2 style="margin:0 0 4pt">Итоги ${y} года</h2><p style="margin:0 0 8pt">${h(db.settings.club)}. Сформировано ${D.ru(ix.today)}.</p>${yearSectionsHTML(yearReport(y), true)}`; }
@@ -7311,7 +7319,7 @@ function metricsReport(R) {
     rows: [...R.reasons.map(r => ({ c: [r.reason, String(r.n), String(r.nw), String(r.old), String(r.refund)] })),
       { c: ['Всего', ...['n', 'nw', 'old', 'refund'].map(k => String(R.reasons.reduce((s, r) => s + r[k], 0)))], b: 1 }],
     note: `Ушедшие с ${D.ru(R.from)}. Причину указывают при статусе «ушёл» и в окне «Отказ от договора».` });
-  if (R.sources.length) S.push({ title: 'Откуда приходят', head: ['Источник', 'Пришли', 'Занимаются', 'Ушли', 'Остались', 'Гостей'],
+  if (R.sources.length) S.push({ title: 'Источники новых спортсменов', head: ['Источник', 'Пришли', 'Занимаются', 'Ушли', 'Остались', 'Гостей'],
     rows: R.sources.map(r => ({ c: [r.src, String(r.n), String(r.now), String(r.left), r.n ? Math.round((r.n - r.left) / r.n * 100) + '%' : '—', String(r.guests)] })),
     note: `Новые с ${D.ru(R.from)} по полю «Откуда узнали о клубе». «Остались» — не ушли (в том числе на перерыве). Гости — отдельно.` });
   if (R.groups.length) S.push({ title: 'Группы', head: ['Группа', 'Занятий', 'В среднем', 'Максимум', 'Мест', 'Заполняемость', 'Занимаются', 'Новых', 'Ушли (новичков)'],
@@ -7351,19 +7359,19 @@ function metricsTiles(R) {
   const M = R.months, cur = M[M.length - 1], last = [...M].reverse().find(m => !m.partial), k30 = R.cohorts.reduce((o, k) => ({ n: o.n + k.m1.n, ok: o.ok + k.m1.ok }), { n: 0, ok: 0 });
   const fills = R.groups.filter(g => g.fill != null);
   const tile = (v, l) => `<div class="stat"><b>${v}</b><span class="small muted">${l}</span></div>`;
-  return `<div class="card"><div class="stats">
+  return `${foldCard('report', 'metrics-highlights', 'Ключевые показатели', true)}<div class="stats">
   ${tile(cur ? cur.endN : '—', 'занимается сейчас (без гостей)')}
   ${tile(last ? mPct(last.churn) : '—', last ? `отток за ${MONTHS[+last.ym.slice(5) - 1]}: ушли ${last.leftN} из ${last.startN}` : 'отток: нет полного месяца')}
   ${tile(k30.n ? mPct(k30.ok / k30.n) : '—', `новичков прошли первый месяц${k30.n ? ' (' + k30.ok + ' из ' + k30.n + ')' : ''}`)}
   ${tile(cur ? mNum(cur.perWeek) : '—', 'посещений на человека в неделю, этот месяц')}
   ${tile(fills.length ? fills.map(g => mPct(g.fill)).join(' · ') : '—', fills.length ? 'заполняемость: ' + fills.map(g => g.name).join(' · ') : 'заполняемость: укажите «Мест» у групп в Настройках')}
-  </div>${R.noSource || R.noReason ? `<div class="row" style="margin-top:10px;gap:10px;flex-wrap:wrap"><span class="small">${[R.noSource ? `без «откуда узнали»: ${R.noSource}` : '', R.noReason ? `ушедших без причины: ${R.noReason}` : ''].filter(Boolean).join(' · ')}</span><button class="btn sm" data-act="fill-open">Заполнить</button></div>` : ''}</div>`;
+  </div>${R.noSource || R.noReason ? `<div class="row" style="margin-top:10px;gap:10px;flex-wrap:wrap"><span class="small">${[R.noSource ? `без «откуда узнали»: ${R.noSource}` : '', R.noReason ? `ушедших без причины: ${R.noReason}` : ''].filter(Boolean).join(' · ')}</span><button class="btn sm" data-act="fill-open">Заполнить</button></div>` : ''}</div></details>`;
 }
 function vMetrics() {
   const m = ui.metrics || (ui.metrics = { months: 12 }), R = metricsCalc(db, ix, { months: m.months, items: finItems() });
   return `<div class="topline"><h1>Сводка</h1><div class="row no-print"><select data-change="metrics-months" style="width:auto">${[[6, '6 месяцев'], [12, '12 месяцев'], [24, '24 месяца']].map(([v, l]) => opt(v, m.months, 'Последние ' + l)).join('')}</select><button class="btn" data-act="fill-open">Источники и причины</button><button class="btn" data-act="metrics-print">Печать</button><button class="btn" data-act="metrics-word">В Word</button><button class="btn" data-act="metrics-xlsx">В Excel</button></div></div>
   ${reportTabs('metrics')}<div class="print-only"><b>${h(db.settings.club)}</b> — показатели клуба</div>
-  ${metricsTiles(R)}${yearSectionsHTML(metricsReport(R), false)}`;
+  ${metricsTiles(R)}${yearSectionsHTML(metricsReport(R), false, 'metrics')}`;
 }
 function metricsDoc() {
   const m = ui.metrics || { months: 12 }, R = metricsCalc(db, ix, { months: m.months, items: finItems() });
@@ -7552,7 +7560,7 @@ async function exportData(newDir) {
 }
 /* 24.10.2026: «Поделиться копией» — системное меню телефона (Яндекс Диск, Telegram, почта…). Android отправляет только «простые» типы файлов,
    поэтому там копия уходит как «…json.txt» — внутри тот же JSON, программа её загружает так же */
-const APP_VER = '30.11.2026 (v223)';   // показывается в «Данные» и на экране PIN — чтобы видеть, обновилась ли программа
+const APP_VER = '30.11.2026 (v225)';   // показывается в «Данные» и на экране PIN — чтобы видеть, обновилась ли программа
 function canShareFiles() { try { return !!(navigator.share && navigator.canShare && navigator.canShare({ files: [new File(['{}'], 'x.txt', { type: 'text/plain' })] })); } catch (e) { return false; } }
 async function shareCopy() {
   const json = await exportPayload(), name = copyName(false), android = /Android/i.test(navigator.userAgent);
@@ -7705,7 +7713,9 @@ window.addEventListener('afterprint', () => {
 function printMain(title) {                               // печать текущего экрана без колонтитулов: то же содержимое и стили печати программы
   const css = [...document.querySelectorAll('head style')].map(x => x.textContent).join('\n').replace(/@page\{margin:12mm\}/g, '');
   const m = document.querySelector('main'); if (!m) return;
-  openPrint(title || document.title, collapsedListPrintHTML() || m.innerHTML, css + 'body{font-size:11pt;background:#fff}', { app: true });
+  const page = m.querySelector('[data-report-fold]') ? m.cloneNode(true) : m;
+  if (page !== m) page.querySelectorAll('[data-report-fold]').forEach(d => { d.open = true; });
+  openPrint(title || document.title, collapsedListPrintHTML() || page.innerHTML, css + 'body{font-size:11pt;background:#fff}', { app: true });
 }
 /* 26.10.2026: список родителей с телефонами — для печати, Word, Excel */
 function parentsHTML(who, byGroup) {
@@ -10252,6 +10262,7 @@ document.addEventListener('toggle', e => {
     if (e.target.open) ui.holidayYears.add(year); else ui.holidayYears.delete(year);
   }
   if (e.target.matches('details[data-money-fold]')) (ui.money.folds ||= new Map()).set(e.target.dataset.moneyFold, e.target.open);
+  if (e.target.matches('details[data-report-fold]')) (ui.report.folds ||= new Map()).set(e.target.dataset.reportFold, e.target.open);
   if (e.target.matches('details[data-subs-payments]')) ui.subsPaymentsOpen = e.target.open;
   if (e.target.matches('details[data-end-sent]')) { meta.endSentOpen = e.target.open; writeMeta(); }
   if (e.target.matches && e.target.matches('details[data-later]')) { meta.laterOpen = e.target.open; writeMeta(); }
