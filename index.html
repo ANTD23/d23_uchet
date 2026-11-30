@@ -630,6 +630,12 @@ body.jfs .card.flat.scroll.mscroll{max-height:calc(100vh - 48px)!important;max-h
 .it.compact .ph,.it.compact .it-a{display:none} .it.compact.open .ph{display:inline} .it.compact.open .it-a{display:flex;margin-top:8px} .it.compact.open .it-t{display:block;-webkit-line-clamp:unset}
 .attn-sec[data-end-sent] .it.compact{margin-top:6px;padding-block:7px}
 .attn-sec[data-end-sent] .it.compact .it-t{display:block;overflow:visible}
+.attn-sec[data-end-sent] .it.compact:not(.open) .it-end-details,
+.attn-sec[data-end-sent] .it.compact.open .it-end-summary{display:none}
+.it-end-summary{margin-top:2px;line-height:1.3}
+.it-end-facts{display:flex;flex-wrap:wrap;align-items:center;gap:3px 8px;margin-top:4px;font-size:.8125rem;font-variant-numeric:tabular-nums}
+.it-end-facts time{white-space:nowrap}
+.it-end-facts .warned{margin-left:0;padding-inline:6px}
 .it-remaining{display:inline-grid;place-items:center;flex:none;min-inline-size:2rem;min-block-size:1.875rem;padding:0 6px;border:1px solid var(--line);border-radius:var(--r-s);background:var(--surface-2);color:var(--ink);font-size:1.25rem;font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
 .it-sent-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
 .it-sent-head .it-h{min-inline-size:0;overflow-wrap:anywhere}
@@ -3872,7 +3878,7 @@ function attentionCalc() {
         else if (s.remaining === 1 && !c.nextSub) out.push({ tone: warned ? 'muted' : 'warn', a, text: `${nm}: пакет разовых — осталось одно занятие из ${N}${wtxt}`, sub: c.sub.id, tpl: warned ? null : 'Пакет разовых заканчивается', noticeType: warned ? ne.type : '' });
       }
       else if (s.remaining != null && !c.nextSub && !single) {
-        if (s.remaining <= 0 && (s.remaining === 0 || ne)) out.push({ tone: warned ? 'muted' : s.provSick ? 'sick' : 'bad', a, text: `${nm}: абонемент использован${s.end ? ' ' + D.ru(s.end) : ''}, нового нет${wtxt}`, tpl: warned ? null : 'Абонемент закончился', sub: c.sub.id, wait: true, ended: true, endSent: warned, endRemaining: 0, noticeType: warned ? ne.type : '' });
+        if (s.remaining <= 0 && (s.remaining === 0 || ne)) out.push({ tone: warned ? 'muted' : s.provSick ? 'sick' : 'bad', a, text: `${nm}: абонемент использован${s.end ? ' ' + D.ru(s.end) : ''}, нового нет${wtxt}`, tpl: warned ? null : 'Абонемент закончился', sub: c.sub.id, wait: true, ended: true, endSent: warned, endRemaining: 0, endDate: s.end, endNotifiedAt: ne?.at, noticeType: warned ? ne.type : '' });
         else if (s.remaining > 0 && (s.remaining <= 2 || warned)) {
           const left = s.remaining === 1 ? 'осталось одно занятие' : s.remaining === 2 ? 'осталось два занятия' : s.remaining + ' ' + plural(s.remaining, 'занятие', 'занятия', 'занятий') + ' в остатке';
           out.push({ tone: warned ? 'muted' : s.provSick ? 'sick' : s.remaining === 1 ? 'bad' : 'warn', a, text: `${nm}: ${left}${s.end ? ' (последнее ' + D.ru(s.end) + ')' : ''}${wtxt}`, tpl: warned ? null : 'Абонемент заканчивается', sub: c.sub.id, endSent: warned, endRemaining: s.remaining, noticeType: warned ? ne.type : '' });
@@ -4158,7 +4164,12 @@ function attnItem(x, compact) {
   const balance = balanceLabel ? `<span class="it-remaining" title="${balanceLabel}" aria-hidden="true">${x.endRemaining}</span>` : '';
   if (compact) {                                          // 23.10.2026: «Скоро», «Можно позже», «Заморозка» — одной-двумя строками; нажатие раскрывает телефон и кнопки
     const k = attnKey(x), open = (ui.itOpen || new Set()).has(k);
-    return `<article class="it compact ${x.tone}${x.taskRef ? ' is-task' : ''}${x.ended ? ' is-ended' : ''}${/ — предупреждён \d/.test(x.text) ? ' is-warned' : ''}${open ? ' open' : ''}${fr ? ' fresh' : ''}" data-it="${h(k)}"><div class="it-c"><div class="it-cm" role="button" tabindex="0" aria-expanded="${open}" title="Показать телефон и действия"><div class="it-h">${heading}<span class="it-more" aria-hidden="true">▾</span></div><p class="it-t">${attnTxt(body)}</p></div>${done}${balance ? `<div class="it-sent-side">${balance}${undo}</div>` : undo}</div>${actsHTML(acts)}</article>`;
+    const endSummary = x.endSent && x.endRemaining === 0 ? `<div class="it-end-summary">
+      <span>Абонемент использован</span><div class="it-end-facts">
+      ${x.endDate ? `<time datetime="${h(x.endDate)}" title="Дата окончания абонемента">${D.ru(x.endDate)}</time>` : ''}
+      ${x.endNotifiedAt ? `<span class="warned">✉ предупреждён ${D.short(x.endNotifiedAt)}</span>` : ''}
+      </div></div>` : '';
+    return `<article class="it compact ${x.tone}${x.taskRef ? ' is-task' : ''}${x.ended ? ' is-ended' : ''}${/ — предупреждён \d/.test(x.text) ? ' is-warned' : ''}${open ? ' open' : ''}${fr ? ' fresh' : ''}" data-it="${h(k)}"><div class="it-c"><div class="it-cm" role="button" tabindex="0" aria-expanded="${open}" title="Показать телефон и действия"><div class="it-h">${heading}<span class="it-more" aria-hidden="true">▾</span></div>${endSummary}<p class="it-t${endSummary ? ' it-end-details' : ''}">${attnTxt(body)}</p></div>${done}${balance ? `<div class="it-sent-side">${balance}${undo}</div>` : undo}</div>${actsHTML(acts)}</article>`;
   }
   const head = `<div class="it-h">${heading}</div>`;
   return `<article class="it ${x.tone}${x.taskRef ? ' is-task' : ''}${x.ended ? ' is-ended' : ''}${/ — предупреждён \d/.test(x.text) ? ' is-warned' : ''}${fr ? ' fresh' : ''}">${balance ? `<div class="it-sent-head">${head}${balance}</div>` : head}<p class="it-t">${attnTxt(body, undo)}</p>${actsHTML(acts, done)}</article>`;
@@ -7901,7 +7912,7 @@ async function exportData(newDir) {
 }
 /* 24.10.2026: «Поделиться копией» — системное меню телефона (Яндекс Диск, Telegram, почта…). Android отправляет только «простые» типы файлов,
    поэтому там копия уходит как «…json.txt» — внутри тот же JSON, программа её загружает так же */
-const APP_VER = '30.11.2026 (v232)';   // показывается в «Данные» и на экране PIN — чтобы видеть, обновилась ли программа
+const APP_VER = '30.11.2026 (v233)';   // показывается в «Данные» и на экране PIN — чтобы видеть, обновилась ли программа
 function canShareFiles() { try { return !!(navigator.share && navigator.canShare && navigator.canShare({ files: [new File(['{}'], 'x.txt', { type: 'text/plain' })] })); } catch (e) { return false; } }
 async function shareCopy() {
   const json = await exportPayload(), name = copyName(false), android = /Android/i.test(navigator.userAgent);
