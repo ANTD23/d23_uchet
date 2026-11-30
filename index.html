@@ -859,7 +859,7 @@ details.tdet[open] > summary::after{transform:rotate(-135deg)}
 @media (max-width:640px){.cl-mon{padding:2px 6px 1px;margin:0 -6px 14px;border-radius:14px}}
 @media print{.cl-mon{background:none;border:0;padding:0}} .cl-day.tod{border-color:var(--accent-btn)} .cl-dh{padding:10px 16px 6px;font-weight:700;cursor:pointer} .cl-day.tod .cl-dh{color:var(--accent-btn)}
 .cl-it{display:flex;align-items:center;gap:10px} .cl-tm{flex:none;width:96px;font-size:.875rem;color:var(--ink-2);font-variant-numeric:tabular-nums} .cl-dot{flex:none;width:10px;height:10px;border-radius:50%;background:var(--c)}
-.earn-d{gap:8px 14px} .earn-d input{margin-left:4px} .earn-q{gap:6px;margin-top:8px} .earn-q .btn.on{background:var(--accent-btn);color:var(--accent-btn-ink);border-color:var(--accent-btn)} .earn-ck{display:flex;align-items:flex-start;gap:8px;cursor:pointer} .earn-ck input{width:18px;height:18px;flex:none;margin-top:2px}
+.earn-ck{display:flex;align-items:flex-start;gap:8px;cursor:pointer} .earn-ck input{width:18px;height:18px;flex:none;margin-top:2px}
 /* 15.11.2026: заметки — доска как в Google Keep; мягкие (меланжевые) цвета: оттенок, смешанный с фоном темы */
 .nc-red{--nh:#E59F94} .nc-orange{--nh:#EBB57E} .nc-yellow{--nh:#E3CC78} .nc-green{--nh:#A7C994} .nc-teal{--nh:#8DC6B8} .nc-blue{--nh:#9BBBDA} .nc-lilac{--nh:#BFAAD6} .nc-none{--nh:var(--surface)}
 .nt-bar{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;margin:0 0 14px} .nt-bar .srch-b{flex:1;min-width:180px;max-width:420px}
@@ -1081,6 +1081,38 @@ details.tdet[open] > summary::after{transform:rotate(-135deg)}
   .subs-period-dates{width:100%}
 }
 
+/* Складные разделы денег */
+.forecast-presets{margin-top:8px;gap:6px}
+.forecast-presets .btn[aria-pressed="true"]{background:var(--ok-bg);color:var(--ok);border-color:var(--ok)}
+.forecast-results{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}
+.forecast-results .stat{display:flex;align-items:flex-start;min-width:0;flex-direction:column;gap:4px;border:1px solid var(--line);border-radius:var(--r-s);background:var(--surface-2);padding:10px 12px;font-weight:650;line-height:1.3}
+.forecast-results .small{font-weight:400}
+.forecast-results .stat b{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.forecast-results .forecast-negative{color:var(--bad)}
+.forecast-results ~ .money-fold:first-of-type{margin-top:12px}
+.money-obligation-links{padding:8px 12px}
+[data-money-fold="setup-recur"] > summary{scroll-margin-top:calc(68px + env(safe-area-inset-top,0px))}
+@media (max-width:380px){.forecast-results .stat{padding:8px;font-size:.875rem}.forecast-results .stat b{font-size:1.25rem}}
+.money-fold.card{padding:0;min-width:0;margin-bottom:8px}
+.money-fold > summary{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:var(--tap);padding:10px 14px;cursor:pointer;list-style:none;font-weight:700;line-height:1.3;overflow-wrap:anywhere}
+.money-fold > summary::-webkit-details-marker{display:none}
+.money-fold > summary::after{content:"";flex:none;width:8px;height:8px;border:solid var(--ink-3);border-width:0 2px 2px 0;transform:translateY(-2px) rotate(45deg)}
+.money-fold[open] > summary::after{transform:translateY(2px) rotate(225deg)}
+.money-fold-body{padding:12px 14px;min-width:0;border-top:1px solid var(--line)}
+.money-fold.flat > .money-fold-body{padding:0;overflow-x:auto}
+.expense-form{display:grid;gap:12px}
+.expense-form input[type=checkbox]{width:20px;height:20px;flex:none}
+.expense-hide{flex-wrap:nowrap;align-items:flex-start}
+.expense-hide input{margin:2px 0 0}
+.expense-cats li{display:flex;align-items:center;gap:4px 8px}
+.expense-cats .expense-edit{display:block;flex:1;min-width:0;text-align:left;white-space:normal;overflow-wrap:anywhere;padding:6px 8px}
+.expense-cats .expense-edit small{display:block;color:var(--ink-2);font-weight:400}
+.expense-cats .expense-order{display:flex;flex:none}
+.expense-cats .expense-order .btn{width:var(--tap);padding:0}
+@media print{
+  .money-fold::details-content{content-visibility:visible}
+  .money-fold > summary::after{display:none}
+}
 </style></head>
 <body><div id="app"></div>
 <script>
@@ -6381,13 +6413,17 @@ function moneyMenu(tabs, tab) {                  // 13.11.2026: на телеф�
   return `<details class="menu sf-menu show-m mn-menu"><summary class="btn sf-sum" aria-label="Раздел: ${h(name(tab))}"><span><span class="small muted">Раздел: </span><b>${h(name(tab))}</b></span><span aria-hidden="true">▾</span></summary><div class="menu-pop" role="menu">
     <div class="menu-h">Каждый день</div>${['overview', 'ops'].map(it).join('')}<div class="menu-h">Отчёты</div>${['report', 'tax'].map(it).join('')}<div class="menu-h">Учёт</div>${['coaches', 'setup'].map(it).join('')}</div></details>`;
 }
+function moneyFold(key, title, startOpen = false, layout = '') {
+  const open = ui.money.folds?.get(key) ?? startOpen;
+  return `<details class="card money-fold ${layout}" data-money-fold="${h(key)}" ${open ? 'open' : ''}><summary>${h(title)}</summary><div class="money-fold-body">`;
+}
 function finSetupCard() {
   const F = finS(db);
-  return `<div class="card"><h2>Начать учёт денег</h2><p class="small">Укажите, с какого дня вести учёт и сколько денег было на начало этого дня — наличными и на карте. Дальше остатки программа считает сама: оплаты абонементов, расходы, переводы.</p>
+  return `${moneyFold("start", 'Начать учёт денег', true, "")}<p class="small">Укажите, с какого дня вести учёт и сколько денег было на начало этого дня — наличными и на карте. Дальше остатки программа считает сама: оплаты абонементов, расходы, переводы.</p>
   <div class="fgrid"><label class="f"><span>Учёт с (начало дня)</span><input type="date" id="fin-start" value="${ix.today}" max="${D.add(ix.today, 1)}"></label>${F.accounts.map(A => `<label class="f"><span>${h(A.name)} на начало дня, ₽</span><input type="number" id="fin-open-${h(A.id)}" min="0" step="1" inputmode="numeric" placeholder="0"></label>`).join('')}</div>
   <p class="small"><b>Считаете деньги вечером, когда сегодняшние оплаты уже в кошельке и на карте?</b> Поставьте завтрашнюю дату — иначе сегодняшние оплаты посчитаются дважды.</p>
   <p class="small muted">Абонементы, оплаченные раньше этой даты, в остатки не входят (они уже в начальных суммах), но в отчётах о доходах учитываются — с начала ведения программы (${D.ru(pStartOf(db))}).</p>
-  <button class="btn primary" data-act="fin-setup">Начать учёт</button></div>`;
+  <button class="btn primary" data-act="fin-setup">Начать учёт</button></div></details>`;
 }
 function incAccLine(P) {                          // №32: «в т. ч. наличные … · карта … · способ оплаты не указан …»
   const L = Object.entries(P.incAcc || {}).filter(([, v]) => v);
@@ -6425,7 +6461,7 @@ function planOutflow(to) {
 function finOutlook(to) {
   const F = finS(db), t = ix.today, ym = ymOf(t), items = finItems(), [m1, mEnd] = ymBounds(ym), rate = (+F.rate || 4) / 100;
   const pendL = db.athletes.filter(a => a.status === 'занимается').map(a => ix.athCalc.get(a.id)).filter(c => c && c.pendingSub), pend = pendL.reduce((n, c) => n + (+c.pendingSub.amount || 0), 0);
-  const RM = renewForecast(mEnd), RD = renewForecast(to), cur = finPeriod(db, m1, mEnd, items), TA = taxAll(db, items, t), tm = TA.find(m => m.ym === ym);
+  const RM = renewForecast(mEnd), RD = to === mEnd ? RM : renewForecast(to), cur = finPeriod(db, m1, mEnd, items), TA = taxAll(db, items, t), tm = TA.find(m => m.ym === ym);
   // ожидаемый итог месяца
   const left = planLeft(ym), leftSum = Object.values(left).reduce((n, v) => n + v, 0);
   const taxM = (tm ? tm.left : 0) + Math.round((pend + RM.sum) * rate);
@@ -6447,28 +6483,15 @@ function finOutlook(to) {
   const be = { fixed, need, avg, subs: need && avg ? Math.ceil(need / avg) : 0, paidSubs: cur.subs.n, inc: cur.inc, expInc: cur.inc + pend + RM.sum };
   return { month, fc, be, RM, RD };
 }
-/* 23.10.2026: ожидаемые продления до даты — у кого абонемент закончится (или уже закончился за последние 2 недели), нового нет.
-   Если до даты человек успеет пройти ещё один абонемент — продлений несколько. Сумма — по последней цене
-   (если платил по тарифу — по тарифу на дату продления: ребёнок мог перейти на взрослый). «Ждём оплату» сюда не входит. */
-/* 14.11.2026: «Сколько заработаю» с даты по дату: прошедшая часть периода — факт, с сегодня — прогноз
-   (ждём оплату, продления «если продлят все», по желанию — разовые в среднем за 90 дней); расходы — по плану, тренерам — по плану/начислению, налог — ставка от дохода периода */
-function earnForecast(from, to, ones) {
-  const F = finS(db), t = ix.today, items = finItems(), rate = (+F.rate || 4) / 100, f = D.max(from, t);
-  const fact = from < t ? finPeriod(db, from, D.min(to, D.add(t, -1)), items) : null;
-  const factIn = fact ? fact.inc : 0, factOut = fact ? fact.out : 0;
-  let pend = 0, pendN = 0, ren = [], one = 0, plan = {};
-  if (to >= t) {
-    if (f === t) { const L = db.athletes.filter(a => a.status === 'занимается').map(a => ix.athCalc.get(a.id)).filter(c => c && c.pendingSub); pendN = L.length; pend = L.reduce((n, c) => n + (+c.pendingSub.amount || 0), 0); }
-    ren = renewForecast(to).list.filter(x => D.max(x.end, t) >= f);
-    if (ones) { const P = finPeriod(db, D.add(t, -90), D.add(t, -1), items); one = Math.round(P.ones.sum / 90 * (D.diff(f, to) + 1)); }
-    const sum = L => L.reduce((o, x) => (o[x.cat] = (o[x.cat] || 0) + x.sum, o), {}), A = sum(planOutflow(to)), B = f > t ? sum(planOutflow(D.add(f, -1))) : {};
-    for (const k of Object.keys(A)) { const v = A[k] - (B[k] || 0); if (v > 0) plan[k] = v; }
-  }
-  const renSum = ren.reduce((n, x) => n + x.amount, 0), coach = plan.salary || 0; delete plan.salary;
-  const planSum = Object.values(plan).reduce((n, v) => n + v, 0), incF = pend + renSum + one;
-  const income = factIn + incF, tax = Math.round(income * rate);
-  return { from, to, f, fact: !!fact, factIn, factOut, pend, pendN, ren, renSum, one, plan, planSum, coach, tax, rate: rate * 100, income, net: income - factOut - planSum - coach - tax };
+/* Чистый результат с сегодняшнего дня до даты. Берём продления и расходы из того же прогноза. */
+function earnForecast(cash, includeSingleVisits) {
+  const rate = (+finS(db).rate || 4) / 100, today = ix.today;
+  const recent = includeSingleVisits ? finPeriod(db, D.add(today, -90), D.add(today, -1), finItems()) : null;
+  const single = recent ? Math.round(recent.ones.sum / 90 * (D.diff(today, cash.to) + 1)) : 0;
+  const income = cash.pend + cash.ren + single, tax = Math.round(income * rate);
+  return { net: income - cash.planSum - tax, single, tax, rate: rate * 100 };
 }
+/* Продления до даты, включая использованные за последние две недели абонементы без новой оплаты. */
 function renewForecast(to) {
   const t = ix.today, L = [];
   for (const a of db.athletes) {
@@ -6490,68 +6513,65 @@ function renewForecast(to) {
   L.sort((x, y) => x.end.localeCompare(y.end) || shortName(x.a).localeCompare(shortName(y.a), 'ru'));
   return { list: L, sum: L.reduce((n, x) => n + x.amount, 0), people: new Set(L.map(x => x.a.id)).size };
 }
-function earnCard() {
-  const U = ui.money, t = ix.today, ym = ymOf(t), [, mEnd] = ymBounds(ym), [n1, n2] = ymBounds(ymAdd(ym, 1)), yEnd = t.slice(0, 4) + '-12-31';
-  if (!U.earnFrom) { U.earnFrom = t; U.earnTo = mEnd; }
-  if (U.earnTo < U.earnFrom) U.earnTo = U.earnFrom;
-  const E = earnForecast(U.earnFrom, U.earnTo, !!U.earnOnes), stat = (v, l, col) => `<div class="stat"><b${col ? ` style="color:${col}"` : ''}>${rub(v)}</b><span class="small muted">${l}</span></div>`;
-  const sgn = (v, plus) => v < 0 ? '−' + rubN(-v) : (plus && v ? '+' : '') + rubN(v);
-  const kv = (l, v, o = {}) => `<tr${o.b ? ' class="tot"' : ''}><td${o.i ? ' style="padding-left:18px"' : ''}>${o.b ? '<b>' + l + '</b>' : l}</td><td class="num"${o.col ? ` style="color:${o.col}"` : ''}>${o.b ? '<b>' + v + '</b>' : v}</td></tr>`;
-  const q = (k, a, b, l) => `<button class="btn sm${U.earnFrom === a && U.earnTo === b ? ' on' : ''}" data-act="earn-q" data-a="${a}" data-b="${b}" aria-pressed="${U.earnFrom === a && U.earnTo === b}">${l}</button>`;
-  const catL = o => Object.entries(o).map(([k, v]) => finCat(db, 'out', k).name + ' ' + rubN(v)).join(', ');
-  const nR = E.ren.length, tf = D.add(t, -1) < E.to ? D.add(t, -1) : E.to;
-  return `<div class="card earn"><h2>Сколько заработаю</h2>
-    <div class="row earn-d"><label class="small">с <input type="date" data-noclr data-change="earn" data-k="from" value="${U.earnFrom}" style="width:auto"></label><label class="small">по <input type="date" data-noclr data-change="earn" data-k="to" value="${U.earnTo}" min="${U.earnFrom}" style="width:auto"></label></div>
-    <div class="row earn-q">${q('m', t, mEnd, 'Остаток месяца')}${q('n', n1, n2, 'Следующий месяц')}${q('y', t, yEnd, 'До конца года')}</div>
-    <div class="stats" style="margin-top:10px">${stat(E.income, 'поступит' + (E.fact ? ' (с уже полученным)' : ''), 'var(--ok)')}${stat(E.net, 'заработаю чистыми', E.net < 0 ? 'var(--bad)' : '')}</div>
-    <table class="t fin-kv" style="margin-top:8px"><tbody>
-      ${E.fact ? kv(`+ уже получено ${D.short(E.from)}–${D.short(tf)}`, sgn(E.factIn, 1), { i: 1 }) : ''}
-      ${E.pend ? kv(`+ ждём оплату (${E.pendN})`, sgn(E.pend, 1), { i: 1 }) : ''}
-      ${E.to >= t ? kv(`+ ожидаемые продления (${nR})`, sgn(E.renSum, 1), { i: 1 }) : ''}
-      ${E.to >= t ? `<tr><td style="padding-left:18px"><label class="earn-ck"><input type="checkbox" data-change="earn-ones" ${U.earnOnes ? 'checked' : ''}><span>+ разовые посещения <span class="small muted">(в среднем за 3 месяца)</span></span></label></td><td class="num">${U.earnOnes ? sgn(E.one, 1) : '—'}</td></tr>` : ''}
-      ${kv('= поступит', sgn(E.income), { b: 1 })}
-      ${E.fact ? kv(`− уже потрачено ${D.short(E.from)}–${D.short(tf)}`, sgn(-E.factOut), { i: 1 }) : ''}
-      ${E.to >= t ? kv('− расходы по плану' + (E.planSum ? ` <span class="small muted">(${h(catL(E.plan))})</span>` : ''), sgn(-E.planSum), { i: 1 }) : ''}
-      ${E.coach ? kv('− тренерам', sgn(-E.coach), { i: 1 }) : ''}
-      ${kv(`− налог (${String(E.rate).replace('.', ',')}% от поступлений, оценка)`, sgn(-E.tax), { i: 1 })}
-      ${kv('= заработаю чистыми', sgn(E.net), { b: 1, col: E.net < 0 ? 'var(--bad)' : '' })}</tbody></table>
-    ${nR ? `<details style="margin-top:8px"${U.earnList ? ' open' : ''} data-earnlist><summary class="small"><b>Кто и когда должен продлить · ${nR}</b></summary><ul class="list" style="margin-top:4px">${E.ren.map(x => `<li><div class="who"><b>${h(shortName(x.a))}</b><span class="small">${h(x.a.group || '')} · ${x.over ? '<b style="color:var(--bad)">закончился ' + D.ru(x.end) + '</b>' : (x.k ? 'следующий раз, окончание ' : 'окончание ') + D.ru(x.end)}${x.sick ? ' · болеет — при справке позже' : ''}</span></div><span class="num">${rub(x.amount)}</span></li>`).join('')}</ul></details>` : ''}
-    <p class="small muted" style="margin-top:6px">Оценка «если продлят все нынешние» — по последней цене (или по тарифу). Новички не учитываются. На месяц вперёд — довольно точно, на несколько месяцев — грубо. Прошедшие дни периода — по факту из «Операций». Расходы — по плану статей и регулярным платежам; тренерам — по плану или начислению.</p></div>`;
+function moneyForecastCard(outlook, breakEven) {
+  const today = ix.today, ym = ymOf(today);
+  const cash = outlook.fc, term = cash.to, E = earnForecast(cash, !!ui.money.earnOnes);
+  const renewals = outlook.RD;
+  const nextEnd = ymBounds(ymAdd(ym, 1))[1], yearEnd = today.slice(0, 4) + '-12-31';
+  const presets = [[ymBounds(ym)[1], 'До конца месяца'], [nextEnd, 'До конца следующего месяца']];
+  if (yearEnd > nextEnd) presets.push([yearEnd, 'До конца года']);
+  const preset = ([date, label]) => `<button type="button" class="btn sm" data-act="forecast-date" data-date="${date}" aria-pressed="${term === date}">${label}</button>`;
+  const line = (label, value) => `<tr><td>${label}</td><td class="r num">${rub(value)}</td></tr>`;
+  const plan = cash.plan.reduce((sums, item) => { sums[item.cat] = (sums[item.cat] || 0) + item.sum; return sums; }, {});
+  const costs = Object.entries(plan).map(([key, sum]) => h(finCat(db, 'out', key).name) + ' ' + rub(sum)).join(', ');
+  const renewalList = renewals.list.length ? `${moneyFold('forecast-renewals', 'Ожидаемые продления · ' + renewals.list.length, false, 'flat')}<ul class="list">${renewals.list.map(x =>
+    `<li><div class="who"><b>${h(shortName(x.a))}</b><span class="small">${h(x.a.group || '')} · ${x.over ? 'закончился ' : x.k ? 'следующее окончание ' : 'окончание '}${D.ru(x.end)}${x.sick ? ' · при справке позже' : ''}</span></div><span class="num">${rub(x.amount)}</span></li>`).join('')}</ul></div></details>` : '';
+  return `${moneyFold('forecast', 'Прогноз')}
+    <label class="row small"><b>Прогноз до</b><input type="date" data-noclr data-change="forecast-to" value="${term}" min="${today}" style="width:auto"></label>
+    <div class="row forecast-presets">${presets.map(preset).join('')}</div>
+    <div class="forecast-results" aria-live="polite">
+      <div class="stat" data-forecast-result="cash"><span>Сколько будет на счетах</span><b${cash.end < 0 ? ' class="forecast-negative"' : ''}>${cash.end == null ? '—' : rub(cash.end)}</b><span class="small muted">${cash.end == null ? 'Укажите начальные остатки. Изменение ' + rub(cash.change) : 'На ' + D.ru(term)}</span></div>
+      <div class="stat" data-forecast-result="earnings"><span>Сколько заработаю</span><b${E.net < 0 ? ' class="forecast-negative"' : ''}>${rub(E.net)}</b><span class="small muted">Чистыми с ${D.short(today)} по ${D.short(term)}</span></div>
+    </div>
+    <label class="earn-ck small"><input type="checkbox" data-change="earn-ones" ${ui.money.earnOnes ? 'checked' : ''}><span>Включить разовые посещения в оценку заработка <span class="muted">(по среднему за 90 дней)</span></span></label>
+    ${moneyFold('forecast-details', 'Как рассчитан прогноз')}
+      <p class="small muted">Оценка при продлении всех ожидаемых абонементов и расходах по плану.</p>
+      <div class="scroll"><table class="t fin-kv"><tbody>
+        ${line('Ожидаемые продления · ' + renewals.list.length, cash.ren)}
+        ${line('Ждём оплату', cash.pend)}
+        ${line('Плановые расходы, включая тренеров' + (costs ? ' <span class="small muted">(' + costs + ')</span>' : ''), -cash.planSum)}
+        <tr><th colspan="2">Остаток на счетах</th></tr>
+        ${cash.cash == null ? '' : line('Остаток сейчас', cash.cash)}
+        ${cash.overdue ? line('Просроченные регулярные платежи', -cash.overdue) : ''}
+        ${cash.coachPast ? line('Тренерам за прошлые месяцы', -cash.coachPast) : ''}
+        ${line('Налог со сроком уплаты до выбранной даты', -cash.tax)}
+        <tr><th colspan="2">Чистый заработок</th></tr>
+        ${ui.money.earnOnes ? line('Оценка разовых посещений', E.single) : ''}
+        ${line('Оценка налога на доход за этот период (' + String(E.rate).replace('.', ',') + '%)', -E.tax)}
+      </tbody></table></div></div></details>
+    ${renewalList}${breakEven}
+  </div></details>`;
 }
 function vMoneyOverview() {
   const F = finS(db), t = ix.today, items = finItems(), ym = ymOf(t), [m1] = ymBounds(ym), [p1, p2] = ymBounds(ymAdd(ym, -1));
   const cur = finPeriod(db, m1, t, items), prev = finPeriod(db, p1, p2, items);
   const bal = F.start ? finBalances(db, D.max(t, F.start), items) : null;
   const stat = (v, l, col) => `<div class="stat"><b${col ? ` style="color:${col}"` : ''}>${rub(v)}</b><span class="small muted">${l}</span></div>`;
-  const balCard = !F.start ? finSetupCard() : `<div class="card"><h2>Деньги сейчас</h2><div class="stats">${stat(Object.values(bal).reduce((n, v) => n + v, 0), 'всего')}${Object.entries(bal).map(([k, v]) => stat(v, k ? h(accName(k)) : '<span style="color:var(--bad)">способ оплаты не указан</span>', v < 0 ? 'var(--bad)' : '')).join('')}</div>
-    <p class="small muted" style="margin-top:8px">${F.start > t ? 'Учёт начнётся с ' + D.ru(F.start) + ': пока показаны остатки на начало этого дня.' : 'С ' + D.ru(F.start) + '.'} Если не сходится с кошельком или банком — проверьте, все ли расходы внесены, или внесите перевод между счетами; если разницу не найти — «Исправить сумму на счёте».${bal[''] ? ' У части оплат не указано, наличными или переводом: откройте их в «Операциях» (фильтр «Счёт: не указано»).' : ''}</p><div class="row no-print" style="margin-top:8px"><button class="btn sm" data-act="adj-new">Исправить сумму на счёте</button></div></div>`;
+  const balCard = !F.start ? finSetupCard() : `${moneyFold("balance", 'Деньги сейчас', true, "")}<div class="stats">${stat(Object.values(bal).reduce((n, v) => n + v, 0), 'всего')}${Object.entries(bal).map(([k, v]) => stat(v, k ? h(accName(k)) : '<span style="color:var(--bad)">способ оплаты не указан</span>', v < 0 ? 'var(--bad)' : '')).join('')}</div>
+    <p class="small muted" style="margin-top:8px">${F.start > t ? 'Учёт начнётся с ' + D.ru(F.start) + ': пока показаны остатки на начало этого дня.' : 'С ' + D.ru(F.start) + '.'} Если не сходится с кошельком или банком — проверьте, все ли расходы внесены, или внесите перевод между счетами; если разницу не найти — «Исправить сумму на счёте».${bal[''] ? ' У части оплат не указано, наличными или переводом: откройте их в «Операциях» (фильтр «Счёт: не указано»).' : ''}</p><div class="row no-print" style="margin-top:8px"><button class="btn sm" data-act="adj-new">Исправить сумму на счёте</button></div></div></details>`;
   const R = [...(F.start ? recurOpen(db, t, items).filter(x => x.ym < ym) : []), ...recurDue(db, ym, items, t).filter(x => !(x.r.ahead && x.done)), ...recurDue(db, ymAdd(ym, 1), items, t).filter(x => (x.r.ahead && x.date <= ymBounds(ym)[1]) || x.done || x.paid || x.date <= D.add(t, 7))];   // 30.10.2026: и следующий месяц — уже оплаченный вперёд или со сроком в ближайшую неделю   // «заранее»: платёж за следующий месяц в этом месяце   // долги прошлых месяцев + текущий месяц
-  const recCard = R.length ? `<div class="card flat"><div style="padding:14px 16px 6px"><h2>Регулярные платежи</h2></div><ul class="list">${R.map(x => { const c = finCat(db, 'out', x.r.cat), done = x.done, late = !done && x.date < t;
-    return `<li><div class="who"><b>${h(c.name)}${x.r.note ? ' · ' + h(x.r.note) : ''} — ${MONTHS[+x.ym.slice(5) - 1]}</b><span class="small">${done ? 'оплачено ' + rub(x.paid) : (late ? '<b style="color:var(--bad)">срок прошёл ' + D.ru(x.date) + '</b>' : 'до ' + D.ru(x.date)) + (!done && x.paid ? ', внесено ' + rub(x.paid) : '')}</span></div><span class="num">${rub(x.r.amount)}</span>${done ? '<span class="chip ok">✓</span>' : `<button class="btn sm${late ? ' primary' : ''}" data-act="op-new" data-kind="out" data-rec="${h(x.r.id)}" data-period="${x.ym}" data-amount="${Math.max(0, (+x.r.amount || 0) - x.paid)}">Оплачено</button>`}</li>`; }).join('')}</ul></div>` : '';
-  const year = t.slice(0, 4), TA = taxAll(db, items, t), TM = TA.filter(m => m.ym.slice(0, 4) === year), yi = yearIncome(db, year, items);
-  const taxDue = TA.filter(m => m.closed && m.left > 0 && m.ym >= ymOf(F.start || pStartOf(db)));
-  const unch = uncheckedItems(db, items, t);
-  const taxCard = `<div class="card"><h2>Налог и чеки</h2><div class="stats">${stat(yi.total, 'доход за ' + year + ' год (лимит ' + rubN(F.limit) + ')', yi.total > F.limit * 0.9 ? 'var(--bad)' : '')}
-    ${taxDue.length ? taxDue.map(m => stat(m.left, 'налог за ' + ymRu(m.ym) + ' — до ' + D.ru(m.due), m.due < t ? 'var(--bad)' : 'var(--warn)')).join('') : stat(TM.filter(m => m.ym === ym).reduce((n, m) => n + m.tax, 0), 'налог за ' + MONTHS[+ym.slice(5) - 1] + ' (оценка)')}
-    ${F.start && F.checks !== false ? `<div class="stat"><b style="color:${unch.length ? 'var(--warn)' : 'var(--ok)'}">${unch.length}</b><span class="small muted">${unch.length ? 'оплат без отметки о чеке' : 'все чеки отмечены'}</span></div>` : ''}</div>
-    <div class="row" style="margin-top:10px"><a class="btn sm" href="#money/tax">Подробно</a></div></div>`;
-  const coaches = F.coaches.filter(c => coachActive(c, ym) && ((c.groups || []).length || +c.fixed || +c.perSession || +c.pct));
-  const coachCard = coaches.length ? `<div class="card flat"><div style="padding:14px 16px 6px"><h2>Тренерам</h2></div><ul class="list">${coaches.map(c => { const Dt = coachDebt(db, ix, c, D.add(ym + '-01', -1), items), m = coachMonth(db, ix, c, ym, items);
-    return `<li><div class="who"><b>${h(c.name)}</b><span class="small">${MONTHS[+ym.slice(5) - 1]} (идёт): начислено ${rub(m.accrued)}, выплачено ${rub(m.paid)}</span></div><span class="num" title="За прошедшие месяцы: начислено минус выплачено">${Dt.left > 0 ? 'долг за прошлые месяцы ' + rub(Dt.left) : Dt.left < 0 ? 'переплата ' + rub(-Dt.left) : 'за прошлые месяцы рассчитались'}</span><a class="btn sm" href="#money/coaches">Открыть</a></li>`; }).join('')}</ul></div>` : '';
-  const pre = prepaidTotal(ix), pend = db.athletes.filter(a => a.status === 'занимается').map(a => ix.athCalc.get(a.id)).filter(c => c.pendingSub);
-  const mEnd = ymBounds(ym)[1], U = ui.money; if (!U.renewTo || U.renewTo < t) U.renewTo = ymBounds(ymAdd(ym, 1))[1];
-  const RM = renewForecast(mEnd), RD = renewForecast(U.renewTo), nP = (k, n) => n + ' ' + plural(n, k[0], k[1], k[2]), PR = ['продление', 'продления', 'продлений'], PP = ['человек', 'человека', 'человек'];
-  const rLine = x => `<li><div class="who"><b>${h(shortName(x.a))}</b><span class="small">${h(x.a.group || '')} · ${x.over ? '<b style="color:var(--bad)">закончился ' + D.ru(x.end) + '</b>' : (x.k ? 'следующий раз, окончание ' : 'окончание ') + D.ru(x.end)}${x.sick ? ' · болеет — при справке позже' : ''}</span></div><span class="num">${rub(x.amount)}</span></li>`;
-  const cliCard = `<div class="card"><h2>Клиенты и деньги</h2><div class="stats">
-    <div class="stat"><b>${rub(pend.reduce((n, c) => n + (+c.pendingSub.amount || 0), 0))}</b><span class="small muted">ждём оплату · ${nP(PP, pend.length)}</span></div>
-    <div class="stat"><b>${rub(RM.sum)}</b><span class="small muted">продления до ${D.short(mEnd)} · ${RM.list.length}</span></div>
-    <div class="stat"><b>${rub(RD.sum)}</b><span class="small muted">продления до <input type="date" data-noclr data-change="renew-to" value="${U.renewTo}" min="${t}" style="width:auto;padding:2px 4px;font-size:.85rem;display:inline-block"> · ${RD.list.length}${RD.people !== RD.list.length ? ' (' + nP(PP, RD.people) + ')' : ''}</span></div>
-    <div class="stat"><b>${rub(pre.sum)}</b><span class="small muted">неотработано · ${pre.n} абон.</span></div></div>
-    ${RD.list.length ? `<details style="margin-top:10px"${U.renewOpen ? ' open' : ''} data-renew><summary class="small"><b>Кто продлевает до ${D.ru(U.renewTo)}</b></summary><ul class="list">${RD.list.map(rLine).join('')}</ul></details>` : ''}
-    <p class="small muted" style="margin-top:8px">Продления — оценка, если продлят все: по окончанию абонемента (по прогнозу — при посещении всех занятий по расписанию), по последней цене; кто платил по тарифу — по тарифу на дату продления. Закончившиеся за последние 2 недели без новой оплаты тоже входят; «ждём оплату» — отдельно. «Неотработано» — сколько вернули бы, если бы сегодня от договора отказались все.</p></div>`;
-  const last = moneyRows('0000-01-01', '9999-12-31').slice(0, 8);
-  /* 23.10.2026: «Сейчас» — «Этот месяц» — «Впереди» */
-  const O = finOutlook(U.renewTo), M = O.month, FC = O.fc, BE = O.be, ps = pStartOf(db), mName = MONTHS[+ym.slice(5) - 1], MName = mName[0].toUpperCase() + mName.slice(1);
+  const regularPayments = R.map(x => {
+    const c = finCat(db, 'out', x.r.cat), late = !x.done && x.date < t;
+    const when = x.done ? 'оплачено ' + rub(x.paid) : (late ? '<b style="color:var(--bad)">срок прошёл ' + D.ru(x.date) + '</b>' : 'до ' + D.ru(x.date)) + (x.paid ? ', внесено ' + rub(x.paid) : '');
+    return `<li><div class="who"><b>${h(c.name)}${x.r.note ? ' · ' + h(x.r.note) : ''} — ${MONTHS[+x.ym.slice(5) - 1]}</b><span class="small">${when}</span></div><span class="num">${rub(x.r.amount)}</span>${x.done ? '<span class="chip ok">✓</span>' : `<button class="btn sm${late ? ' primary' : ''}" data-act="op-new" data-kind="out" data-rec="${h(x.r.id)}" data-period="${x.ym}" data-amount="${Math.max(0, (+x.r.amount || 0) - x.paid)}">Оплачено</button>`}</li>`;
+  }).join('');
+  const recCard = `${moneyFold('due', 'Регулярные платежи', false, 'flat')}
+    ${regularPayments ? `<ul class="list">${regularPayments}</ul>` : '<div class="empty">На ближайшие даты регулярных платежей нет</div>'}
+    <div class="row money-obligation-links"><a class="btn sm" href="#money/setup" data-act="money-recur-settings">Настроить регулярные платежи</a></div></div></details>`;
+  const pre = prepaidTotal(ix), U = ui.money, mEnd = ymBounds(ym)[1];
+  if (!U.forecastTo || U.forecastTo < t) U.forecastTo = mEnd;
+  const outlook = finOutlook(U.forecastTo), M = outlook.month, BE = outlook.be;
+  const ps = pStartOf(db), mName = MONTHS[+ym.slice(5) - 1], MName = mName[0].toUpperCase() + mName.slice(1);
   const kv = (l, v, o = {}) => `<tr${o.b ? ' style="font-weight:700"' : ''}><td${o.i ? ' style="padding-left:22px"' : ''}>${l}</td><td class="r num" style="text-align:right;white-space:nowrap${o.col ? ';color:' + o.col : ''}">${v}</td></tr>`;
   const sgn = (v, plus) => (v < 0 ? '−' : plus ? '+' : '') + rubN(Math.abs(v)) + ' ₽';
   const catList = o => Object.entries(o).map(([k, v]) => h(finCat(db, 'out', k).name) + ' ' + rubN(v)).join(', ');
@@ -6559,7 +6579,7 @@ function vMoneyOverview() {
   const noAccIn = (cur.incAcc || {})[''] || 0;
   const prevTxt = p2 < ps ? `Прошлый месяц (${MONTHS[+p1.slice(5, 7) - 1]}): доходы в программу ещё не вносились (учёт с ${D.ru(ps)}) — прибыль за него не считается.`
     : `Прошлый месяц (${MONTHS[+p1.slice(5, 7) - 1]}${p1 < ps ? ', неполный — учёт с ' + D.ru(ps) : ''}): доходы ${rub(prev.inc)}, расходы ${rub(prev.out)}, прибыль ${rub(prev.profit)}.`;
-  const monthCard = `<div class="card"><h2>${MName} (по ${D.short(t)})</h2><div class="stats">${stat(cur.inc, 'доходы получены' + (cur.refunds ? ', за вычетом возвратов' : ''), 'var(--ok)')}${stat(cur.out, 'расходы за ' + mName, 'var(--bad)')}${stat(cur.profit, 'прибыль сейчас', cur.profit < 0 ? 'var(--bad)' : '')}${stat(M.result, 'ожидаемый итог месяца', M.result < 0 ? 'var(--bad)' : '')}</div>
+  const monthCard = `${moneyFold("month", MName + ' (по ' + D.short(t) + ')', false, "")}<div class="stats">${stat(cur.inc, 'доходы получены' + (cur.refunds ? ', за вычетом возвратов' : ''), 'var(--ok)')}${stat(cur.out, 'расходы за ' + mName, 'var(--bad)')}${stat(cur.profit, 'прибыль сейчас', cur.profit < 0 ? 'var(--bad)' : '')}${stat(M.result, 'ожидаемый итог месяца', M.result < 0 ? 'var(--bad)' : '')}</div>
     ${noAccIn ? `<div class="banner" style="margin-top:10px"><div class="spacer">${rub(noAccIn)} доходов месяца — без способа оплаты (наличные или карта не указаны)${F.start && F.start > m1 ? `: это оплаты до начала учёта денег (${D.ru(F.start)}), на остатки они не влияют — только на разбивку` : ''}.</div><button class="btn sm" data-act="noacc-open">Разнести</button></div>` : incAccLine(cur) ? `<p class="small muted" style="margin-top:8px">Доходы ${h(incAccLine(cur))}</p>` : ''}
     <details style="margin-top:10px"${U.resOpen ? ' open' : ''} data-res><summary class="small"><b>Как получился ожидаемый итог</b></summary><table class="t fin-kv" style="margin-top:6px"><tbody>
       ${kv('Доходы получены', sgn(M.inc))}
@@ -6573,27 +6593,16 @@ function vMoneyOverview() {
     <div class="stats" style="margin-top:10px">${stat(E.sum, 'отработано · ' + E.n + ' зан.')}${stat(pre.sum, 'неотработано')}</div>
     <p class="small muted" style="margin-top:6px">«Отработано» — стоимость проведённых в этом месяце занятий по оплаченным абонементам и разовым (цена ÷ число занятий): так месяцы честно сравниваются, даже если оплаты пришли раньше. «Доходы получены» — по дате оплаты.</p>
     <p class="small muted keep" style="margin-top:8px">${prevTxt}${cur.ownIn || cur.ownOut ? ` Личные средства за ${mName}: вложено ${rub(cur.ownIn)}, взято ${rub(cur.ownOut)} — в прибыль не входят.` : ''}</p>
-    <div class="row" style="margin-top:8px"><a class="btn sm" href="#money/report">Отчёт</a></div></div>`;
-  const beCard = `<div class="card"><h2>Безубыточность</h2>${BE.fixed ? `<div class="stats">${stat(BE.fixed, 'расходы в месяц по плану')}${stat(BE.need, 'нужно дохода (с налогом ' + (+F.rate || 4) + '%)')}<div class="stat"><b>${BE.subs}</b><span class="small muted">абонементов в месяц (чек ${rub(BE.avg)})</span></div>${stat(BE.expInc - BE.need, BE.expInc >= BE.need ? 'запас в ' + mLoc(ym) : 'не хватает в ' + mLoc(ym), BE.expInc >= BE.need ? 'var(--ok)' : 'var(--bad)')}</div>
+    <div class="row" style="margin-top:8px"><a class="btn sm" href="#money/report">Отчёт</a></div></div></details>`;
+  const beCard = `${moneyFold("break-even", 'Безубыточность', false, "")}${BE.fixed ? `<div class="stats">${stat(BE.fixed, 'расходы в месяц по плану')}${stat(BE.need, 'нужно дохода (с налогом ' + (+F.rate || 4) + '%)')}<div class="stat"><b>${BE.subs}</b><span class="small muted">абонементов в месяц (чек ${rub(BE.avg)})</span></div>${stat(BE.expInc - BE.need, BE.expInc >= BE.need ? 'запас в ' + mLoc(ym) : 'не хватает в ' + mLoc(ym), BE.expInc >= BE.need ? 'var(--ok)' : 'var(--bad)')}</div>
     <p class="small muted keep" style="margin-top:8px">Чтобы покрыть постоянные расходы, нужно примерно ${BE.subs} ${plural(BE.subs, 'абонемент', 'абонемента', 'абонементов')} в месяц; всё, что сверх, — прибыль. В ${mLoc(ym)} оплачено ${BE.paidSubs} ${plural(BE.paidSubs, 'абонемент', 'абонемента', 'абонементов')}, доходы ${rub(BE.inc)}. Средний чек — за последние 90 дней. Запас — с ожидаемыми оплатами до конца месяца.</p>`
-    : '<p class="small muted keep">Укажите план расходов в месяц по статьям («Настройки» → «Статьи расходов» → «План в месяц») или регулярные платежи — программа посчитает, сколько абонементов в месяц покрывают расходы.</p>'}</div>`;
-  const fcCard = `<div class="card"><h2>Прогноз денег до <input type="date" data-noclr data-change="renew-to" value="${U.renewTo}" min="${t}" style="width:auto;padding:2px 6px;font-size:1rem;display:inline-block"></h2>
-    <div class="stats">${FC.end != null ? stat(FC.end, 'будет на ' + D.short(FC.to), FC.end < 0 ? 'var(--bad)' : '') : ''}${stat(FC.change, FC.change >= 0 ? 'прибавится до ' + D.short(FC.to) : 'убавится до ' + D.short(FC.to), FC.change < 0 ? 'var(--bad)' : 'var(--ok)')}</div>
-    <table class="t fin-kv" style="margin-top:8px"><tbody>
-      ${FC.cash != null ? kv('Деньги сейчас', sgn(FC.cash)) : ''}
-      ${FC.pend ? kv('+ ждём оплату', sgn(FC.pend, 1), { i: 1 }) : ''}
-      ${kv(`+ ожидаемые продления (${FC.renN})`, sgn(FC.ren, 1), { i: 1 })}
-      ${kv('− расходы по плану' + (FC.plan.length ? ` <span class="small muted">(${catList(FC.plan.reduce((o, x) => (o[x.cat] = (o[x.cat] || 0) + x.sum, o), {}))})</span>` : ''), sgn(-FC.planSum), { i: 1 })}
-      ${FC.overdue ? kv('− просроченные регулярные платежи', sgn(-FC.overdue), { i: 1, col: 'var(--bad)' }) : ''}
-      ${FC.tax ? kv('− налог к уплате до ' + D.short(FC.to), sgn(-FC.tax), { i: 1 }) : ''}
-      ${FC.coachPast ? kv('− тренерам за прошлые месяцы', sgn(-FC.coachPast), { i: 1 }) : ''}
-      ${FC.end != null ? kv('= будет на ' + D.ru(FC.to), sgn(FC.end), { b: 1, col: FC.end < 0 ? 'var(--bad)' : '' }) : kv('= изменение денег', sgn(FC.change), { b: 1 })}</tbody></table>
-    <p class="small muted" style="margin-top:6px">Оценка «если продлят все». Регулярный платёж — целиком в свой срок, остальные расходы по плану — равномерно по дням. Налог — тот, срок уплаты которого (28-е число следующего месяца) наступает до этой даты. Личные траты сюда не входят: прогноз показывает, сколько можно взять, не оставив клуб без денег на аренду.</p></div>`;
-  const sec = l => `<div class="fin-sec">${l}</div>`;
-  return `${sec('Сейчас')}${balCard}
-  ${sec('Этот месяц')}${monthCard}${beCard}${taxCard}
-  ${sec('Впереди')}${fcCard}${earnCard()}${recCard}${coachCard}${cliCard}
-  <div class="card flat"><div style="padding:14px 16px 6px" class="row"><h2 style="margin:0">Последние операции</h2><span class="spacer"></span><a class="btn sm" href="#money/ops">Все</a></div>${last.length ? `<ul class="list">${last.map(x => moneyRowHTML(x, true)).join('')}</ul>` : '<div class="empty">Операций пока нет</div>'}</div>`;
+    : '<p class="small muted keep">Укажите план расходов в месяц по статьям («Настройки» → «Статьи расходов» → «План в месяц») или регулярные платежи — программа посчитает, сколько абонементов в месяц покрывают расходы.</p>'}</div></details>`;
+  return `${balCard}${monthCard}${recCard}${moneyForecastCard(outlook, beCard)}
+    <div class="row no-print" aria-label="Подробности в других разделах">
+      <a class="btn sm" href="#money/ops">Операции</a>
+      <a class="btn sm" href="#money/tax">Налог и чеки</a>
+      <a class="btn sm" href="#money/coaches">Выплаты тренерам</a>
+    </div>`;
 }
 function moneyPeriod(U) {                           // период для «Операций» и «Отчёта»
   const t = ix.today;
@@ -6642,16 +6651,16 @@ function vMoneyOps() {
   const rows = moneyFiltered(U);
   const inn = rows.filter(x => x.kind === 'in').reduce((n, x) => n + x.amount, 0), out = rows.filter(x => x.kind === 'out' || x.kind === 'refund').reduce((n, x) => n + x.amount, 0);
   const noAcc = rows.filter(x => (x.kind === 'in' || x.kind === 'out') && x.src !== 'ref' && !x.acc).length;
-  return `<div class="card no-print">${head}
+  return `${moneyFold("ops-filters", 'Фильтры операций', false, "no-print")}${head}
   <div class="row" style="margin-top:10px"><div class="seg">${[['all', 'Все'], ['in', 'Доходы'], ['out', 'Расходы'], ['move', 'Переводы']].map(([k, l]) => `<button data-act="money-kind" data-k="${k}" class="${U.kind === k ? 'on' : ''}">${l}</button>`).join('')}</div>
   <select data-change="money-acc" style="width:auto">${[['all', 'Счёт: все'], ...F.accounts.map(A => [A.id, 'Счёт: ' + A.name]), ['', 'Счёт: не указано']].map(([k, l]) => opt(k, U.acc, l)).join('')}</select>
   ${moneyCatMenu(U)}
-  <input type="search" class="srch-b" placeholder="Поиск: фамилия, примечание" data-change="money-q" value="${h(U.q)}" style="flex:1;min-width:250px"><span class="row" style="gap:8px;flex-wrap:nowrap"><button class="btn" data-act="money-csv" data-fmt="xlsx">В Excel</button><button class="btn" data-act="money-csv">CSV</button></span></div></div>
+  <input type="search" class="srch-b" placeholder="Поиск: фамилия, примечание" data-change="money-q" value="${h(U.q)}" style="flex:1;min-width:250px"><span class="row" style="gap:8px;flex-wrap:nowrap"><button class="btn" data-act="money-csv" data-fmt="xlsx">В Excel</button><button class="btn" data-act="money-csv">CSV</button></span></div></div></details>
   ${U.acc === '' && noAcc ? `<div class="banner no-print"><div class="spacer">Без способа оплаты: ${noAcc}. Откройте каждую и выберите или укажите всем показанным сразу:</div>${F.accounts.map(A => `<button class="btn sm" data-act="acc-bulk" data-acc="${h(A.id)}">${h(A.name)}</button>`).join('')}</div>` : ''}
-  <div class="card"><div class="stats"><div class="stat"><b style="color:var(--ok)">+${rubN(inn)}</b><span class="small muted">поступило</span></div><div class="stat"><b style="color:var(--bad)">−${rubN(out)}</b><span class="small muted">выплачено</span></div><div class="stat"><b>${rows.length}</b><span class="small muted">операций</span></div></div>
-  <p class="small muted" style="margin-top:8px">Здесь — движение денег по дням: возврат при отказе — отдельной строкой в день выплаты. Оплаты абонементов попадают сюда сами; открываются кликом.</p></div>
-  <div class="card flat show-m"><ul class="list">${rows.map(x => moneyRowHTML(x, true)).join('') || '<li class="empty">Нет операций</li>'}</ul></div>
-  <div class="card flat scroll hide-m"><table class="t"><thead><tr><th>Дата</th><th>Статья</th><th>Счёт</th><th class="r">Сумма, ₽</th><th></th></tr></thead><tbody>${rows.map(x => moneyRowHTML(x, false)).join('') || '<tr><td colspan="5" class="empty">Нет операций</td></tr>'}</tbody></table></div>`;
+  ${moneyFold("ops-total", 'Итоги по фильтрам', false, "")}<div class="stats"><div class="stat"><b style="color:var(--ok)">+${rubN(inn)}</b><span class="small muted">поступило</span></div><div class="stat"><b style="color:var(--bad)">−${rubN(out)}</b><span class="small muted">выплачено</span></div><div class="stat"><b>${rows.length}</b><span class="small muted">операций</span></div></div>
+  <p class="small muted" style="margin-top:8px">Здесь — движение денег по дням: возврат при отказе — отдельной строкой в день выплаты. Оплаты абонементов попадают сюда сами; открываются кликом.</p></div></details>
+  ${moneyFold("ops-list", 'Операции · ' + rows.length, true, "flat")}<div class="show-m"><ul class="list">${rows.map(x => moneyRowHTML(x, true)).join('') || '<li class="empty">Нет операций</li>'}</ul></div>
+  <div class="scroll hide-m"><table class="t"><thead><tr><th>Дата</th><th>Статья</th><th>Счёт</th><th class="r">Сумма, ₽</th><th></th></tr></thead><tbody>${rows.map(x => moneyRowHTML(x, false)).join('') || '<tr><td colspan="5" class="empty">Нет операций</td></tr>'}</tbody></table></div></div></details>`;
 }
 /* отчёт: разделы-таблицы, одинаковые на экране, в печати и в Word */
 function finReport(from0, to) {
@@ -6727,12 +6736,12 @@ function finReportHTML(from, to, print) {
     const td = (v, i, r) => i ? `<td class="r num" style="text-align:right${r.b ? ';font-weight:700' : ''}">${h(v)}</td>` : `<td style="${r.i ? 'padding-left:22px' : ''}${r.b ? ';font-weight:700' : ''}">${h(v)}</td>`;
     const t = `<table class="t"><thead><tr>${s.head.map((x, i) => `<th${i ? ' class="r" style="text-align:right"' : ''}>${h(x)}</th>`).join('')}</tr></thead><tbody>${s.rows.map(r => `<tr>${r.c.map((v, i) => td(v, i, r)).join('')}</tr>`).join('') || `<tr><td colspan="${s.head.length}">нет данных</td></tr>`}</tbody></table>`;
     return print ? `<h3>${h(s.title)}</h3>${t}${s.note ? `<p style="font-size:9pt;margin:3px 0 0">${h(s.note)}</p>` : ''}`
-      : `<div class="card flat"><div style="padding:14px 16px 6px"><h2 style="margin:0">${h(s.title)}</h2></div><div class="scroll">${t}</div>${s.note ? `<p class="small muted" style="padding:6px 16px 12px;margin:0">${h(s.note)}</p>` : ''}</div>`;
+      : `${moneyFold('report:' + s.title, s.title, false, 'flat')}<div class="scroll">${t}</div>${s.note ? `<p class="small muted" style="padding:6px 16px 12px;margin:0">${h(s.note)}</p>` : ''}</div></details>`;
   }).join('');
 }
 function vMoneyReport() {
   const U = ui.money; const head = moneyPeriod(U);
-  return `<div class="card no-print">${head}<div class="row" style="margin-top:10px"><button class="btn" data-act="money-print">Печать</button><button class="btn" data-act="money-word">В Word</button><button class="btn" data-act="money-xlsx">В Excel</button></div></div>
+  return `${moneyFold("report-period", 'Период и выгрузка', true, "no-print")}${head}<div class="row" style="margin-top:10px"><button class="btn" data-act="money-print">Печать</button><button class="btn" data-act="money-word">В Word</button><button class="btn" data-act="money-xlsx">В Excel</button></div></div></details>
   <div class="print-only"><b>${h(db.settings.club)}</b> — финансовый отчёт за ${D.ru(U.from)} — ${D.ru(U.to)}</div>${finReportHTML(U.from, U.to, false)}`;
 }
 function finReportDoc(from, to) {
@@ -6742,17 +6751,17 @@ function vMoneyTax() {
   const F = finS(db), t = ix.today, U = ui.money, year = U.year || t.slice(0, 4), items = finItems();
   const TM = taxAll(db, items, t).filter(m => m.ym.slice(0, 4) === year), yi = yearIncome(db, year, items), pct = Math.min(100, Math.round(yi.total / (+F.limit || 2400000) * 100));
   const unch = uncheckedItems(db, items, t), years = [...new Set([String(+t.slice(0, 4) - 1), t.slice(0, 4)])];
-  return `<div class="card"><div class="row"><h2 style="margin:0">Налог на профессиональный доход</h2><span class="spacer"></span><select data-change="money-year" style="width:auto">${years.map(y => opt(y, year, y + ' год')).join('')}</select></div>
+  return `${moneyFold("tax-info", 'Налог на профессиональный доход', true, "")}<div class="row"><select data-change="money-year" style="width:auto">${years.map(y => opt(y, year, y + ' год')).join('')}</select></div>
   <div class="stats" style="margin-top:10px"><div class="stat"><b>${rub(yi.total)}</b><span class="small muted">доход за ${year} год${yi.before ? ` (в т. ч. до начала программы ${rub(yi.before)})` : ''}</span></div><div class="stat"><b style="color:${pct >= 90 ? 'var(--bad)' : ''}">${rub(Math.max(0, F.limit - yi.total))}</b><span class="small muted">осталось до лимита ${rubN(F.limit)} ₽ (${pct}%)</span></div></div>
   <div style="height:8px;background:var(--sunk);border-radius:4px;margin-top:10px;overflow:hidden"><div style="width:${pct}%;height:100%;background:${pct >= 90 ? 'var(--bad-fill)' : pct >= 75 ? 'var(--warn-fill)' : 'var(--ok-fill)'}"></div></div>
-  <p class="small muted" style="margin-top:8px">Ставка: ${F.rate}% с оплат физических лиц${F.orgs ? `, ${F.rateOrg}% — организаций и ИП` : ''}. ${+F.deduct ? `Налоговый вычет (остаток ${rub(F.deduct)} на начало программы) уменьшает ставку до 3%${F.orgs ? ' и 4%' : ''}, пока не израсходован. ` : ''}Сумма — оценка по записанным оплатам; точную ФНС присылает в «Мой налог» до 12-го числа, уплатить до 28-го. Меньше 100 ₽ — переносится на следующий месяц.${yi.total ? '' : ' Доход до начала программы в этом году укажите в «Настройках» денег.'}</p></div>
-  <div class="card flat scroll"><table class="t"><thead><tr><th>Месяц</th><th class="r">Доход, ₽</th>${F.orgs ? '<th class="r">в т. ч. организации</th>' : ''}${+F.deduct ? '<th class="r">Вычет</th>' : ''}<th class="r">Налог, ₽</th><th>Уплатить до</th><th class="r">Уплачено</th><th></th></tr></thead><tbody>
+  <p class="small muted" style="margin-top:8px">Ставка: ${F.rate}% с оплат физических лиц${F.orgs ? `, ${F.rateOrg}% — организаций и ИП` : ''}. ${+F.deduct ? `Налоговый вычет (остаток ${rub(F.deduct)} на начало программы) уменьшает ставку до 3%${F.orgs ? ' и 4%' : ''}, пока не израсходован. ` : ''}Сумма — оценка по записанным оплатам; точную ФНС присылает в «Мой налог» до 12-го числа, уплатить до 28-го. Меньше 100 ₽ — переносится на следующий месяц.${yi.total ? '' : ' Доход до начала программы в этом году укажите в «Настройках» денег.'}</p></div></details>
+  ${moneyFold("tax-months", 'Начисления по месяцам', false, "flat")}<table class="t"><thead><tr><th>Месяц</th><th class="r">Доход, ₽</th>${F.orgs ? '<th class="r">в т. ч. организации</th>' : ''}${+F.deduct ? '<th class="r">Вычет</th>' : ''}<th class="r">Налог, ₽</th><th>Уплатить до</th><th class="r">Уплачено</th><th></th></tr></thead><tbody>
   ${TM.filter(m => m.ym <= ymOf(t)).reverse().map(m => { const left = m.left, late = m.closed && left > 0 && m.due < t;
     return `<tr><td>${ymRu(m.ym)}${m.closed ? '' : ' <span class="small muted">(идёт)</span>'}</td><td class="r num">${rubN(m.income)}</td>${F.orgs ? `<td class="r num">${rubN(m.org)}</td>` : ''}${+F.deduct ? `<td class="r num">${rubN(m.deduct)}</td>` : ''}<td class="r num"><b>${rubN(m.tax)}</b>${m.carried ? `<div class="small muted">${m.carried} ₽ — на след. месяц</div>` : ''}</td><td class="num">${m.tax ? D.ru(m.due) : ''}</td><td class="r num">${m.paid ? rubN(m.paid) : ''}${m.credit ? `<div class="small muted">зачтено ${rubN(m.credit)} переплаты</div>` : ''}</td>
-    <td>${m.closed && left > 0 ? `<button class="btn sm${late ? ' primary' : ''}" data-act="op-new" data-kind="out" data-cat="tax" data-period="${m.ym}" data-amount="${left}">Уплачено</button>${late ? ' <span class="chip bad">срок прошёл</span>' : ''}` : m.tax && m.left <= 0 ? '<span class="chip ok">уплачено</span>' : m.paid > m.tax ? '<span class="chip">переплата</span>' : ''}</td></tr>`; }).join('') || `<tr><td colspan="8" class="empty">Нет данных</td></tr>`}</tbody></table></div>
-  <div class="card flat"><div style="padding:14px 16px 6px" class="row"><h2 style="margin:0">Чеки в «Мой налог»</h2><span class="spacer"></span>${unch.length ? '<button class="btn sm" data-act="checks-all">Отметить все выбитыми</button>' : ''}</div>
+    <td>${m.closed && left > 0 ? `<button class="btn sm${late ? ' primary' : ''}" data-act="op-new" data-kind="out" data-cat="tax" data-period="${m.ym}" data-amount="${left}">Уплачено</button>${late ? ' <span class="chip bad">срок прошёл</span>' : ''}` : m.tax && m.left <= 0 ? '<span class="chip ok">уплачено</span>' : m.paid > m.tax ? '<span class="chip">переплата</span>' : ''}</td></tr>`; }).join('') || `<tr><td colspan="8" class="empty">Нет данных</td></tr>`}</tbody></table></div></details>
+  ${moneyFold("tax-checks", 'Чеки в «Мой налог»' + (unch.length ? ' · ' + unch.length : ''), false, "flat")}<div class="row" style="padding:8px 14px">${unch.length ? '<button class="btn sm" data-act="checks-all">Отметить все выбитыми</button>' : ''}</div>
   <p class="small muted" style="padding:0 16px">${!F.start ? 'Начните учёт денег на вкладке «Обзор» — тогда программа будет следить за чеками.' : F.checks === false ? 'Слежение за чеками выключено в настройках денег.' : `С ${D.ru(F.start)}. Наличные — чек сразу при оплате; перевод — не позднее 9-го числа следующего месяца. Отметку можно поставить и в окне оплаты.`}</p>
-  ${unch.length ? `<ul class="list">${unch.map(x => { const tt = itemText(x); return `<li><div class="who"><b>${h(itemWho(x) || tt.title)}</b><span class="small">${D.ru(x.date)} · ${h(tt.title)} · ${h(accName(x.acc))} · чек до ${D.ru(x.checkBy)}</span></div><span class="num">${rub(x.amount - x.refund)}</span>${x.late ? '<span class="chip bad">срок прошёл</span>' : ''}<button class="btn sm" data-act="check-mark" data-src="${h(x.src)}" data-id="${h(x.id)}">Чек выбит</button></li>`; }).join('')}</ul>` : F.start && F.checks !== false ? '<div class="empty">Все чеки отмечены</div>' : ''}</div>`;
+  ${unch.length ? `<ul class="list">${unch.map(x => { const tt = itemText(x); return `<li><div class="who"><b>${h(itemWho(x) || tt.title)}</b><span class="small">${D.ru(x.date)} · ${h(tt.title)} · ${h(accName(x.acc))} · чек до ${D.ru(x.checkBy)}</span></div><span class="num">${rub(x.amount - x.refund)}</span>${x.late ? '<span class="chip bad">срок прошёл</span>' : ''}<button class="btn sm" data-act="check-mark" data-src="${h(x.src)}" data-id="${h(x.id)}">Чек выбит</button></li>`; }).join('')}</ul>` : F.start && F.checks !== false ? '<div class="empty">Все чеки отмечены</div>' : ''}</div></details>`;
 }
 function coachScheme(c) {
   if (c.irregular) return 'по факту: выплаты когда нужно и сколько нужно, без начисления по месяцам' + ((c.groups || []).length ? ' · группы: ' + c.groups.join(', ') : '');
@@ -6763,22 +6772,22 @@ function coachNamesHTML() {                        // 08.11.2026: имена т�
   const S = db.settings;
   const inp = (path, val, type = 'text', extra = '') => `<input type="${type}" data-change="set" data-path="${path}" value="${h(val ?? '')}" ${extra}>`;
   const L = (label, html) => `<label class="f"><span>${label}</span>${html}</label>`;
-  return `<div class="card"><h2>Тренеры клуба</h2><p class="small muted" style="margin:0 0 8px">Имена — для документов, протоколов и журнала инструктажа. Оплата тренерам — ниже, по каждому тренеру своя схема.</p><div class="fgrid">${L('Главный тренер', inp('coachMain', S.coachMain))}${L('Второй тренер', inp('coachSecond', S.coachSecond))}${(S.coachesMore || []).map((n, i) => `<label class="f"><span>Тренер ${i + 3}</span><span class="row" style="gap:6px;flex-wrap:nowrap"><input type="text" data-change="coach-more" data-i="${i}" value="${h(n)}" placeholder="Фамилия И. О." style="flex:1;font-weight:400"><button type="button" class="btn sm ghost" data-act="coach-more-del" data-i="${i}" aria-label="Убрать тренера" title="Убрать">✕</button></span></label>`).join('')}<div class="f" style="justify-content:flex-end"><button type="button" class="btn sm" data-act="coach-more-add">+ Добавить тренера</button></div></div></div>`;
+  return `${moneyFold("coach-names", 'Тренеры клуба', false, "")}<p class="small muted" style="margin:0 0 8px">Имена — для документов, протоколов и журнала инструктажа. Оплата тренерам — ниже, по каждому тренеру своя схема.</p><div class="fgrid">${L('Главный тренер', inp('coachMain', S.coachMain))}${L('Второй тренер', inp('coachSecond', S.coachSecond))}${(S.coachesMore || []).map((n, i) => `<label class="f"><span>Тренер ${i + 3}</span><span class="row" style="gap:6px;flex-wrap:nowrap"><input type="text" data-change="coach-more" data-i="${i}" value="${h(n)}" placeholder="Фамилия И. О." style="flex:1;font-weight:400"><button type="button" class="btn sm ghost" data-act="coach-more-del" data-i="${i}" aria-label="Убрать тренера" title="Убрать">✕</button></span></label>`).join('')}<div class="f" style="justify-content:flex-end"><button type="button" class="btn sm" data-act="coach-more-add">+ Добавить тренера</button></div></div></div></details>`;
 }
 function vMoneyCoaches() {
   const F = finS(db), t = ix.today, items = finItems();
   return `${coachNamesHTML()}${F.coaches.map(c => { const Dt = coachDebt(db, ix, c, t, items), months = Dt.months.slice(c.irregular ? -12 : -6).reverse(), Dc = coachDebt(db, ix, c, D.add(ymOf(t) + '-01', -1), items);
     const payAll = Math.max(0, Dt.left);   // 04.11.2026: выплата на любую сумму, не привязанная к одному месяцу
     const pays = items.filter(x => x.kind === 'out' && x.cat === 'salary' && x.coach === c.id).slice(-12).reverse();
-    return `<div class="card flat"><div style="padding:14px 16px 6px" class="row"><div><h2 style="margin:0">${h(c.name)}${c.to ? ` <span class="chip">по ${D.ru(c.to)}</span>` : ''}</h2><div class="small muted">${h(coachScheme(c))}${c.from ? ' · с ' + D.ru(c.from) : ''}</div></div><span class="spacer"></span>
+    return `${moneyFold('coach:' + c.id, c.name, false, 'flat')}<div style="padding:10px 14px 6px" class="row"><div>${c.to ? `<span class="chip">по ${D.ru(c.to)}</span>` : ''}<div class="small muted">${h(coachScheme(c))}${c.from ? ' · с ' + D.ru(c.from) : ''}</div></div><span class="spacer"></span>
     ${c.irregular ? '' : `<b class="num" title="За прошедшие месяцы: начислено минус выплачено">${Dc.left > 0 ? 'долг за прошлые месяцы ' + rub(Dc.left) : Dc.left < 0 ? 'переплата ' + rub(-Dc.left) : ''}</b>`}<button class="btn sm primary" data-act="op-new" data-kind="out" data-cat="salary" data-coach="${h(c.id)}" data-period="${ymOf(t)}" ${payAll && !c.irregular ? `data-amount="${payAll}"` : ''} title="Выплата на любую сумму">Выплатить</button><button class="btn sm" data-act="coach-edit" data-id="${h(c.id)}">Схема оплаты</button></div>
     ${c.irregular ? (pays.length ? `<ul class="list">${pays.map(x => `<li class="click" data-act="op-edit" data-id="${h(x.id)}"><div class="who"><b>${D.ru(x.date)}</b><span class="small">${x.period && x.period !== ymOf(x.date) ? 'за ' + ymRu(x.period) + ' · ' : ''}${h(accName(x.acc))}${x.note ? ' · ' + h(x.note) : ''}</span></div><b class="num">${rub(x.amount)}</b></li>`).join('')}</ul>` : '<p class="small muted" style="padding:0 16px 12px">Выплат ещё не было. «Выплатить» — когда платите, на любую сумму.</p>')
     : months.length ? `<div class="scroll"><table class="t"><thead><tr><th>Месяц</th><th class="r">Занятий</th><th class="r">Оплаты групп, ₽</th><th class="r">Начислено, ₽</th><th class="r">Выплачено, ₽</th><th class="r">Остаток, ₽</th><th></th></tr></thead><tbody>
     ${months.map(m => `<tr><td>${ymRu(m.ym)}${m.ym === ymOf(t) ? ' <span class="small muted">(идёт)</span>' : ''}${m.skip ? ' <span class="chip muted">не начисляется</span>' : ''}</td><td class="r num">${m.sessions}</td><td class="r num">${rubN(m.income)}</td><td class="r num"><b>${rubN(m.accrued)}</b></td><td class="r num">${rubN(m.paid)}</td><td class="r num">${rubN(m.left)}</td>
-    <td style="white-space:nowrap">${m.left > 0 ? `<button class="btn sm" data-act="op-new" data-kind="out" data-cat="salary" data-coach="${h(c.id)}" data-period="${m.ym}" data-amount="${m.left}">Выплатить</button>` : ''}<button class="btn sm ghost" data-act="coach-skip" data-id="${h(c.id)}" data-ym="${m.ym}" title="${m.skip ? 'Снова начислять за этот месяц' : 'Не начислять за этот месяц (отпуск, перерыв, договорились иначе)'}">${m.skip ? 'Начислять' : 'Не начислять'}</button></td></tr>`).join('')}</tbody></table></div>` : '<p class="small muted" style="padding:0 16px 12px">Начните учёт денег на вкладке «Обзор».</p>'}</div>`; }).join('')}
-  <div class="card"><button class="btn" data-act="coach-edit">Добавить тренера</button>
+    <td style="white-space:nowrap">${m.left > 0 ? `<button class="btn sm" data-act="op-new" data-kind="out" data-cat="salary" data-coach="${h(c.id)}" data-period="${m.ym}" data-amount="${m.left}">Выплатить</button>` : ''}<button class="btn sm ghost" data-act="coach-skip" data-id="${h(c.id)}" data-ym="${m.ym}" title="${m.skip ? 'Снова начислять за этот месяц' : 'Не начислять за этот месяц (отпуск, перерыв, договорились иначе)'}">${m.skip ? 'Начислять' : 'Не начислять'}</button></td></tr>`).join('')}</tbody></table></div>` : '<p class="small muted" style="padding:0 16px 12px">Начните учёт денег на вкладке «Обзор».</p>'}</div></details>`; }).join('')}
+  ${moneyFold("coach-setup", 'Добавить тренера и правила расчёта', false, "")}<button class="btn" data-act="coach-edit">Добавить тренера</button>
   <p class="small muted" style="margin-top:8px">Начислено = фикс в месяц + проведённые занятия его групп × ставка + процент от оплат абонементов и разовых его групп за месяц. Схемы можно сочетать. Проведённое занятие — где есть хотя бы одна отметка «+». Если в группе ведут два тренера или нужна разовая поправка — просто внесите выплату на нужную сумму, остаток пересчитается.</p>
-  <p class="small muted">Гибко (с 04.11.2026): «Выплатить» вверху — выплата на любую сумму, хоть за несколько месяцев сразу (долг считается по всем месяцам вместе). «Не начислять» в строке месяца — за этот месяц ничего не начисляется (отпуск, перерыв). Тренеру, которому платите от случая к случаю, в «Схеме оплаты» отметьте «Платить по факту, не каждый месяц»: без начисления и без долга, только список выплат.</p></div>`;
+  <p class="small muted">Гибко (с 04.11.2026): «Выплатить» вверху — выплата на любую сумму, хоть за несколько месяцев сразу (долг считается по всем месяцам вместе). «Не начислять» в строке месяца — за этот месяц ничего не начисляется (отпуск, перерыв). Тренеру, которому платите от случая к случаю, в «Схеме оплаты» отметьте «Платить по факту, не каждый месяц»: без начисления и без долга, только список выплат.</p></div></details>`;
 }
 function openCoach(id) {
   const S = finS(db), c = id ? S.coaches.find(x => x.id === id) : null, v = c || { name: '', groups: [], fixed: '', perSession: '', pct: '', from: ix.today, to: '' };
@@ -6898,42 +6907,86 @@ function openOp(id, pre = {}) {
   [cs, co, pe].forEach(x => x && x.addEventListener('change', fillPay));
   if (pre.amount && am) am.dataset.touched = '1';
 }
+function openExpenseCategory(id) {
+  const settings = finS(db), cats = settings.outCats;
+  const current = id ? cats.find(c => c.id === id) : null;
+  if (id && !current) return;
+  const draft = current || { name: '', group: 'Прочее' };
+  const sections = [...new Set([...cats.map(c => c.group).filter(Boolean), 'Прочее'])].sort((a, b) => a.localeCompare(b, 'ru'));
+  const choices = [['', 'Без раздела'], ...sections.map((g, i) => [String(i), g]), ['new', 'Создать новый раздел…']];
+  const choice = sections.indexOf(draft.group);
+  const canPlan = !draft.nonop && draft.id !== 'tax';
+  const recurring = settings.recur.filter(r => r.cat === draft.id && !r.off).reduce((sum, r) => sum + (+r.amount || 0), 0);
+  const canDelete = current && !current.sys && !finItems().some(x => x.cat === id) && !settings.recur.some(r => r.cat === id);
+  const base = `${F('name', 'Название статьи', draft.name, 'text', 'required')}
+    ${FS('group', 'Раздел статьи расходов', choices, choice < 0 ? '' : String(choice))}
+    <label class="f hidden" id="expense-new-group"><span>Название раздела</span><input name="newGroup" type="text" disabled required></label>
+    ${canPlan ? F('plan', 'План в месяц, ₽', draft.plan || '', 'number', 'min="0" step="1" inputmode="numeric"' + (recurring ? ' placeholder="' + h(rubN(recurring) + ' по регулярным платежам') + '"' : '')) : ''}
+    ${draft.sys ? '' : `<label class="row expense-hide"><input type="checkbox" name="off" ${draft.off ? 'checked' : ''}><span>Скрыть статью из списка новых расходов</span></label>`}`;
+  modal(current ? 'Статья расходов' : 'Новая статья расходов', `<div class="expense-form">${base}</div>`, {
+    extraBtn: canDelete ? `<button type="button" class="btn danger" data-act="fincat-del" data-list="outCats" data-i="${cats.indexOf(current)}">Удалить</button>` : '',
+    onSubmit(fd) {
+      const name = fd.name.trim(), group = fd.group === 'new' ? (fd.newGroup || '').trim() : fd.group === '' ? '' : sections[Number(fd.group)] || '';
+      if (!name) { notice('Введите название статьи.'); return false; }
+      if (fd.group === 'new' && !group) { notice('Введите название раздела.'); return false; }
+      const category = current || { id: uid('k') };
+      category.name = name;
+      category.group = group;
+      if (canPlan) { const plan = Math.max(0, Math.round(+fd.plan || 0)); if (plan) category.plan = plan; else delete category.plan; }
+      if (!category.sys) { if (fd.off) category.off = 1; else delete category.off; }
+      if (!current) cats.push(category);
+      render.keepScroll = true;
+      persist(current ? 'Статья сохранена' : 'Статья расходов добавлена');
+    }
+  });
+  const select = $('#dlg [name=group]'), field = $('#expense-new-group'), input = field.querySelector('input');
+  select.addEventListener('change', () => {
+    const custom = select.value === 'new';
+    field.classList.toggle('hidden', !custom);
+    input.disabled = !custom;
+  });
+}
 function vMoneySetup() {
   const F = finS(db), used = new Set([...finItems().map(x => x.cat), ...F.recur.map(r => r.cat)]), accUsed = new Set(finItems().flatMap(x => [x.acc, x.to, x.refundAcc]));
   const inp = (path, val, type = 'text', extra = '') => `<input type="${type}" data-change="fin" data-path="${path}" value="${h(val ?? '')}" ${extra}>`;
   const L = (label, html) => `<label class="f"><span>${label}</span>${html}</label>`;
-  const catRow = (list, c, i) => `<tr><td style="white-space:nowrap"><button class="btn sm ghost" data-act="fin-move" data-list="${list}" data-i="${i}" data-d="-1" ${i ? '' : 'disabled'} aria-label="Выше" title="Выше">↑</button><button class="btn sm ghost" data-act="fin-move" data-list="${list}" data-i="${i}" data-d="1" ${i < F[list].length - 1 ? '' : 'disabled'} aria-label="Ниже" title="Ниже">↓</button></td><td><input type="text" data-change="fincat" data-list="${list}" data-i="${i}" data-k="name" value="${h(c.name)}" style="min-width:200px"></td>
-    ${list === 'outCats' ? `<td><input type="text" data-change="fincat" data-list="${list}" data-i="${i}" data-k="group" value="${h(c.group || '')}" list="fin-groups" style="min-width:150px"></td><td>${c.nonop || c.id === 'tax' ? `<span class="small muted" title="${c.nonop ? 'Личные средства — не расход клуба' : 'Налог программа считает сама'}">—</span>` : `<input type="number" data-change="fincat" data-list="${list}" data-i="${i}" data-k="plan" value="${+c.plan > 0 ? +c.plan : ''}" min="0" step="100" inputmode="numeric" placeholder="${(() => { const r = F.recur.filter(q => q.cat === c.id && !q.off).reduce((n, q) => n + (+q.amount || 0), 0); return r ? rubN(r) + ' (регулярные)' : ''; })()}" style="width:150px">`}</td>` : `<td style="text-align:center">${c.nonop ? '<span class="small muted">не доход</span>' : `<input type="checkbox" data-change="fincat" data-list="${list}" data-i="${i}" data-k="tax" ${c.tax ? 'checked' : ''} style="width:20px;height:20px">`}</td>`}
-    <td style="text-align:center">${c.sys ? '<span class="small muted" title="Нужна программе">—</span>' : `<input type="checkbox" data-change="fincat" data-list="${list}" data-i="${i}" data-k="off" ${c.off ? 'checked' : ''} style="width:20px;height:20px">`}</td>
-    <td>${c.sys || used.has(c.id) ? '' : `<button class="btn sm ghost" data-act="fincat-del" data-list="${list}" data-i="${i}" aria-label="Удалить">✕</button>`}</td></tr>`;
-  return `${!F.start ? finSetupCard() : `<div class="card"><h2>Учёт денег</h2><div class="fgrid">${L('Учёт с (остатки на начало этого дня)', inp('start', F.start, 'date', 'data-noclr max="' + D.add(ix.today, 1) + '"'))}${F.accounts.map(A => L(h(A.name) + ' на начало, ₽', inp('open.' + A.id, (F.open || {})[A.id] || 0, 'number', 'step="1"'))).join('')}</div></div>`}
-  <div class="card"><h2>Счета</h2><p class="small muted">Где лежат деньги. Остатки видны вместе и по каждому счёту. «По умолчанию» подставляется в новые оплаты. «Наличные» — чек в «Мой налог» нужен сразу при оплате, по остальным — до 9-го числа следующего месяца. Удалить можно только счёт без операций и без остатка.</p>
-  <table class="t"><thead><tr><th>Название</th><th style="text-align:center" title="Чек в «Мой налог» — сразу при оплате">Наличные</th><th style="text-align:center">По умолчанию</th><th></th></tr></thead><tbody>${F.accounts.map((A, i) => `<tr><td><input type="text" data-change="finacc" data-i="${i}" value="${h(A.name)}"></td><td style="text-align:center"><input type="checkbox" data-change="finacccash" data-i="${i}" ${A.cash ? 'checked' : ''} style="width:20px;height:20px"></td><td style="text-align:center"><input type="radio" name="defacc" data-change="fin" data-path="defAcc" value="${h(A.id)}" ${F.defAcc === A.id ? 'checked' : ''} style="width:20px;height:20px"></td><td>${accUsed.has(A.id) || F.accounts.length < 2 || +(F.open || {})[A.id] || F.recur.some(r => r.acc === A.id) ? '' : `<button class="btn sm ghost" data-act="finacc-del" data-i="${i}" aria-label="Удалить">✕</button>`}</td></tr>`).join('')}</tbody></table>
-  <button class="btn" data-act="finacc-add" style="margin-top:8px">Добавить счёт</button></div>
-  <div class="card"><h2>Статьи расходов</h2><p class="small muted">Статьи с одинаковым разделом складываются в отчёте (например, «Коммунальные расходы»: электроэнергия, вода, вывоз мусора). Переименование не меняет прошлые записи. Ненужную статью скройте — удалить можно только неиспользованную. Стрелки ↑ ↓ меняют порядок — так статьи идут в списках и в отчёте.</p>
-  <p class="small muted"><b>План в месяц</b> — сколько в среднем уходит по статье за месяц (коммунальные, хозяйственные, реклама…). Не по факту, а ожидаемая сумма: по ней программа считает ожидаемый итог месяца, прогноз денег и безубыточность. Пусто — берутся регулярные платежи статьи (серая подсказка в поле). Если по статье уже оплачено больше плана, считается факт.</p>
-  <datalist id="fin-groups">${[...new Set(F.outCats.map(c => c.group).filter(Boolean))].map(g => `<option value="${h(g)}">`).join('')}</datalist>
-  <div class="scroll"><table class="t"><thead><tr><th title="Порядок в списках и отчётах">Порядок</th><th>Статья</th><th>Раздел</th><th title="Сколько в среднем уходит по статье в месяц — для прогноза, ожидаемого итога месяца и безубыточности">План в месяц, ₽</th><th style="text-align:center">Скрыть</th><th></th></tr></thead><tbody>${F.outCats.map((c, i) => catRow('outCats', c, i)).join('')}</tbody></table></div>
-  <button class="btn" data-act="fincat-add" data-list="outCats" style="margin-top:8px">Добавить статью расходов</button></div>
-  <div class="card"><h2>Статьи доходов</h2><p class="small muted">Абонементы и разовые посещения считаются сами из оплат. «Налог» — доход облагается налогом на профессиональный доход и нужен чек.</p>
-  <div class="scroll"><table class="t"><thead><tr><th title="Порядок в списках и отчётах">Порядок</th><th>Статья</th><th style="text-align:center">Налог</th><th style="text-align:center">Скрыть</th><th></th></tr></thead><tbody>${F.inCats.map((c, i) => catRow('inCats', c, i)).join('')}</tbody></table></div>
-  <button class="btn" data-act="fincat-add" data-list="inCats" style="margin-top:8px">Добавить статью доходов</button></div>
-  <div class="card"><h2>Регулярные платежи</h2><p class="small muted">Например, аренда. В начале месяца появится в «Деньгах», а после срока — в «Требует внимания», пока не внесёте оплату. «Заранее, за след. месяц» — если платите вперёд: аренда 30.10 за ноябрь — срок «до 30» считается в октябре, и платёж за ноябрь появится и войдёт в прогноз уже в октябре.</p>
+  const moveButtons = (list, i) => [[-1, 'Выше', '↑'], [1, 'Ниже', '↓']].map(([step, label, glyph]) => `<button class="btn sm ghost" data-act="fin-move" data-list="${list}" data-i="${i}" data-d="${step}" ${i + step < 0 || i + step >= F[list].length ? 'disabled' : ''} aria-label="${label}" title="${label}">${glyph}</button>`).join('');
+  const incomeRow = (c, i) => `<tr><td style="white-space:nowrap">${moveButtons('inCats', i)}</td>
+    <td><input type="text" data-change="fincat" data-list="inCats" data-i="${i}" data-k="name" value="${h(c.name)}" style="min-width:160px"></td>
+    <td style="text-align:center">${c.nonop ? '<span class="small muted">не доход</span>' : `<input type="checkbox" data-change="fincat" data-list="inCats" data-i="${i}" data-k="tax" ${c.tax ? 'checked' : ''} style="width:20px;height:20px">`}</td>
+    <td style="text-align:center">${c.sys ? '<span class="small muted" title="Нужна программе">—</span>' : `<input type="checkbox" data-change="fincat" data-list="inCats" data-i="${i}" data-k="off" ${c.off ? 'checked' : ''} style="width:20px;height:20px">`}</td>
+    <td>${c.sys || used.has(c.id) ? '' : `<button class="btn sm ghost" data-act="fincat-del" data-list="inCats" data-i="${i}" aria-label="Удалить">✕</button>`}</td></tr>`;
+  const expenseRow = (c, i) => {
+    const hint = [c.group || 'Без раздела', +c.plan > 0 ? 'План ' + rub(c.plan) : '', c.off ? 'Скрыта' : ''].filter(Boolean).join(' · ');
+    return `<li><button class="btn ghost expense-edit" data-act="expense-edit" data-id="${h(c.id)}"><b>${h(c.name)}</b><small>${h(hint)}</small></button><div class="expense-order">${moveButtons('outCats', i)}</div></li>`;
+  };
+  return `${!F.start ? finSetupCard() : `${moneyFold("setup-start", 'Учёт денег', false, "")}<div class="fgrid">${L('Учёт с (остатки на начало этого дня)', inp('start', F.start, 'date', 'data-noclr max="' + D.add(ix.today, 1) + '"'))}${F.accounts.map(A => L(h(A.name) + ' на начало, ₽', inp('open.' + A.id, (F.open || {})[A.id] || 0, 'number', 'step="1"'))).join('')}</div></div></details>`}
+  ${moneyFold("setup-accounts", 'Счета', false, "")}<p class="small muted">Где лежат деньги. Остатки видны вместе и по каждому счёту. «По умолчанию» подставляется в новые оплаты. «Наличные» — чек в «Мой налог» нужен сразу при оплате, по остальным — до 9-го числа следующего месяца. Удалить можно только счёт без операций и без остатка.</p>
+  <div class="scroll"><table class="t"><thead><tr><th>Название</th><th style="text-align:center" title="Чек в «Мой налог» — сразу при оплате">Наличные</th><th style="text-align:center">По умолчанию</th><th></th></tr></thead><tbody>${F.accounts.map((A, i) => `<tr><td><input type="text" data-change="finacc" data-i="${i}" value="${h(A.name)}"></td><td style="text-align:center"><input type="checkbox" data-change="finacccash" data-i="${i}" ${A.cash ? 'checked' : ''} style="width:20px;height:20px"></td><td style="text-align:center"><input type="radio" name="defacc" data-change="fin" data-path="defAcc" value="${h(A.id)}" ${F.defAcc === A.id ? 'checked' : ''} style="width:20px;height:20px"></td><td>${accUsed.has(A.id) || F.accounts.length < 2 || +(F.open || {})[A.id] || F.recur.some(r => r.acc === A.id) ? '' : `<button class="btn sm ghost" data-act="finacc-del" data-i="${i}" aria-label="Удалить">✕</button>`}</td></tr>`).join('')}</tbody></table>
+  </div><button class="btn" data-act="finacc-add" style="margin-top:8px">Добавить счёт</button></div></details>
+  ${moneyFold('setup-expense', 'Статьи расходов')}<p class="small muted">Расходы по статьям одного раздела суммируются в отчёте. Нажмите на название статьи, чтобы изменить раздел, план или видимость. Стрелки меняют порядок в списках и отчёте.</p>
+  <button class="btn primary" data-act="expense-edit">Добавить статью расходов</button>
+  <ul class="list expense-cats" style="margin-top:8px">${F.outCats.map(expenseRow).join('')}</ul>
+  <p class="small muted" style="margin:8px 0 0">Если план не указан, для прогноза берутся регулярные платежи по статье. Если уже потратили больше плана, учитывается фактическая сумма.</p></div></details>
+  ${moneyFold("setup-income", 'Статьи доходов', false, "")}<p class="small muted">Абонементы и разовые посещения считаются сами из оплат. «Налог» — доход облагается налогом на профессиональный доход и нужен чек.</p>
+  <div class="scroll"><table class="t"><thead><tr><th title="Порядок в списках и отчётах">Порядок</th><th>Статья</th><th style="text-align:center">Налог</th><th style="text-align:center">Скрыть</th><th></th></tr></thead><tbody>${F.inCats.map(incomeRow).join('')}</tbody></table></div>
+  <button class="btn" data-act="fincat-add" data-list="inCats" style="margin-top:8px">Добавить статью доходов</button></div></details>
+  ${moneyFold("setup-recur", 'Регулярные платежи', false, "")}<p class="small muted">Например, аренда. В начале месяца появится в «Деньгах», а после срока — в «Требует внимания», пока не внесёте оплату. «Заранее, за след. месяц» — если платите вперёд: аренда 30.10 за ноябрь — срок «до 30» считается в октябре, и платёж за ноябрь появится и войдёт в прогноз уже в октябре.</p>
   ${F.recur.length ? `<div class="scroll hide-m"><table class="t"><thead><tr><th>Порядок</th><th>Статья</th><th class="r">Сумма, ₽</th><th class="r">До числа</th><th>Счёт</th><th>Примечание</th><th style="text-align:center" title="Платится заранее — за следующий месяц (аренда 30.10 за ноябрь)">Заранее,<br>за след. месяц</th><th style="text-align:center">Пауза</th><th></th></tr></thead><tbody>${F.recur.map((r, i) => `<tr><td style="white-space:nowrap"><button class="btn sm ghost" data-act="fin-move" data-list="recur" data-i="${i}" data-d="-1" ${i ? '' : 'disabled'} aria-label="Выше" title="Выше">↑</button><button class="btn sm ghost" data-act="fin-move" data-list="recur" data-i="${i}" data-d="1" ${i < F.recur.length - 1 ? '' : 'disabled'} aria-label="Ниже" title="Ниже">↓</button></td><td><select data-change="finrec" data-i="${i}" data-k="cat" style="min-width:170px">${catOptions('out', r.cat)}</select></td><td><input type="number" data-change="finrec" data-i="${i}" data-k="amount" value="${h(r.amount)}" min="0" step="1" style="width:95px"></td><td><input type="number" data-change="finrec" data-i="${i}" data-k="day" value="${h(r.day)}" min="1" max="31" style="width:62px"></td><td><select data-change="finrec" data-i="${i}" data-k="acc" style="min-width:100px">${F.accounts.map(A => opt(A.id, r.acc, A.name)).join('')}</select></td><td><input type="text" data-change="finrec" data-i="${i}" data-k="note" value="${h(r.note || '')}" style="min-width:70px"></td><td style="text-align:center"><input type="checkbox" data-change="finrec" data-i="${i}" data-k="ahead" ${r.ahead ? 'checked' : ''} style="width:20px;height:20px" aria-label="Заранее, за следующий месяц"></td><td style="text-align:center"><input type="checkbox" data-change="finrec" data-i="${i}" data-k="off" ${r.off ? 'checked' : ''} style="width:20px;height:20px"></td><td><button class="btn sm ghost" data-act="finrec-del" data-i="${i}" aria-label="Удалить">✕</button></td></tr>`).join('')}</tbody></table></div>` : ''}
-  ${F.recur.map((r, i) => `<div class="card flat show-m" style="padding:12px;margin:10px 0 0;background:var(--sunk)">   <!-- 30.10.2026: на телефоне — карточкой, все поля на виду -->
+  ${F.recur.map((r, i) => `${moneyFold('recur:' + r.id, finCat(db, 'out', r.cat).name + ' · ' + rub(r.amount), false, 'show-m')}
     <label class="f"><span>Статья</span><select data-change="finrec" data-i="${i}" data-k="cat">${catOptions('out', r.cat)}</select></label>
     <div class="row" style="gap:10px;margin-top:8px;flex-wrap:nowrap"><label class="f" style="flex:1"><span>Сумма, ₽</span><input type="number" data-change="finrec" data-i="${i}" data-k="amount" value="${h(r.amount)}" min="0" step="1" inputmode="numeric"></label><label class="f" style="width:110px"><span>До числа</span><input type="number" data-change="finrec" data-i="${i}" data-k="day" value="${h(r.day)}" min="1" max="31" inputmode="numeric"></label></div>
     <label class="f" style="margin-top:8px"><span>Счёт</span><select data-change="finrec" data-i="${i}" data-k="acc">${F.accounts.map(A => opt(A.id, r.acc, A.name)).join('')}</select></label>
     <label class="f" style="margin-top:8px"><span>Примечание</span><input type="text" data-change="finrec" data-i="${i}" data-k="note" value="${h(r.note || '')}"></label>
     <label class="row" style="gap:8px;margin-top:10px"><input type="checkbox" data-change="finrec" data-i="${i}" data-k="ahead" ${r.ahead ? 'checked' : ''} style="width:22px;height:22px"><span>Заранее, за следующий месяц</span></label>
     <label class="row" style="gap:8px;margin-top:6px"><input type="checkbox" data-change="finrec" data-i="${i}" data-k="off" ${r.off ? 'checked' : ''} style="width:22px;height:22px"><span>Пауза</span></label>
-    <div class="row" style="gap:6px;margin-top:8px"><button class="btn sm" data-act="fin-move" data-list="recur" data-i="${i}" data-d="-1" ${i ? '' : 'disabled'}>↑ Выше</button><button class="btn sm" data-act="fin-move" data-list="recur" data-i="${i}" data-d="1" ${i < F.recur.length - 1 ? '' : 'disabled'}>↓ Ниже</button><span class="spacer"></span><button class="btn sm danger" data-act="finrec-del" data-i="${i}">Удалить</button></div></div>`).join('')}
-  <button class="btn" data-act="finrec-add" style="margin-top:8px">Добавить регулярный платёж</button></div>
-  <div class="card"><h2>Налог на профессиональный доход</h2><div class="fgrid">${L('Ставка с физических лиц, %', inp('rate', F.rate, 'number', 'min="0" step="0.5"'))}${L('Ставка с организаций и ИП, %', inp('rateOrg', F.rateOrg, 'number', 'min="0" step="0.5"'))}${L('Лимит дохода в год, ₽', inp('limit', F.limit, 'number', 'min="0" step="1000"'))}
+    <div class="row" style="gap:6px;margin-top:8px"><button class="btn sm" data-act="fin-move" data-list="recur" data-i="${i}" data-d="-1" ${i ? '' : 'disabled'}>↑ Выше</button><button class="btn sm" data-act="fin-move" data-list="recur" data-i="${i}" data-d="1" ${i < F.recur.length - 1 ? '' : 'disabled'}>↓ Ниже</button><span class="spacer"></span><button class="btn sm danger" data-act="finrec-del" data-i="${i}">Удалить</button></div></div></details>`).join('')}
+  <button class="btn" data-act="finrec-add" style="margin-top:8px">Добавить регулярный платёж</button></div></details>
+  ${moneyFold("setup-tax", 'Налог на профессиональный доход', false, "")}<div class="fgrid">${L('Ставка с физических лиц, %', inp('rate', F.rate, 'number', 'min="0" step="0.5"'))}${L('Ставка с организаций и ИП, %', inp('rateOrg', F.rateOrg, 'number', 'min="0" step="0.5"'))}${L('Лимит дохода в год, ₽', inp('limit', F.limit, 'number', 'min="0" step="1000"'))}
   ${L('Остаток налогового вычета на начало программы, ₽ (в «Мой налог»)', inp('deduct', F.deduct || 0, 'number', 'min="0" max="10000" step="1"'))}${L('Год', inp('before.year', F.before.year || ix.today.slice(0, 4), 'number', 'min="2019" step="1"'))}${L('Доход в «Мой налог» в этом году до начала программы, ₽', inp('before.amount', F.before.amount || 0, 'number', 'min="0" step="1"'))}</div>
   <label class="row small" style="gap:8px;margin-top:10px"><input type="checkbox" data-change="fin" data-path="orgs" ${F.orgs ? 'checked' : ''} style="width:20px;height:20px">Бывают оплаты от организаций и ИП — в окне оплаты появится выбор плательщика</label>
   <label class="row small" style="gap:8px;margin-top:6px"><input type="checkbox" data-change="fin" data-path="checks" ${F.checks !== false ? 'checked' : ''} style="width:20px;height:20px">Следить за чеками в «Мой налог»</label>
-  <p class="small muted" style="margin-top:8px">Налоговый вычет — 10 000 ₽ один раз: пока не израсходован, ставка 3% вместо 4% (и 4% вместо 6%). Остаток виден в приложении «Мой налог». Если вычет уже израсходован — оставьте 0.</p></div>`;
+  <p class="small muted" style="margin-top:8px">Налоговый вычет — 10 000 ₽ один раз: пока не израсходован, ставка 3% вместо 4% (и 4% вместо 6%). Остаток виден в приложении «Мой налог». Если вычет уже израсходован — оставьте 0.</p></div></details>`;
 }
 async function moneyCSV(el) {
   if (pinOn() && !await ask('Файл не шифруется: в файле будут фамилии плательщиков. Продолжить?')) return;
@@ -7457,7 +7510,7 @@ async function exportData(newDir) {
 }
 /* 24.10.2026: «Поделиться копией» — системное меню телефона (Яндекс Диск, Telegram, почта…). Android отправляет только «простые» типы файлов,
    поэтому там копия уходит как «…json.txt» — внутри тот же JSON, программа её загружает так же */
-const APP_VER = '29.11.2026 (v219)';   // показывается в «Данные» и на экране PIN — чтобы видеть, обновилась ли программа
+const APP_VER = '30.11.2026 (v221)';   // показывается в «Данные» и на экране PIN — чтобы видеть, обновилась ли программа
 function canShareFiles() { try { return !!(navigator.share && navigator.canShare && navigator.canShare({ files: [new File(['{}'], 'x.txt', { type: 'text/plain' })] })); } catch (e) { return false; } }
 async function shareCopy() {
   const json = await exportPayload(), name = copyName(false), android = /Android/i.test(navigator.userAgent);
@@ -8731,7 +8784,15 @@ const ACT = {
     else if (k === 'lastyear') { U.from = (+y - 1) + '-01-01'; U.to = (+y - 1) + '-12-31'; }
     rerender(); },
   'money-kind': el => { ui.money.kind = el.dataset.k; rerender(); },
-  'earn-q': el => { ui.money.earnFrom = el.dataset.a; ui.money.earnTo = el.dataset.b; render.keepScroll = true; rerender(); },
+  'forecast-date': el => { ui.money.forecastTo = el.dataset.date; rerender(); },
+  'money-recur-settings': () => {
+    (ui.money.folds ||= new Map()).set('setup-recur', true);
+    window.addEventListener('hashchange', () => {
+      const heading = document.querySelector('[data-money-fold="setup-recur"] > summary');
+      if (heading) { heading.focus({ preventScroll: true }); heading.scrollIntoView({ block: 'start' }); }
+    }, { once: true });
+    location.hash = '#money/setup';
+  },
   'money-cats': el => { const U = ui.money, k = el.dataset.k, L = moneyCatList();
     if (k === 'done') { U.catOpen = false; rerender(); return; }
     U.cats = k === 'all' ? null : k === 'none' ? [] : L.filter(c => k === 'in' ? c.side !== 'out' : c.side !== 'in').map(c => c.id); U.catOpen = true; rerender(); },
@@ -8756,15 +8817,17 @@ const ACT = {
     if (F.accounts.length < 2 || +(F.open || {})[A.id] || F.recur.some(r => r.acc === A.id) || finItems().some(x => [x.acc, x.to, x.refundAcc].includes(A.id))) { notice('Счёт используется (операции, остаток на начало или регулярный платёж) — удалить нельзя. Можно переименовать.'); return; }
     if (!await ask('Удалить счёт «' + A.name + '»?')) return;
     F.accounts.splice(+el.dataset.i, 1); delete F.open[A.id]; if (F.defAcc === A.id) F.defAcc = F.accounts[0].id; render.keepScroll = true; persist('Счёт удалён'); },
-  'fincat-add': el => { const F = finS(db), L = F[el.dataset.list]; L.push(el.dataset.list === 'inCats' ? { id: uid('k'), name: 'Новая статья', tax: 1 } : { id: uid('k'), name: 'Новая статья', group: 'Прочее' });
+  'expense-edit': el => openExpenseCategory(el.dataset.id),
+  'fincat-add': () => { finS(db).inCats.push({ id: uid('k'), name: 'Новая статья', tax: 1 });
     render.keepScroll = true; persist('Статья добавлена — впишите название'); },
   'fincat-del': async el => { const F = finS(db), L = F[el.dataset.list], c = L[+el.dataset.i]; if (!c || c.sys) return;
     if (finItems().some(x => x.cat === c.id) || F.recur.some(r => r.cat === c.id)) { notice('Статья используется — её можно только скрыть.'); return; }
     if (!await ask('Удалить статью «' + c.name + '»?')) return;
-    L.splice(+el.dataset.i, 1); render.keepScroll = true; persist('Статья удалена'); },
+    L.splice(+el.dataset.i, 1); if (el.closest('#dlg')) closeModal(); render.keepScroll = true; persist('Статья удалена'); },
   'fin-move': el => { const L = finS(db)[el.dataset.list], i = +el.dataset.i, j = i + +el.dataset.d; if (!L || j < 0 || j >= L.length) return;
     [L[i], L[j]] = [L[j], L[i]]; render.keepScroll = true; persist(); },
-  'finrec-add': () => { const F = finS(db); F.recur.push({ id: uid('r'), cat: 'rent', amount: 0, day: 5, acc: F.defAcc, note: '', from: ix.today }); render.keepScroll = true; persist('Добавлено — укажите статью, сумму и число'); },
+  'finrec-add': () => { const F = finS(db), id = uid('r'); F.recur.push({ id, cat: 'rent', amount: 0, day: 5, acc: F.defAcc, note: '', from: ix.today });
+    (ui.money.folds ||= new Map()).set('recur:' + id, true); render.keepScroll = true; persist('Добавлено — укажите статью, сумму и число'); },
   'finrec-del': async el => { const F = finS(db); if (!await ask('Удалить регулярный платёж? Внесённые оплаты останутся.')) return; F.recur.splice(+el.dataset.i, 1); render.keepScroll = true; persist('Удалено'); },
   'start-empty': async () => { if (loadError && !await ask('Повреждённые данные будут скачаны файлом и заменены пустой базой. Продолжить?')) return; keepBroken(); db = normalize(emptyDb()); noUndo = true; persist('Пустая база создана'); },
   'broken-download': () => { if (loadError) download(copyName(true).replace(/\.json$/, '_повреждённая.json'), loadError, 'application/json'); },
@@ -10115,8 +10178,7 @@ async function onChange(e) {
     U.cats = L.every(c => cur.has(c.id)) ? null : L.filter(c => cur.has(c.id)).map(c => c.id); U.catOpen = true;
     const sc = document.querySelector('.cat-body'), top = sc ? sc.scrollTop : 0; rerender(); const n = document.querySelector('.cat-body'); if (n) n.scrollTop = top; }
   else if (k === 'money-year') { ui.money.year = v; rerender(); }
-  else if (k === 'renew-to') { if (v) { ui.money.renewTo = v; rerender(); } }
-  else if (k === 'earn') { if (v) { const U = ui.money; if (el.dataset.k === 'from') { U.earnFrom = v; if (U.earnTo < v) U.earnTo = v; } else U.earnTo = v < U.earnFrom ? U.earnFrom : v; render.keepScroll = true; rerender(); } }
+  else if (k === 'forecast-to') { if (v) ui.money.forecastTo = D.max(ix.today, v); rerender(); }
   else if (k === 'earn-ones') { ui.money.earnOnes = !!v; render.keepScroll = true; rerender(); }
   else if (k === 'fin') { const F = finS(db), path = el.dataset.path, num = /^(rate|rateOrg|limit|deduct|before\.amount|open\.)/.test(path);
     if (path === 'start') { if (!v) { notice('Дата начала учёта нужна для остатков. Чтобы начать заново — поставьте другую дату.'); rerender(); return; } if (v > D.add(ix.today, 1)) { notice('Дата — не позже завтрашней'); rerender(); return; } }
@@ -10146,6 +10208,7 @@ document.addEventListener('toggle', e => {
     const year = e.target.dataset.holYear;
     if (e.target.open) ui.holidayYears.add(year); else ui.holidayYears.delete(year);
   }
+  if (e.target.matches('details[data-money-fold]')) (ui.money.folds ||= new Map()).set(e.target.dataset.moneyFold, e.target.open);
   if (e.target.matches('details[data-subs-payments]')) ui.subsPaymentsOpen = e.target.open;
   if (e.target.matches('details[data-end-sent]')) { meta.endSentOpen = e.target.open; writeMeta(); }
   if (e.target.matches && e.target.matches('details[data-later]')) { meta.laterOpen = e.target.open; writeMeta(); }
@@ -10160,9 +10223,7 @@ document.addEventListener('toggle', e => {
   if (e.target.matches && e.target.matches('details[data-pausebox]')) ui.pauseBox = e.target.open;
   if (e.target.matches && e.target.matches('details[data-contacts]')) ui.contactsOpen = e.target.open ? e.target.dataset.id : '';   // открыто — только у этой карточки, пока не ушли
   if (e.target.matches && e.target.matches('details[data-frz]')) { meta.frzOpen = e.target.open; writeMeta(); }
-  if (e.target.matches && e.target.matches('details[data-renew]')) ui.money.renewOpen = e.target.open;
   if (e.target.matches && e.target.matches('details[data-res]')) ui.money.resOpen = e.target.open;
-  if (e.target.matches && e.target.matches('details[data-earnlist]')) ui.money.earnList = e.target.open;
   if (e.target.matches && e.target.matches('details[data-tid]')) { const S = new Set(meta.tournOpen || []), id = e.target.dataset.tid; if (e.target.open) S.add(id); else S.delete(id); meta.tournOpen = [...S].filter(x => (db.tourneys || []).some(T => T.id === x)); writeMeta(); } }, true);
 document.addEventListener('input', safeChange);
 
