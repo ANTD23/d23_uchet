@@ -261,6 +261,7 @@ table.t tr.pend:hover td,table.t tr.rem1:hover td,table.t tr.rem2:hover td{filte
 .mk[data-m="н"].on{background:var(--bad-fill)}
 .mk[data-m="б"].on{background:var(--sick-fill)}
 .mk[data-m="о"].on{background:var(--cancel-fill)}
+.cell-m.m-o-charge{background:var(--cancel-fill);color:#fff;font-weight:750;letter-spacing:-.04em;font-size:.78rem}
 .mk[data-m="с"].on{background:var(--comp-fill)}
 .mk[data-m="+"].on.debt{background:var(--bad-fill)}
 .dt-wrap{display:flex;gap:6px;align-items:center} .dt-wrap input{flex:1;min-width:0} .dt-clr{flex:none;min-width:44px;padding:0 10px}
@@ -1178,11 +1179,13 @@ const D = {
 const DOW = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
 const DOW_FULL = ['понедельник', 'вторник', 'среда', 'четверг', 'пятница', 'суббота', 'воскресенье'];
 const MONTHS = ['январь', 'февраль', 'март', 'апрель', 'май', 'июнь', 'июль', 'август', 'сентябрь', 'октябрь', 'ноябрь', 'декабрь'];
+const CANCEL_CHARGED = 'о−';
 const MARKS = {
   '+': { label: 'был', charge: true },
   'н': { label: 'не был', charge: true },
   'б': { label: 'болел', charge: false },
   'о': { label: 'отменено', charge: false },
+  [CANCEL_CHARGED]: { label: 'отменено без продления', charge: true },
   'с': { label: 'соревнования', charge: false },
 };
 
@@ -1215,7 +1218,7 @@ function buildIndex(db, today) {
     sessionsSorted: [...db.sessions].sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0),
   };
   for (const s of ix.sessionsSorted) {
-    if (Object.values(s.marks || {}).some(Boolean)) {            // пустое (открытое по ошибке) занятие не сдвигает прогноз
+    if ((s.cancelCharge && s.date <= today) || (!s.cancelCharge && Object.values(s.marks || {}).some(Boolean))) { // пустое (открытое по ошибке) занятие не сдвигает прогноз
       if (!ix.groupDates.has(s.group)) ix.groupDates.set(s.group, []);
       ix.groupDates.get(s.group).push(s.date);
     }
@@ -1497,13 +1500,17 @@ function calcChain(ix, aid, og, list, shared, paidState, paidOnly) {
       if (r.next && m.date >= r.next) break;
       if (stopFor(p) && m.date >= stopFor(p)) break;                                  // п. 10.3: договор прекращён
       if (m.used) continue;
+      const cancelledWithCharge = m.mark === CANCEL_CHARGED;
+      if (cancelledWithCharge && (m.date > ix.today || p.pending || +p.count <= 1 || A0?.noSub || (A0 && pausedOn(A0, m.date)))) continue;
       if (away && m.date >= away.from && m.date <= awayTo && m.mark !== '+') continue;
       if (p.bonusFrom && m.date < p.bonusFrom && used >= Math.max(0, (+p.count || 0) - carry)) continue;   // 08.11.2026: продление решением клуба действует с даты возвращения — перерыв его не «съедает»
       if ((perVisitOn(A0, m.date) || pkg) && m.mark !== '+') continue;                  // №13 (О11, К7): у разовика и у пакета разовых списывается только «+»
       if (m.auto && ((+p.count || 0) <= 1 || pkg)) continue;                          // разовая оплата и пакет разовых — раздел 9 не применяется
       // в периоде заморозки «о» и «с» считаются днями болезни (приоритет заморозки): при сгорании продления «с» списывается, «о» — нет (п. 9.5.8.1)
-      const mk = (m.mark === 'о' || m.mark === 'с') && fr.some(x => inFr(x, m.date)) ? 'б' : m.mark;
-      let charged = mk === '+' || mk === 'н';
+      const frozen = (m.mark === 'о' || m.mark === 'с' || cancelledWithCharge)
+        && fr.some(x => inFr(x, m.date) && (!cancelledWithCharge || freezeSub(ix, x.f)?.id === p.id));
+      const mk = frozen ? 'б' : m.mark;
+      let charged = mk === '+' || mk === 'н' || mk === CANCEL_CHARGED;
       if (mk === 'с' && m.date >= pStartOf(ix.db) && !inTrip(ix, m.date)) charged = true;   // п. 9.6.2.1: «с» вне объявленного выезда
       if (mk === 'б' && m.mark !== 'о' && fr.some(x => x.c.mode === 'lapsed' && inFr(x, m.date))) charged = true;   // п. 9.5.8.1: отменённое клубом не списывается
       // 23.10.2026: пока справки нет (болеет, ждём возвращения или справку), «б» списывается — срок не двигается; справка внесена — продление
@@ -1516,7 +1523,8 @@ function calcChain(ix, aid, og, list, shared, paidState, paidOnly) {
       if (!charged) { if (used < cap) { if (mk === 'б') r.sick++; else if (mk === 'с') r.comp++; else if (mk === 'о') r.cancel++; if (mk === 'б' || mk === 'с' || mk === 'о') (r.extDates = r.extDates || []).push({ d: m.date, k: mk }); } continue; }   // 25.10.2026: даты, сдвинувшие срок
       if (used >= cap) break;
       m.used = true; used++; if (m.auto) r.blank = (r.blank || 0) + 1; (r.chargedDates = r.chargedDates || []).push(m.date);   // 23.10.2026: «отработано» — по датам списанных занятий
-      if (mk === '+') r.was++; else if (mk === 'н' || mk === 'с') r.missed++; else { r.sick++; r.sickCharged++; (r.sickDates = r.sickDates || []).push(m.date); if (prov) { r.provSick = (r.provSick || 0) + 1; (r.provDates = r.provDates || []).push(m.date); } }
+      if (mk === CANCEL_CHARGED) r.cancelCharged = (r.cancelCharged || 0) + 1;
+      else if (mk === '+') r.was++; else if (mk === 'н' || mk === 'с') r.missed++; else { r.sick++; r.sickCharged++; (r.sickDates = r.sickDates || []).push(m.date); if (prov) { r.provSick = (r.provSick || 0) + 1; (r.provDates = r.provDates || []).push(m.date); } }
       if (mk === '+' && m.mark === '+' && p.pending) { (r.owedPlus ||= []).push(m.date); (r.owedSessions ||= []).push(m.sid); }
       if (m.mark === '+' && m.group && (og ? m.group !== og : A0 && !inGroupOn(A0, m.group, m.date))) {
         (r.extraVisits ||= []).push({ id: m.sid, date: m.date, group: m.group });
@@ -1739,7 +1747,8 @@ function admSchedule(ix, a, from, to) {          // занятия по расп
     ix._admDay = new Map();
     for (const s of ix.sessionsSorted) {
       let e = ix._admDay.get(s.date); if (!e) ix._admDay.set(s.date, e = { held: new Set(), canc: new Set() });
-      if (held(s)) e.held.add(s.group); else if (Object.values(s.marks).some(x => x === 'о')) e.canc.add(s.group);
+      if (s.cancelCharge) e.canc.add(s.group);
+      else if (held(s)) e.held.add(s.group); else if (Object.values(s.marks).some(x => x === 'о')) e.canc.add(s.group);
     }
   }
   const my = new Map((ix.marks.get(a.id) || []).map(m => [m.date + '|' + (m.group || ''), m.mark]));
@@ -3740,7 +3749,7 @@ function purgeEmptySessions() {          // открытые по ошибке �
   if (!db) return;
   const cur = route().v === 'session' ? route().arg : '';
   const before = db.sessions.length;
-  db.sessions = db.sessions.filter(s => s.id === cur || Object.values(s.marks || {}).some(Boolean));
+  db.sessions = db.sessions.filter(s => s.id === cur || s.cancelCharge || Object.values(s.marks || {}).some(Boolean));
   // техническая чистка: метку времени и номер версии не трогаем, иначе старые данные выглядят «свежими» (№1)
   if (db.sessions.length !== before) saveServiceData();
 }
@@ -3970,7 +3979,7 @@ function attentionCalc() {
   // занятия, где у кого-то из группы с действующим абонементом нет отметки (за 3 недели)
   const fromM = D.max(D.add(t, -21), db.settings.sickCheckFrom || ''), gapMap = new Map();
   for (const ss of ix.sessionsSorted) {
-    if (ss.date < fromM || ss.date > t || !ss.group || !Object.values(ss.marks).some(Boolean)) continue;
+    if (ss.cancelCharge || ss.date < fromM || ss.date > t || !ss.group || !Object.values(ss.marks).some(Boolean)) continue;
     const G = ix.group.get(ss.group); if (!everScheduled(G)) continue;           // «Разово», «Гость» — без расписания, не проверяем
     let who = db.athletes.filter(a => a.status === 'занимается' && !perVisitOn(a, ss.date) && !ss.marks[a.id] && inGroupOn(a, ss.group, ss.date) && !pausedOn(a, ss.date)).filter(a => {
       const c = ix.athCalc.get(a.id); return c.sub && (+c.sub.count || 0) > 1 && c.subCalc && !c.subCalc.notActive && !c.subCalc.pkg && c.subCalc.first <= ss.date; });   // 21.10.2026: у пакета разовых пропуск не списывается — отметку не требуем
@@ -3986,7 +3995,7 @@ function attentionCalc() {
       const has = db.athletes.some(a => a.status === 'занимается' && inGroupOn(a, G.name, t) && !a.payPerVisit && !a.noSub);
       if (!has) continue;
       const miss = [];
-      for (let d = from; d && d < t; d = D.add(d, 1)) if (daysOn(G, d)[D.dow(d)] && !ix.holiday.has(d) && !db.sessions.some(s => s.date === d && s.group === G.name && Object.values(s.marks || {}).some(Boolean))) miss.push(d);
+      for (let d = from; d && d < t; d = D.add(d, 1)) if (daysOn(G, d)[D.dow(d)] && !ix.holiday.has(d) && !db.sessions.some(s => s.date === d && s.group === G.name && (s.cancelCharge || Object.values(s.marks || {}).some(Boolean)))) miss.push(d);
       if (miss.length) out.push({ tone: 'warn', text: `«${G.name}»: по расписанию ${miss.length === 1 ? 'занятие' : 'занятия'} ${miss.map(d => D.short(d)).join(', ')} не ${miss.length === 1 ? 'отмечено' : 'отмечены'} — откройте и поставьте отметки, «Занятие отменено» или добавьте нерабочий день. Пока не отмечено, абонементы группы не списываются`, go: '#journal' });
     } }
   const noGroup = db.sessions.filter(s => !s.group);
@@ -4164,7 +4173,10 @@ function vToday() {
     const s = todaySessions.find(x => x.group === g);
     const name = g || 'Без группы';
     let status = '', tone = '', label = 'Открыть занятие группы «' + name + '»';
-    if (g !== 'Разово') {
+    if (s?.cancelCharge) {
+      status = 'Отменено без продления';
+      label += '. ' + status;
+    } else if (g !== 'Разово') {
       const { total, missing } = sessionProgress(s || { group: g, date: t, marks: {} });
       status = missing.length ? 'Осталось ' + missing.length : total ? 'Все отмечены' : 'Нет обязательных отметок';
       tone = missing.length ? 'need' : total ? 'complete' : '';
@@ -4573,7 +4585,7 @@ function journalHistoryRows() {
   const page = sessions.slice(start, start + pageSize);
   const rows = page.map(s => {
     const v = Object.values(s.marks), c = m => v.filter(x => x === m).length;
-    return `<li class="click" data-go="#session/${s.id}"><div class="who"><b>${D.ru(s.date)}, ${DOW[D.dow(s.date)]} — ${h(s.group || 'без группы')}</b><span class="small">был ${c('+')} · не был ${c('н')}${c('б') ? ' · болел ' + c('б') : ''}${c('о') ? ' · отменено' : ''}</span></div>${!s.group ? '<span class="chip warn">нет группы</span>' : offSchedule(s) ? '<span class="chip warn" title="В этот день недели у группы нет занятий по расписанию">не по расписанию</span>' : ''}</li>`;
+    return `<li class="click" data-go="#session/${s.id}"><div class="who"><b>${D.ru(s.date)}, ${DOW[D.dow(s.date)]} — ${h(s.group || 'без группы')}</b><span class="small">был ${c('+')} · не был ${c('н')}${c('б') ? ' · болел ' + c('б') : ''}${s.cancelCharge ? ' · отменено без продления' : c('о') ? ' · отменено' : ''}</span></div>${!s.group ? '<span class="chip warn">нет группы</span>' : offSchedule(s) ? '<span class="chip warn" title="В этот день недели у группы нет занятий по расписанию">не по расписанию</span>' : ''}</li>`;
   }).join('');
   const pager = lastPage ? `<div class="row" style="padding:10px 16px">
     <button class="btn sm" data-act="journal-page" data-step="-1" ${history.page === 0 ? 'disabled' : ''}>Назад</button>
@@ -4808,9 +4820,23 @@ function sessionProgress(s, people = sessionMembers(s)) {
   const eligible = people.filter(a => !perVisitOn(a, s.date) || s.marks[a.id]);
   return { total: eligible.length, missing: eligible.filter(a => !s.marks[a.id]) };
 }
+function vChargedCancellation(s) {
+  const members = Object.keys(s.marks).map(id => ix.ath.get(id)).filter(Boolean)
+    .sort((a, b) => fullName(a).localeCompare(fullName(b), 'ru'));
+  return `<div class="topline"><div><a href="#journal" class="small no-print">← Посещения</a>
+    <h1>${D.ru(s.date)}, ${DOW_FULL[D.dow(s.date)]}</h1><p class="muted">${h(s.group)}</p></div></div>
+    <div class="card"><div class="row"><span class="cell-m m-o-charge">${CANCEL_CHARGED}</span><h2 style="margin:0">Отменено без продления</h2></div>
+    <p class="small">Занятие учитывается по действующим групповым абонементам. Отметка обозначает отмену.</p>
+    <div class="row no-print"><button class="btn" data-act="cancel-undo" data-id="${h(s.id)}">Снять отмену занятия</button>
+    <a class="btn" href="#today">Готово</a></div></div>
+    ${members.length ? `<div class="card flat"><ul class="list">${members.map(a =>
+      `<li><span class="who"><b>${h(shortName(a))}</b></span><span class="cell-m m-o-charge" title="Отменено без продления">${CANCEL_CHARGED}</span></li>`).join('')}</ul></div>` : ''}`;
+}
+
 function vSession(sid) {
   const s = db.sessions.find(x => x.id === sid);
   if (!s) return '<div class="card"><p>Занятие не найдено.</p><a class="btn" href="#journal">К посещениям</a></div>';
+  if (s.cancelCharge) return vChargedCancellation(s);
   const people = sessionMembers(s), extra = sessionOthers(s);
   const v = people.map(a => s.marks[a.id]).filter(Boolean), c = m => v.filter(x => x === m).length;
   const addable = db.athletes.filter(a => !people.includes(a) && !s.marks[a.id] && a.status !== 'ушёл').sort((a, b) => fullName(a).localeCompare(fullName(b), 'ru'));
@@ -4824,7 +4850,7 @@ function vSession(sid) {
     <select data-change="session-group" data-id="${s.id}" aria-label="Группа занятия" style="width:auto;max-width:100%">${opt('', s.group, '— выберите группу —')}${db.settings.groups.map(g => opt(g.name, s.group)).join('')}</select></div></div>
   ${s.group ? `<div class="sess-bar no-print"><div class="row" style="gap:6px"><span class="chip ok">был ${c('+')}</span><span class="chip bad">не был ${c('н')}</span><span class="chip sick">болел ${c('б')}</span>${none ? `<button type="button" class="btn sm" data-act="session-missing" data-id="${s.id}" aria-pressed="${onlyMissing}">Не отмечено · ${none}</button>` : total ? '<span class="chip ok">Все отмечены</span>' : ''}${onlyMissing ? `<button type="button" class="btn sm" data-act="session-full">Показать всю группу</button>` : ''}</div><div class="progress" aria-hidden="true"><i style="width:${pct}%"></i></div></div>` : ''}
   <div class="row no-print sess-acts" ${onlyMissing ? 'style="display:none"' : ''}><button class="btn" data-act="mark-all" data-id="${s.id}" data-m="+">Все были</button><button class="btn" data-act="cand-new" data-group="${h(s.group)}" data-date="${s.date}" title="Новый человек на пробном занятии — кандидат">＋ Пробное</button><button class="btn" data-act="mark-rest" data-id="${s.id}" title="Тем, кто на заморозке, поставится «б»">Остальным «н»</button>
-    <details class="menu"><summary class="btn" aria-label="Другие действия с занятием">Ещё ⋯</summary><div class="menu-pop">${cancelled ? `<button class="btn" data-act="cancel-undo" data-id="${s.id}" title="Убрать отметки «о» у всех">Снять отмену занятия</button>` : `<button class="btn" data-act="mark-all" data-id="${s.id}" data-m="о">Занятие отменено</button>`}<button class="btn" data-act="brief-session" data-id="${s.id}" title="Отметить инструктаж по ТБ тем, кто на занятии">Инструктаж по ТБ</button></div></details></div>
+    <details class="menu"><summary class="btn" aria-label="Другие действия с занятием">Ещё ⋯</summary><div class="menu-pop">${cancelled ? `<button class="btn" data-act="cancel-undo" data-id="${s.id}" title="Убрать отметки «о» у всех">Снять отмену занятия</button>` : `<button class="btn" data-act="mark-all" data-id="${s.id}" data-m="о">Занятие отменено</button>`}${s.group ? `<button class="btn" data-act="cancel-charge" data-id="${h(s.id)}">Отменить без продления</button>` : ''}<button class="btn" data-act="brief-session" data-id="${s.id}" title="Отметить инструктаж по ТБ тем, кто на занятии">Инструктаж по ТБ</button></div></details></div>
   ${hol ? `<div class="banner">Этот день отмечен как нерабочий: ${h(hol)}.</div>` : ''}
   ${offSchedule(s) ? `<div class="banner">По расписанию у «${h(s.group)}» нет занятий в ${DOW_FULL[D.dow(s.date)]}. Проверьте, та ли группа выбрана.</div>` : ''}
   ${!s.group ? `<div class="banner">У занятия не выбрана группа. Выберите её в списке выше — тогда появится состав группы.</div>` : ''}
@@ -4836,7 +4862,7 @@ function vSession(sid) {
       const p = pauseSpans(a).find(p => p.open && p.from <= s.date); if (p) P.push(`${h(shortName(a))}${pauseIc(a, s.date, s.date)} — на перерыве${p.from !== '0000-00-00' ? ' с ' + D.ru(p.from) : ''}, в списке группы не показывается`); }
     return (L.length ? `<p class="small" style="margin:8px 0;line-height:1.9">${L.join('<br>')}</p>` : '')
       + (P.length ? `<details class="small" data-pausebox ${ui.pauseBox ? 'open' : ''} style="margin:8px 0"><summary style="cursor:pointer">На перерыве: ${P.length} ${plural(P.length, 'человек', 'человека', 'человек')}</summary><div style="margin-top:6px;line-height:1.9">${P.join('<br>')}</div></details>` : ''); })()}
-  <details class="legend-d no-print"><summary>Что значат отметки</summary><div class="legend"><span><b style="background:var(--ok-fill)">+</b>был</span><span><b style="background:var(--bad-fill)">н</b>не был, списывается</span><span><b style="background:var(--bad-fill)">д</b>был, не оплачено (долг); после оплаты — «+»</span><span><b style="background:var(--ink-3);width:auto;padding:0 4px">+0</b>был, бесплатно (в карточке «Без абонемента»)</span><span><b style="background:var(--sick-fill)">б</b>болел, справки нет</span><span><b style="background:var(--sick-fill)">бс</b>болел, справка внесена — не списывается, в аттестации посещение</span><span><b style="background:var(--cancel-fill)">о</b>отменено клубом</span><span><b style="background:var(--comp-fill)">с</b>соревнования</span><span class="muted">пустая клетка на состоявшемся занятии в расчёте абонемента = «н»</span></div></details>
+  <details class="legend-d no-print"><summary>Что значат отметки</summary><div class="legend"><span><b style="background:var(--ok-fill)">+</b>был</span><span><b style="background:var(--bad-fill)">н</b>не был, списывается</span><span><b style="background:var(--bad-fill)">д</b>был, не оплачено (долг); после оплаты — «+»</span><span><b style="background:var(--ink-3);width:auto;padding:0 4px">+0</b>был, бесплатно (в карточке «Без абонемента»)</span><span><b style="background:var(--sick-fill)">б</b>болел, справки нет</span><span><b style="background:var(--sick-fill)">бс</b>болел, справка внесена — не списывается, в аттестации посещение</span><span><b style="background:var(--cancel-fill)">о</b>отменено клубом</span><span><b style="background:var(--cancel-fill);width:auto;padding:0 4px">${CANCEL_CHARGED}</b>отменено без продления</span><span><b style="background:var(--comp-fill)">с</b>соревнования</span><span class="muted">пустая клетка на состоявшемся занятии в расчёте абонемента = «н»</span></div></details>
   ${s.group ? `<div class="card flat"><ul class="list jlist">${(onlyMissing ? missing : people).map(a => markRow(s, a, false)).join('') || (onlyMissing ? '<li class="empty">Нет спортсменов без отметки.</li>' : '<li class="empty">В группе нет занимающихся. Добавьте человека ниже или выберите другую группу.</li>')}</ul></div>` : ''}
   ${!onlyMissing && extra.length ? `<details class="card flat" ${openExtra ? 'open' : ''}><summary style="padding:12px 16px;cursor:pointer;min-height:44px"><b>${s.group ? 'Из других групп на этом занятии' : 'Отмечены на занятии'}: ${extra.length}</b>${extra.length > 1 ? ` <button class="btn sm no-print" data-act="move-own" data-sid="${s.id}" style="margin-left:8px">Перенести всех в их группы</button>` : ''}</summary>
   <p class="small muted" style="padding:0 16px">Если отметку поставили не в ту группу, «Перенести» переставит её на занятие группы человека за эту же дату. Если человек действительно приходил в эту группу — ничего не делайте.</p><ul class="list jlist" style="border-top:1px solid var(--line)">${extra.map(a => markRow(s, a, true)).join('')}</ul></details>` : ''}
@@ -4886,7 +4912,7 @@ function monthView(tabs, groups) {
   const period = a => { const t = (a.transfers || []).filter(t => t.date >= mStart && t.date <= mEnd && (t.from === J.mgroup || t.to === J.mgroup));
     return t.map(x => x.to === J.mgroup ? 'с ' + D.short(x.date) : 'до ' + D.short(D.add(x.date, -1))).join(', '); };
   const guests = [...marked].map(id => ix.ath.get(id)).filter(a => a && sess.some(s => s.marks[a.id] && !inGroupOn(a, J.mgroup, s.date))).sort(byName);
-  const cls = { '+': 'm-plus', 'н': 'm-n', 'б': 'm-b', 'о': 'm-o', 'с': 'm-s' };
+  const cls = { '+': 'm-plus', 'н': 'm-n', 'б': 'm-b', 'о': 'm-o', [CANCEL_CHARGED]: 'm-o-charge', 'с': 'm-s' };
   const lastOf = subRings;
   let anyWait = false;
   const nextCell = (a, L, s) => { const q = L.next.get(s.date); if (!q || !inGroupOn(a, s.group, s.date)) return '';
@@ -4903,7 +4929,7 @@ function monthView(tabs, groups) {
     const off = sess.map(s => !showGroup && !inGroupOn(a, J.mgroup, s.date)); const per = showGroup ? '' : period(a); const ng = noSubGap(a), nsub = d => !!(ng && ng.ack && d > ng.end && d <= ix.today) || (d <= ix.today && waitFirst(a.id, d));   // №34; 29.10.2026: новый оплачен, ещё не начался
     const W = warnedOf(a);
     const dn = hasDebt(a.id), tdc = [W ? 'wn' : '', dn ? 'debt-nm' : ''].filter(Boolean).join(' ');
-    return `<tr><td${tdc ? ` class="${tdc}"` : ''}${dn ? ' title="Есть неоплаченные посещения"' : ''}><span class="nm-f">${h(shortName(a))}</span><span class="nm-s">${h((a.last || '') + (a.first ? ' ' + a.first[0] + '.' : ''))}</span>${(() => { const x = pvIc(a, ymBounds(J.month)[1] < ix.today ? ymBounds(J.month)[1] : ix.today, J.mgroup); if (x) anyPv = true; return x; })()}${warnedIc(W, a)}${(() => { const x = stIc(a, J.month + '-01', ymBounds(J.month)[1]); if (x) anyRef = true; return x; })()}${(() => { const pi = provIc(a, J.month + '-01', ymBounds(J.month)[1]); if (pi) anyProv = true; return pi; })()}${showGroup ? ' <span class="small muted">' + h(a.group || '') + '</span>' : ''}${per ? ' <span class="small muted mper">' + per + '</span>' : ''}</td>${ms.map((x, i) => { const lc = lastCell(a, L, sess[i]) || nextCell(a, L, sess[i]), mc = sess[i].missing && !off[i] ? ' miss-col' : ''; return `<td${off[i] || lc || mc ? ` class="${off[i] ? 'off' : ''}${mc}${lc}"` : ''}>${x === '+' && debtOn(a.id, sess[i].id) ? '<span class="cell-m m-debt" title="Был, посещение не оплачено — после оплаты станет «+»">д</span>' : x === '+' && payMarks(a.id).tag.get(sess[i].date + '|' + sess[i].group) ? (tg => tg.kind === 'pkg' ? `<span class="cell-m m-plus m-pkg" title="Пакет разовых: ${tg.n}-е из ${tg.N}">${tg.n}/${tg.N}</span>` : '<span class="cell-m m-plus" title="Оплачено разово">р</span>')(payMarks(a.id).tag.get(sess[i].date + '|' + sess[i].group)) : x === '+' && freeOn(a, sess[i].date, sess[i].group) ? '<span class="cell-m m-free" title="Был, бесплатно (без абонемента)">+0</span>' : x ? `<span class="cell-m ${cls[x] || ''}">${h(x === 'б' && isBS(ix, a.id, sess[i].date) ? 'бс' : x)}</span>` : lc ? '<span class="cell-m m-none"></span>' : nsub(sess[i].date) && !off[i] ? `<span class="cell-m m-nosub" title="${waitFirst(a.id, sess[i].date) ? 'Абонемент закончился, новый оплачен — начнётся с первого посещения' : 'Абонемент закончился, новый не оплачен'}">—</span>` : ''}</td>`; }).join('')}<td class="num">${cnt('+')}</td><td class="num">${cnt('н')}</td><td class="num">${cnt('б')}</td></tr>`; }).join('');
+    return `<tr><td${tdc ? ` class="${tdc}"` : ''}${dn ? ' title="Есть неоплаченные посещения"' : ''}><span class="nm-f">${h(shortName(a))}</span><span class="nm-s">${h((a.last || '') + (a.first ? ' ' + a.first[0] + '.' : ''))}</span>${(() => { const x = pvIc(a, ymBounds(J.month)[1] < ix.today ? ymBounds(J.month)[1] : ix.today, J.mgroup); if (x) anyPv = true; return x; })()}${warnedIc(W, a)}${(() => { const x = stIc(a, J.month + '-01', ymBounds(J.month)[1]); if (x) anyRef = true; return x; })()}${(() => { const pi = provIc(a, J.month + '-01', ymBounds(J.month)[1]); if (pi) anyProv = true; return pi; })()}${showGroup ? ' <span class="small muted">' + h(a.group || '') + '</span>' : ''}${per ? ' <span class="small muted mper">' + per + '</span>' : ''}</td>${ms.map((x, i) => { const lc = lastCell(a, L, sess[i]) || nextCell(a, L, sess[i]), mc = sess[i].missing && !off[i] ? ' miss-col' : ''; return `<td${off[i] || lc || mc ? ` class="${off[i] ? 'off' : ''}${mc}${lc}"` : ''}>${x === '+' && debtOn(a.id, sess[i].id) ? '<span class="cell-m m-debt" title="Был, посещение не оплачено — после оплаты станет «+»">д</span>' : x === '+' && payMarks(a.id).tag.get(sess[i].date + '|' + sess[i].group) ? (tg => tg.kind === 'pkg' ? `<span class="cell-m m-plus m-pkg" title="Пакет разовых: ${tg.n}-е из ${tg.N}">${tg.n}/${tg.N}</span>` : '<span class="cell-m m-plus" title="Оплачено разово">р</span>')(payMarks(a.id).tag.get(sess[i].date + '|' + sess[i].group)) : x === '+' && freeOn(a, sess[i].date, sess[i].group) ? '<span class="cell-m m-free" title="Был, бесплатно (без абонемента)">+0</span>' : x ? `<span class="cell-m ${cls[x] || ''}"${x === CANCEL_CHARGED ? ' title="Отменено без продления"' : ''}>${h(x === 'б' && isBS(ix, a.id, sess[i].date) ? 'бс' : x)}</span>` : lc ? '<span class="cell-m m-none"></span>' : nsub(sess[i].date) && !off[i] ? `<span class="cell-m m-nosub" title="${waitFirst(a.id, sess[i].date) ? 'Абонемент закончился, новый оплачен — начнётся с первого посещения' : 'Абонемент закончился, новый не оплачен'}">—</span>` : ''}</td>`; }).join('')}<td class="num">${cnt('+')}</td><td class="num">${cnt('н')}</td><td class="num">${cnt('б')}</td></tr>`; }).join('');
   { const li = sess.map(s => s.date).filter(d => d <= ix.today).length - 1; render.monthFocus = li >= 0 ? li : 0; }   // прокрутка к сегодняшнему (последнему прошедшему) занятию
   return `<div class="jfs-bar no-print"><button class="btn" data-act="jmonth" data-m="${prev}" aria-label="Предыдущий месяц">←</button><b>${MONTHS[m - 1][0].toUpperCase() + MONTHS[m - 1].slice(1)} ${y}</b><button class="btn" data-act="jmonth" data-m="${next}" aria-label="Следующий месяц">→</button><select data-change="jmgroup" aria-label="Группа">${groups.map(g => opt(g, J.mgroup)).join('')}</select><span class="spacer"></span><button class="btn" data-act="jfs" aria-label="Выйти из полноэкранного режима">✕</button></div>
   <div class="topline page-head jm-top"><h1>Посещения</h1><div class="row jm-tabs">${tabs}<button class="btn show-m" data-act="jfs" title="Во весь экран" aria-label="Во весь экран">⛶</button><details class="menu show-m"><summary class="btn" aria-label="Другие действия">⋯</summary><div class="menu-pop"><button class="btn" data-act="print-blank">Бланк для печати</button></div></details></div></div>
@@ -4911,7 +4937,7 @@ function monthView(tabs, groups) {
   <button class="btn" data-act="jmonth" data-m="${next}">→</button><select data-change="jmgroup" style="width:auto">${groups.map(g => opt(g, J.mgroup)).join('')}</select><span class="spacer"></span><button class="btn primary hide-m" data-act="print-blank">Бланк для печати</button></div></div>
   <div class="print-only"><b>${h(db.settings.club)}</b> — журнал посещаемости: ${h(J.mgroup)}, ${MONTHS[m - 1]} ${y}</div>
   <div class="card flat scroll mscroll">${sess.length ? `<table class="t month">${head}<tbody>${rows(people, false) || `<tr><td colspan="${sess.length + 4}" class="muted">В группе нет занимающихся</td></tr>`}</tbody></table>`
-    : '<div class="empty">В этом месяце у группы занятий нет.</div>'}</div>${sess.length ? '<p class="small muted ring-legend"><span class="lg-i"><span class="last-sub-key"></span> — последнее занятие<span class="hide-m"> абонемента</span></span> <span class="lg-i"><span class="next-paid-key"></span> — <span class="hide-m">следующий абонемент оплачен (первое занятие по нему); нажмите на кольцо — подробнее</span><span class="show-m">следующий оплачен</span></span>' + (anyCert ? ' <span class="lg-i"><span class="cert-sub-key"></span> — <span class="hide-m">окончание, если принесёт справку о болезни</span><span class="show-m">при справке</span></span>' : '') + (anyWait ? ' <span class="lg-i"><span class="next-paid-key wait"></span> — <span class="hide-m">новый абонемент, ждём оплату (первое занятие по нему)</span><span class="show-m">ждём оплату</span></span>' : '') + ' <span class="lg-i"><b style="color:var(--warned-nm)">Фамилия</b> <span class="wn-ic">✉</span> — предупреждён</span>' + (anyProv ? ' <span class="lg-i"><span class="pf-ic">❄</span> — болеет, справки нет</span>' : '') + (anyPv ? ' <span class="lg-i"><span class="pv-ic" style="margin-left:0">Р</span> — оплата разово</span>' : '') + (anyRef ? ' <span class="lg-i"><span class="rf-ic" style="margin-left:0">отк</span> — отказ от договора</span> <span class="lg-i"><span class="lf-ic" style="margin-left:0">уш</span> — ушёл</span> <span class="lg-i"><span class="ps-ic" style="margin-left:0">пер</span> — на перерыве (нажмите на метку — подробности)</span>' : '') + '</p>' : ''}
+    : '<div class="empty">В этом месяце у группы занятий нет.</div>'}</div>${sess.length ? '<p class="small muted ring-legend"><span class="lg-i"><span class="last-sub-key"></span> — последнее занятие<span class="hide-m"> абонемента</span></span> <span class="lg-i"><span class="next-paid-key"></span> — <span class="hide-m">следующий абонемент оплачен (первое занятие по нему); нажмите на кольцо — подробнее</span><span class="show-m">следующий оплачен</span></span>' + (anyCert ? ' <span class="lg-i"><span class="cert-sub-key"></span> — <span class="hide-m">окончание, если принесёт справку о болезни</span><span class="show-m">при справке</span></span>' : '') + (anyWait ? ' <span class="lg-i"><span class="next-paid-key wait"></span> — <span class="hide-m">новый абонемент, ждём оплату (первое занятие по нему)</span><span class="show-m">ждём оплату</span></span>' : '') + ' <span class="lg-i"><b style="color:var(--warned-nm)">Фамилия</b> <span class="wn-ic">✉</span> — предупреждён</span>' + (anyProv ? ' <span class="lg-i"><span class="pf-ic">❄</span> — болеет, справки нет</span>' : '') + (anyPv ? ' <span class="lg-i"><span class="pv-ic" style="margin-left:0">Р</span> — оплата разово</span>' : '') + (sess.some(s => s.cancelCharge) ? ' <span class="lg-i"><b>' + CANCEL_CHARGED + '</b> — отменено без продления</span>' : '') + (anyRef ? ' <span class="lg-i"><span class="rf-ic" style="margin-left:0">отк</span> — отказ от договора</span> <span class="lg-i"><span class="lf-ic" style="margin-left:0">уш</span> — ушёл</span> <span class="lg-i"><span class="ps-ic" style="margin-left:0">пер</span> — на перерыве (нажмите на метку — подробности)</span>' : '') + '</p>' : ''}
   ${guests.length ? `<details class="card flat no-print"><summary style="padding:12px 16px;cursor:pointer"><b>Из других групп на занятиях этой группы: ${guests.length}</b> <span class="small muted">— если человек попал сюда по ошибке, откройте занятие по дате и проверьте группу</span></summary><div class="scroll"><table class="t month">${head}<tbody>${rows(guests, true)}</tbody></table></div></details>` : ''}`;
 }
 
@@ -6334,7 +6360,7 @@ function vNorms() {
 function vReport() {
   const R = ui.report;
   if (!R.from) { R.from = ix.today.slice(0, 8) + '01'; const d = D.parse(R.from); d.setUTCMonth(d.getUTCMonth() + 1); d.setUTCDate(0); R.to = D.fmt(d); }
-  const sess = ix.sessionsSorted.filter(s => s.date >= R.from && s.date <= R.to);
+  const sess = ix.sessionsSorted.filter(s => !s.cancelCharge && s.date >= R.from && s.date <= R.to);
   const cnt = (list, m) => list.reduce((n, s) => n + Object.values(s.marks).filter(x => x === m).length, 0);
   const pStart = pStartOf(db);
   const pays = db.subs.filter(p => !p.pending && p.payDate >= pStart && p.payDate >= R.from && p.payDate <= R.to);
@@ -7847,7 +7873,7 @@ async function exportData(newDir) {
 }
 /* 24.10.2026: «Поделиться копией» — системное меню телефона (Яндекс Диск, Telegram, почта…). Android отправляет только «простые» типы файлов,
    поэтому там копия уходит как «…json.txt» — внутри тот же JSON, программа её загружает так же */
-const APP_VER = '30.11.2026 (v229)';   // показывается в «Данные» и на экране PIN — чтобы видеть, обновилась ли программа
+const APP_VER = '30.11.2026 (v230)';   // показывается в «Данные» и на экране PIN — чтобы видеть, обновилась ли программа
 function canShareFiles() { try { return !!(navigator.share && navigator.canShare && navigator.canShare({ files: [new File(['{}'], 'x.txt', { type: 'text/plain' })] })); } catch (e) { return false; } }
 async function shareCopy() {
   const json = await exportPayload(), name = copyName(false), android = /Android/i.test(navigator.userAgent);
@@ -8138,7 +8164,7 @@ function printBlank(g, ym, fromNo, perPage, filled, rightPad = 4, layout = 'sub'
       rows.push(`<tr><td class="b c">${x ? x.no : ''}</td><td class="fio">${x ? h(shortName(x.a)) + (isOne(x.a) ? ' (р)' : '') + (warnedOf(x.a) ? ' ✉' : '') : ''}</td><td class="c">${tot || ''}</td>${ms.map(v => `<td class="c${v.length > 2 ? ' sm' : ''}">${h(v)}</td>`).join('')}${notes ? '<td class="b"></td>' : fixed.extra.map((_, j) => `<td${j === 0 ? ' class="b"' : ''}></td>`).join('')}</tr>`);
     }
     pages.push(`<section class="page">${head}<table>${thead}<tbody>${rows.join('')}</tbody></table>
-      <div class="foot"><span class="lg">+ был · н не был · б болел · бс болел, справка · о отменено · с соревн.${people.some(x => cols.some(d => !inGroupOn(x.a, g, d))) ? ' · – не в группе' : ''}${filled ? ' · д не оплачено · р разово · 3/10 пакет · +0 бесплатно · [ ] первое и последнее занятие абонемента' : ''}</span><span>Тренер: ____________________</span></div></section>`);
+      <div class="foot"><span class="lg">+ был · н не был · б болел · бс болел, справка · о отменено · о− отменено без продления · с соревн.${people.some(x => cols.some(d => !inGroupOn(x.a, g, d))) ? ' · – не в группе' : ''}${filled ? ' · д не оплачено · р разово · 3/10 пакет · +0 бесплатно · [ ] первое и последнее занятие абонемента' : ''}</span><span>Тренер: ____________________</span></div></section>`);
   }
   openPrint(`Журнал ${g} ${MONTHS[m - 1]} ${y}`, pages.join(''), `
     @page{size:A4 landscape;margin:0}
@@ -8182,16 +8208,16 @@ function printAthleteReport(aid, from, to) {
   const cnt = k => ms.filter(m => m.mark === k).length;
   const total = cnt('+') + cnt('н');
   const subs = (ix.subsByAth.get(aid) || []).filter(p => { const r = ix.subCalc.get(p.id); return (r.first ? r.first <= to : (p.payDate && p.payDate <= to)) && (!r.end || r.end >= from || r.notActive); });
-  const label = { '+': 'был', 'н': 'не был', 'б': 'болел, справки нет', 'о': 'отменено клубом', 'с': 'соревнования' };
+  const label = { '+': 'был', 'н': 'не был', 'б': 'болел, справки нет', 'о': 'отменено клубом', [CANCEL_CHARGED]: 'отменено без продления', 'с': 'соревнования' };
   const firstRec = ix.sessionsSorted.length ? ix.sessionsSorted[0].date : '';
   const html = `<h2 style="margin:0 0 4px">Посещаемость: ${h(fullName(a))}</h2>
   <p style="margin:0 0 10px">${h(db.settings.club)}<br>Группа: ${h(a.group || '—')}${c.belt ? ' · пояс: ' + h(c.belt) + (c.stripes ? ', ' + c.stripes + ' стр.' : '') : ''}<br>Период: ${D.ru(from)} — ${D.ru(to)}</p>
   <table style="width:auto;margin-bottom:12px"><tr><th>Был</th><th>Не был</th><th>Болел</th><th>Отменено</th><th>Соревнования</th><th>Посещаемость</th></tr>
-  <tr><td>${cnt('+')}</td><td>${cnt('н')}</td><td>${cnt('б')}</td><td>${cnt('о')}</td><td>${cnt('с')}</td><td>${total ? Math.round(cnt('+') / total * 100) + '%' : '—'}</td></tr></table>
+  <tr><td>${cnt('+')}</td><td>${cnt('н')}</td><td>${cnt('б')}</td><td>${cnt('о') + cnt(CANCEL_CHARGED)}</td><td>${cnt('с')}</td><td>${total ? Math.round(cnt('+') / total * 100) + '%' : '—'}</td></tr></table>
   ${firstRec && from < firstRec ? `<p style="font-size:9pt;margin:0 0 8px">Записи посещений в программе ведутся с ${D.ru(firstRec)}: более ранних отметок в базе нет.</p>` : ''}
   ${ms.length ? `<table><tr><th style="width:12%">Дата</th><th style="width:16%">День</th><th>Группа</th><th>Отметка</th></tr>${ms.map(m => `<tr><td>${D.ru(m.date)}</td><td>${DOW_FULL[D.dow(m.date)]}</td><td>${h(m.group)}</td><td>${m.mark === 'б' && isBS(ix, aid, m.date) ? 'бс — болел, справка внесена (заморозка)' : m.mark + ' — ' + (label[m.mark] || '')}</td></tr>`).join('')}</table>` : '<p>За этот период отметок нет.</p>'}
   ${subs.length ? `<h3>Абонементы</h3><table><tr><th>Действует с</th><th>Оплата</th><th>Занятий</th><th>Списано</th><th>Остаток</th><th>Окончание</th></tr>${subs.map(p => { const r = ix.subCalc.get(p.id); return `<tr><td>${r.first ? D.ru(r.first) : 'не активирован'}</td><td>${p.pending ? 'ждём оплату' : D.ru(p.payDate)}</td><td>${p.count}</td><td>${r.charged}</td><td>${r.remaining}</td><td>${D.ru(r.end)}</td></tr>`; }).join('')}</table>` : ''}
-  <p style="font-size:9pt;margin-top:10px">Списываются «был» и «не был» (п. 9.4 договора). «Болел» при оформленной заморозке не списывается (п. 9.5). Посещаемость = был / (был + не был).</p>
+  <p style="font-size:9pt;margin-top:10px">Списываются «был» и «не был» (п. 9.4 договора). «о−» — отмена без продления для действующего группового абонемента. «Болел» при оформленной заморозке не списывается (п. 9.5). Посещаемость = был / (был + не был).</p>
   <p style="margin-top:22px">Тренер: ____________________ ${h(db.settings.coachMain)} &nbsp;&nbsp; Дата: ${D.ru(ix.today)}</p>`;
   openPrint('Посещаемость ' + shortName(a), html);
 }
@@ -8876,7 +8902,7 @@ function anonDb() {
     pauses: rows(a.pauses, 'from to'), leaves: rows(a.leaves, 'date back refund'),
     ...(a.refund ? { refund: refund(a.refund) } : {}), refundsPast: (a.refundsPast || []).map(refund)
   }));
-  d.sessions = db.sessions.map(s => ({ ...pick(s, 'id date marks trial'), group: group(s.group) }));
+  d.sessions = db.sessions.map(s => ({ ...pick(s, 'id date marks trial cancelCharge beforeCancelMarks'), group: group(s.group) }));
   d.subs = db.subs.map(p => ({ ...pick(p, 'id athleteId payDate start waitFrom count amount pending pkg bonus bonusFrom carryWas carryMissed refundPrice acc check payer'),
     onlyGroup: group(p.onlyGroup), ...(p.absence ? { absence: pick(p.absence, 'from to') } : {}) }));
   d.freezes = rows(db.freezes, 'id athleteId subId from to returned certDate noCert');
@@ -8989,7 +9015,7 @@ function stripPerson(d, id) {                   // удалить человек
     for (const k of ['name', 'contactName', 'phone', 'note', 'lostReason']) delete L[k]; L.aid = ''; L.anon = true; });
   d.athletes = d.athletes.filter(x => x.id !== id); d.subs = d.subs.filter(p => p.athleteId !== id);
   d.awards = d.awards.filter(w => w.athleteId !== id); d.freezes = d.freezes.filter(f => f.athleteId !== id);
-  d.tests = d.tests.filter(t => t.athleteId !== id); d.sessions.forEach(s => { if (s.marks) delete s.marks[id]; });
+  d.tests = d.tests.filter(t => t.athleteId !== id); d.sessions.forEach(s => { if (s.marks) delete s.marks[id]; if (s.beforeCancelMarks) delete s.beforeCancelMarks[id]; });
   d.log = (d.log || []).filter(x => x.aid !== id); (d.tourneys || []).forEach(T => { if (T.res) delete T.res[id]; if (T.cats) delete T.cats[id]; });
   d.sessions.forEach(s => { if (s.trial) { delete s.trial[id]; if (!Object.keys(s.trial).length) delete s.trial; } });
   // №3: в ключах «сделано» и в плане на день — ФИО и текст пунктов, в т. ч. общих («нет отметки у … (Фамилия Имя, …)»)
@@ -9207,10 +9233,30 @@ const ACT = {
     const p = db.subs.find(x => x.id === el.dataset.sub);
     if (p) undoEndNotice(p, el.dataset.type);
   },
-  'cancel-undo': async el => { const s = db.sessions.find(x => x.id === el.dataset.id); if (!s) return;
-    if (!await ask('Снять отмену занятия? Отметки «о» уберутся у всех, клетки станут пустыми — поставьте «+», «н» или «б».')) return;
-    for (const k of Object.keys(s.marks)) if (s.marks[k] === 'о') delete s.marks[k];
-    render.keepScroll = true; persist('Отмена занятия снята'); },
+  'cancel-charge': async el => {
+    const s = db.sessions.find(x => x.id === el.dataset.id);
+    if (!s?.group || s.cancelCharge) return;
+    const text = 'Отменить занятие группы «' + s.group + '» без продления? Одно занятие будет учтено по действующим групповым абонементам.';
+    if (!await ask(text, { ok: 'Отменить без продления' })) return;
+    s.beforeCancelMarks = s.marks;
+    s.marks = Object.fromEntries(sessionMembers(s).map(a => [a.id, CANCEL_CHARGED]));
+    s.cancelCharge = true;
+    if (ui.unmarkedSession === s.id) ui.unmarkedSession = '';
+    render.keepScroll = true; persist('Занятие отменено без продления');
+  },
+  'cancel-undo': async el => {
+    const s = db.sessions.find(x => x.id === el.dataset.id); if (!s) return;
+    if (s.cancelCharge) {
+      if (!await ask('Снять отмену без продления? Журнал восстановит прежние отметки и пересчитает абонементы.')) return;
+      s.marks = s.beforeCancelMarks || {};
+      delete s.beforeCancelMarks;
+      delete s.cancelCharge;
+    } else {
+      if (!await ask('Снять отмену занятия? Отметки «о» уберутся у всех, клетки станут пустыми — поставьте «+», «н» или «б».')) return;
+      for (const k of Object.keys(s.marks)) if (s.marks[k] === 'о') delete s.marks[k];
+    }
+    render.keepScroll = true; persist('Отмена занятия снята');
+  },
   'subs-show-all': () => { meta.subsShow = { n: 'all', per: 'all' }; writeMeta(); rerender(); },
   'brief-new': el => { const d = el.dataset.date && el.dataset.date < ix.today ? el.dataset.date : ix.today; openBrief([el.dataset.id], d, el.dataset.date ? (briefNeed(ix.ath.get(el.dataset.id), el.dataset.date) || {}).kind : ''); },
   'brief-session': el => { const s = db.sessions.find(x => x.id === el.dataset.id); if (!s) return;
@@ -9285,11 +9331,13 @@ const ACT = {
     const list = (el.dataset.aid ? [ix.ath.get(el.dataset.aid)] : sessionOthers(s)).filter(a => a && groupOn(a, s.date) && groupOn(a, s.date) !== s.group && s.marks[a.id]);
     if (!list.length) return;
     if (list.length > 1 && !await ask(`Перенести отметки ${list.length} чел. с занятия «${s.group || 'без группы'}» ${D.ru(s.date)} на занятия их групп за ту же дату?`)) return;
-    let n = 0;
+    let n = 0, cancelled = 0;
     for (const a of list) { const g = groupOn(a, s.date); let t = db.sessions.find(x => x.date === s.date && x.group === g);
       if (!t) { t = { id: uid('s'), date: s.date, group: g, marks: {} }; db.sessions.push(t); }
+      if (t.cancelCharge) { cancelled++; continue; }
       if (!t.marks[a.id]) t.marks[a.id] = s.marks[a.id]; delete s.marks[a.id]; n++; }
-    render.keepScroll = true; persist(`Перенесено отметок: ${n}`); },
+    if (cancelled && !n) { notice('Занятие в другой группе отменено без продления.'); return; }
+    render.keepScroll = true; persist(`Перенесено отметок: ${n}${cancelled ? '. Занятие отменено у ' + cancelled + ' чел.' : ''}`); },
   'transfer-new': el => openTransfer(el.dataset.id),
   'transfer-del': async el => { const a = db.athletes.find(x => x.id === el.dataset.id); const t = (a.transfers || []).find(x => x.id === el.dataset.tid);
     if (!t || !await ask(`Удалить запись о переводе с ${D.ru(t.date)} (${t.from} → ${t.to})? Текущая группа в карточке не изменится.`)) return;
