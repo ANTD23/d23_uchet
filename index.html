@@ -1100,6 +1100,15 @@ details.tdet[open] > summary::after{transform:rotate(-135deg)}
 .money-fold[open] > summary::after{transform:translateY(2px) rotate(225deg)}
 .money-fold-body{padding:12px 14px;min-width:0;border-top:1px solid var(--line)}
 .money-fold.flat > .money-fold-body{padding:0;overflow-x:auto}
+.tax-month-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:14px}
+.tax-month-card{padding:10px 12px;background:var(--surface-2);border:1px solid var(--line);border-radius:var(--r-s);min-width:0}
+.tax-month-card h3,.tax-month-card .f > span{font-size:.9375rem;font-weight:700}
+.tax-month-card h3{margin:0 0 4px}
+.tax-month-card .stat b{font-size:1.5rem;line-height:1.25;overflow-wrap:anywhere}
+.tax-month-card select{min-width:0}
+.tax-detail-amount{white-space:nowrap}
+[data-tax-previous]:not(:empty){margin-top:6px}
+@media (max-width:540px){.tax-month-grid{grid-template-columns:1fr}}
 .expense-form{display:grid;gap:12px}
 .expense-form input[type=checkbox]{width:20px;height:20px;flex:none}
 .expense-hide{flex-wrap:nowrap;align-items:flex-start}
@@ -2198,13 +2207,14 @@ function taxMonths(d, year, items = moneyItems(d), today = '') {
     const pp = Math.max(0, P.person), po = Math.max(0, P.org);
     const base = pp * (+F.rate || 4) / 100 + po * (+F.rateOrg || 6) / 100;
     const use = Math.max(0, Math.min(left, pp * 0.01 + po * 0.02)); left -= use;
-    let tax = Math.max(0, Math.round(base - use)) + carry; carry = 0;
+    const accrued = Math.max(0, Math.round(base - use)), broughtForward = carry;
+    let tax = accrued + broughtForward; carry = 0;
     const due = ymAdd(ym, 1) + '-28';
     if (tax > 0 && tax < 100) { carry = tax; tax = 0; }             // меньше 100 ₽ — переносится на следующий месяц
     const paid = items.filter(x => x.kind === 'out' && x.cat === 'tax' && (x.period || ymOf(x.date)) === ym).reduce((n, x) => n + x.amount, 0);
     let owe = tax - paid, cred = 0;
     if (owe > 0 && credit > 0) { cred = Math.min(credit, owe); owe -= cred; credit -= cred; } else if (owe < 0) { credit += -owe; owe = 0; }   // переплата идёт в счёт следующих месяцев
-    if (ym.slice(0, 4) === String(year)) out.push({ ym, person: P.person, org: P.org, income: P.taxable, deduct: Math.round(use), tax, carried: carry, paid, credit: cred, left: owe, due, closed: !today || ym < ymOf(today) });
+    if (ym.slice(0, 4) === String(year)) out.push({ ym, person: P.person, org: P.org, income: P.taxable, deduct: Math.round(use), accrued, broughtForward, tax, carried: carry, paid, credit: cred, left: owe, due, closed: !today || ym < ymOf(today) });
   }
   return out;
 }
@@ -6747,16 +6757,46 @@ function vMoneyReport() {
 function finReportDoc(from, to) {
   return `<h2 style="margin:0 0 4pt">Финансовый отчёт за ${D.ru(from)} — ${D.ru(to)}</h2><p style="margin:0 0 8pt">${h(db.settings.club)}. Сформирован ${D.ru(ix.today)}.</p>${finReportHTML(from, to, true)}`;
 }
+function taxMonthAmount(month) {
+  if (!month) return '<p class="small muted">Нет данных за этот месяц</p>';
+  const moves = [
+    month.broughtForward ? ['Перенос из прошлых месяцев', month.broughtForward] : null,
+    month.carried ? ['Перенос на следующий месяц', month.carried] : null,
+    month.paid + month.credit ? ['Уплачено и зачтено', month.paid + month.credit] : null,
+    month.left !== month.accrued ? ['К уплате по расчёту', month.left] : null
+  ].filter(Boolean);
+  return `<div class="stat"><b>${rub(month.accrued)}</b>${moves.map(([label, amount]) =>
+    `<span class="small muted">${label} — <span class="tax-detail-amount">${rub(amount)}</span></span>`).join('')}</div>`;
+}
 function vMoneyTax() {
-  const F = finS(db), t = ix.today, U = ui.money, year = U.year || t.slice(0, 4), items = finItems();
-  const TM = taxAll(db, items, t).filter(m => m.ym.slice(0, 4) === year), yi = yearIncome(db, year, items), pct = Math.min(100, Math.round(yi.total / (+F.limit || 2400000) * 100));
-  const unch = uncheckedItems(db, items, t), years = [...new Set([String(+t.slice(0, 4) - 1), t.slice(0, 4)])];
-  return `${moneyFold("tax-info", 'Налог на профессиональный доход', true, "")}<div class="row"><select data-change="money-year" style="width:auto">${years.map(y => opt(y, year, y + ' год')).join('')}</select></div>
+  const F = finS(db), t = ix.today, U = ui.money, items = finItems(), currentMonth = ymOf(t), currentYear = t.slice(0, 4);
+  const taxes = taxAll(db, items, t).filter(m => m.ym <= currentMonth).reverse();
+  const years = [...new Set([currentYear, String(+currentYear - 1), ...taxes.map(m => m.ym.slice(0, 4))])];
+  if (U.taxCalendarYear !== currentYear || !years.includes(U.year)) {
+    U.taxCalendarYear = currentYear;
+    U.year = currentYear;
+  }
+  const year = U.year, TM = taxes.filter(m => m.ym.startsWith(year)), yi = yearIncome(db, year, items);
+  const pct = Math.min(100, Math.round(yi.total / (+F.limit || 2400000) * 100));
+  const unch = uncheckedItems(db, items, t);
+  const past = taxes.filter(m => m.ym < currentMonth), previous = past.find(m => m.ym === U.taxMonth);
+  const monthOptions = years.map(y => {
+    const months = past.filter(m => m.ym.startsWith(y));
+    return months.length ? `<optgroup label="${y}">${months.map(m => opt(m.ym, previous?.ym, ymRu(m.ym))).join('')}</optgroup>` : '';
+  }).join('');
+  return `${moneyFold("tax-info", 'Налог на профессиональный доход', true, "")}
+  <div class="tax-month-grid">
+    <section class="tax-month-card" aria-labelledby="tax-current-title"><h3 id="tax-current-title">Налог за ${ymRu(currentMonth)}</h3><div data-tax-current>${taxMonthAmount(taxes.find(m => m.ym === currentMonth))}</div><span class="small muted">Оценка по внесённым оплатам</span></section>
+    <section class="tax-month-card"><label class="f"><span>Выбрать прошлый месяц</span><select data-change="money-tax-month" ${past.length ? '' : 'disabled'}>${opt('', previous?.ym || '', past.length ? 'Выберите месяц' : 'Прошлых месяцев пока нет')}${monthOptions}</select></label>
+      <div data-tax-previous aria-live="polite">${previous ? taxMonthAmount(previous) : ''}</div>
+    </section>
+  </div>
+  <label class="row small"><b>Сводка за год</b><select data-change="money-year" style="width:auto">${years.map(y => opt(y, year, y + ' год')).join('')}</select></label>
   <div class="stats" style="margin-top:10px"><div class="stat"><b>${rub(yi.total)}</b><span class="small muted">доход за ${year} год${yi.before ? ` (в т. ч. до начала программы ${rub(yi.before)})` : ''}</span></div><div class="stat"><b style="color:${pct >= 90 ? 'var(--bad)' : ''}">${rub(Math.max(0, F.limit - yi.total))}</b><span class="small muted">осталось до лимита ${rubN(F.limit)} ₽ (${pct}%)</span></div></div>
   <div style="height:8px;background:var(--sunk);border-radius:4px;margin-top:10px;overflow:hidden"><div style="width:${pct}%;height:100%;background:${pct >= 90 ? 'var(--bad-fill)' : pct >= 75 ? 'var(--warn-fill)' : 'var(--ok-fill)'}"></div></div>
   <p class="small muted" style="margin-top:8px">Ставка: ${F.rate}% с оплат физических лиц${F.orgs ? `, ${F.rateOrg}% — организаций и ИП` : ''}. ${+F.deduct ? `Налоговый вычет (остаток ${rub(F.deduct)} на начало программы) уменьшает ставку до 3%${F.orgs ? ' и 4%' : ''}, пока не израсходован. ` : ''}Сумма — оценка по записанным оплатам; точную ФНС присылает в «Мой налог» до 12-го числа, уплатить до 28-го. Меньше 100 ₽ — переносится на следующий месяц.${yi.total ? '' : ' Доход до начала программы в этом году укажите в «Настройках» денег.'}</p></div></details>
   ${moneyFold("tax-months", 'Начисления по месяцам', false, "flat")}<table class="t"><thead><tr><th>Месяц</th><th class="r">Доход, ₽</th>${F.orgs ? '<th class="r">в т. ч. организации</th>' : ''}${+F.deduct ? '<th class="r">Вычет</th>' : ''}<th class="r">Налог, ₽</th><th>Уплатить до</th><th class="r">Уплачено</th><th></th></tr></thead><tbody>
-  ${TM.filter(m => m.ym <= ymOf(t)).reverse().map(m => { const left = m.left, late = m.closed && left > 0 && m.due < t;
+  ${TM.map(m => { const left = m.left, late = m.closed && left > 0 && m.due < t;
     return `<tr><td>${ymRu(m.ym)}${m.closed ? '' : ' <span class="small muted">(идёт)</span>'}</td><td class="r num">${rubN(m.income)}</td>${F.orgs ? `<td class="r num">${rubN(m.org)}</td>` : ''}${+F.deduct ? `<td class="r num">${rubN(m.deduct)}</td>` : ''}<td class="r num"><b>${rubN(m.tax)}</b>${m.carried ? `<div class="small muted">${m.carried} ₽ — на след. месяц</div>` : ''}</td><td class="num">${m.tax ? D.ru(m.due) : ''}</td><td class="r num">${m.paid ? rubN(m.paid) : ''}${m.credit ? `<div class="small muted">зачтено ${rubN(m.credit)} переплаты</div>` : ''}</td>
     <td>${m.closed && left > 0 ? `<button class="btn sm${late ? ' primary' : ''}" data-act="op-new" data-kind="out" data-cat="tax" data-period="${m.ym}" data-amount="${left}">Уплачено</button>${late ? ' <span class="chip bad">срок прошёл</span>' : ''}` : m.tax && m.left <= 0 ? '<span class="chip ok">уплачено</span>' : m.paid > m.tax ? '<span class="chip">переплата</span>' : ''}</td></tr>`; }).join('') || `<tr><td colspan="8" class="empty">Нет данных</td></tr>`}</tbody></table></div></details>
   ${moneyFold("tax-checks", 'Чеки в «Мой налог»' + (unch.length ? ' · ' + unch.length : ''), false, "flat")}<div class="row" style="padding:8px 14px">${unch.length ? '<button class="btn sm" data-act="checks-all">Отметить все выбитыми</button>' : ''}</div>
@@ -7510,7 +7550,7 @@ async function exportData(newDir) {
 }
 /* 24.10.2026: «Поделиться копией» — системное меню телефона (Яндекс Диск, Telegram, почта…). Android отправляет только «простые» типы файлов,
    поэтому там копия уходит как «…json.txt» — внутри тот же JSON, программа её загружает так же */
-const APP_VER = '30.11.2026 (v221)';   // показывается в «Данные» и на экране PIN — чтобы видеть, обновилась ли программа
+const APP_VER = '30.11.2026 (v222)';   // показывается в «Данные» и на экране PIN — чтобы видеть, обновилась ли программа
 function canShareFiles() { try { return !!(navigator.share && navigator.canShare && navigator.canShare({ files: [new File(['{}'], 'x.txt', { type: 'text/plain' })] })); } catch (e) { return false; } }
 async function shareCopy() {
   const json = await exportPayload(), name = copyName(false), android = /Android/i.test(navigator.userAgent);
@@ -10178,6 +10218,7 @@ async function onChange(e) {
     U.cats = L.every(c => cur.has(c.id)) ? null : L.filter(c => cur.has(c.id)).map(c => c.id); U.catOpen = true;
     const sc = document.querySelector('.cat-body'), top = sc ? sc.scrollTop : 0; rerender(); const n = document.querySelector('.cat-body'); if (n) n.scrollTop = top; }
   else if (k === 'money-year') { ui.money.year = v; rerender(); }
+  else if (k === 'money-tax-month') { ui.money.taxMonth = v; rerender(); }
   else if (k === 'forecast-to') { if (v) ui.money.forecastTo = D.max(ix.today, v); rerender(); }
   else if (k === 'earn-ones') { ui.money.earnOnes = !!v; render.keepScroll = true; rerender(); }
   else if (k === 'fin') { const F = finS(db), path = el.dataset.path, num = /^(rate|rateOrg|limit|deduct|before\.amount|open\.)/.test(path);
