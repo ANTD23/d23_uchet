@@ -111,7 +111,7 @@ a{color:var(--sick)} a[href^="tel"]{white-space:nowrap}
 .people-filter-toggle{margin:4px 0 8px}
 .people-filter-toggle::after{content:"";width:8px;height:8px;border:solid currentColor;border-width:0 2px 2px 0;transform:translateY(-2px) rotate(45deg)}
 .people-filter-toggle[aria-expanded="true"]::after{transform:translateY(2px) rotate(225deg)}
-#people-filters[hidden]{display:none}
+#people-filters[hidden],[data-electricity-settlement][hidden]{display:none}
 .people-statuses{grid-column:1/-1;min-width:0;margin:0;padding:0 12px 6px}
 .people-statuses>div{display:flex;flex-wrap:wrap;gap:2px 14px}
 .people-statuses label{display:inline-flex;align-items:center;gap:6px;min-height:var(--tap);cursor:pointer;overflow-wrap:anywhere}
@@ -1091,7 +1091,7 @@ details.tdet[open] > summary::after{transform:rotate(-135deg)}
 .forecast-results .forecast-negative{color:var(--bad)}
 .forecast-results ~ .money-fold:first-of-type{margin-top:12px}
 .money-obligation-links{padding:8px 12px}
-[data-money-fold="setup-recur"] > summary{scroll-margin-top:calc(68px + env(safe-area-inset-top,0px))}
+[data-money-fold="setup-recur"] > summary,[data-money-fold="electricity-report"] > summary{scroll-margin-top:calc(68px + env(safe-area-inset-top,0px))}
 @media (max-width:380px){.forecast-results .stat{padding:8px;font-size:.875rem}.forecast-results .stat b{font-size:1.25rem}}
 .fold-card.card{padding:0;min-width:0;margin-bottom:8px}
 .fold-card > summary{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:var(--tap);padding:10px 14px;cursor:pointer;list-style:none;font-weight:700;line-height:1.3;overflow-wrap:anywhere}
@@ -2061,13 +2061,14 @@ const FIN_DEFAULT = {
     { id: 'misc', name: 'Прочие доходы', tax: 1 },
     { id: 'own', name: 'Вложено из личных средств', sys: 1, nonop: 1 },
   ],
-  coaches: [], recur: [],
+  coaches: [], recur: [], electricity: {},
 };
 const FIN_AUTO = { _sub: 'Абонементы', _one: 'Разовые посещения', _ref: 'Возвраты по оплатам до начала программы' };
 function normFin(d) {                              // настройки денег: недостающее — по умолчанию, своё не трогаем
   const F = d.settings.fin = Object.assign(JSON.parse(JSON.stringify(FIN_DEFAULT)), d.settings.fin || {});
   for (const k of ['accounts', 'outCats', 'inCats', 'coaches', 'recur']) if (!Array.isArray(F[k])) F[k] = JSON.parse(JSON.stringify(FIN_DEFAULT[k]));
   if (!F.open || typeof F.open !== 'object') F.open = {};
+  if (!F.electricity || typeof F.electricity !== 'object' || Array.isArray(F.electricity)) F.electricity = {};
   if (!F.before || typeof F.before !== 'object') F.before = { year: '', amount: 0 };
   for (const [k, sys] of [['outCats', ['salary', 'tax', 'own']], ['inCats', ['own']]])   // служебные статьи нужны программе
     for (const id of sys) if (!F[k].some(c => c.id === id)) F[k].push({ ...FIN_DEFAULT[k].find(c => c.id === id) });
@@ -2140,7 +2141,7 @@ function moneyItems(d) {
   for (const o of d.ops || []) {
     const c = finCat(d, o.kind, o.cat);
     out.push({ src: 'op', id: o.id, aid: o.aid || '', date: o.date || '', kind: o.kind, cat: o.cat || '', amount: +o.amount || 0, refund: +o.refund || 0, refundAt: o.refundAt || '', refundAcc: o.refundAcc || o.acc || '',
-      acc: o.acc || '', to: o.to || '', payer: o.payer || '', check: o.check || '', group: o.group || '', coach: o.coach || '', period: o.period || '', rec: o.rec || '', note: o.note || '', anon: !!o.anon,
+      acc: o.acc || '', to: o.to || '', payer: o.payer || '', check: o.check || '', group: o.group || '', coach: o.coach || '', period: o.period || '', rec: o.rec || '', electricitySettlement: o.electricitySettlement, note: o.note || '', anon: !!o.anon,
       tax: o.kind === 'in' && !c.nonop && !!c.tax && o.noCheck !== 'notax', nonop: !!c.nonop, noCheck: o.kind === 'in' && o.noCheck || '' });   // №37: «чек не нужен»
   }
   return out.sort((x, y) => x.date < y.date ? -1 : x.date > y.date ? 1 : 0);
@@ -2260,16 +2261,68 @@ function recurDay(r, ym) { const [y, m] = ym.split('-').map(Number); return ym +
 function recurDate(r, ym) { return r.ahead ? recurDay(r, ymAdd(ym, -1)) : recurDay(r, ym); }   // 30.10.2026: срок оплаты за месяц ym; «заранее» — в предыдущем месяце (аренда 30.10 за ноябрь)
 function recurPlanFrom(r) { return r.ahead && r.from ? ymOf(r.from) : recurStart(r); }   // план месяца (безубыточность): «заранее» — с месяца, когда завели (за него уже заплачено)
 function recurStart(r) { if (!r.from) return ''; let ym = ymOf(r.from); if (r.ahead) ym = ymAdd(ym, 1); return r.from > recurDate(r, ym) ? ymAdd(ym, 1) : ym; }   // заведён после срока — напоминать со следующего месяца
+function recurEstimated(r) { return r.estimated ?? (r.cat === 'el'); }
+function electricityMonthValid(ym) {
+  return /^\d{4}-(0[1-9]|1[0-2])$/.test(ym);
+}
+function electricityNumber(value) {
+  const s = String(value ?? '').trim().replace(',', '.');
+  if (!/^\d+(\.\d{1,6})?$/.test(s)) return NaN;
+  const n = Number(s);
+  return Number.isSafeInteger(Math.round(n * 1e6)) ? n : NaN;
+}
+function electricityTotals({ opening, closing, rate }) {
+  const units = Math.round(closing * 1e6) - Math.round(opening * 1e6);
+  const price = Math.round(rate * 1e6);
+  if (!Number.isSafeInteger(units) || units < 0 || !Number.isSafeInteger(price) || price < 0) return null;
+  const cents = Number((BigInt(units) * BigInt(price) + 5000000000n) / 10000000000n);
+  if (!Number.isSafeInteger(cents)) return null;
+  return { units: units / 1e6, amount: cents / 100 };
+}
+function electricityReading(d, ym) {
+  const row = finS(d).electricity[ym];
+  if (!row) return null;
+  const values = { opening: electricityNumber(row.opening), closing: electricityNumber(row.closing), rate: electricityNumber(row.rate) };
+  if (!Object.values(values).every(Number.isFinite)) return null;
+  const totals = electricityTotals(values);
+  return totals ? { ...values, ...totals } : null;
+}
+function electricityPayments(items, today) {
+  return items.filter(x => x.src === 'op' && x.kind === 'out' && x.cat === 'el' && !x.nonop
+    && (!today || x.date <= today));
+}
+function electricityPaidCents(items) {
+  return items.reduce((sum, x) => sum + Math.round(x.amount * 100), 0);
+}
+function electricityDue(d, ym, reading, items, today) {
+  const templates = finS(d).recur.filter(r => r.cat === 'el' && !r.off && (!r.from || ymOf(r.from) <= ym));
+  const template = templates.find(recurEstimated) || templates[0];
+  const r = { id: '', cat: 'el', ...template, amount: reading.amount };
+  const ops = electricityPayments(items, today).filter(x => ymOf(x.period || x.date) === ym);
+  const paid = electricityPaidCents(ops);
+  const reached = paid >= Math.round(reading.amount * 100);
+  const done = reached || ops.some(x => x.amount > 0 && x.electricitySettlement !== 'partial');
+  return { r, ym, date: template ? recurDate(template, ym) : ymBounds(ym)[1], ops, paid: paid / 100,
+    remaining: done ? 0 : (Math.round(reading.amount * 100) - paid) / 100, estimated: false, electricity: true, done };
+}
+
 function recurDue(d, ym, items = moneyItems(d), today = '') {
   const F = finS(d), paidFor = r => items.some(x => x.src === 'op' && x.kind === 'out' && (x.rec === r.id || x.cat === r.cat) && ymOf(x.period || x.date) === ym);
   const act = (F.recur || []).filter(r => !r.off && +r.amount > 0 && (!r.from || recurStart(r) <= ym || (ymOf(r.from) <= ym && paidFor(r))));   // 30.10.2026: завели после срока, но этот месяц уже оплачен — показать «оплачено»
-  return act.map(r => {
-    let paid = items.filter(x => x.src === 'op' && x.rec === r.id && ymOf(x.period || x.date) === ym);
+  const reading = electricityReading(d, ym);
+  const payments = act.filter(r => !reading || r.cat !== 'el').map(r => {
+    const estimated = recurEstimated(r);
+    const recorded = estimated && today ? items.filter(x => x.date <= today) : items;
+    let paid = recorded.filter(x => x.src === 'op' && x.rec === r.id && ymOf(x.period || x.date) === ym);
     if (!paid.length && act.filter(q => q.cat === r.cat).length === 1)   // внесли расход этой статьи без кнопки «Оплачено» (только если шаблон этой статьи один)
-      paid = items.filter(x => x.src === 'op' && x.kind === 'out' && !x.rec && x.cat === r.cat && ymOf(x.period || x.date) === ym);
+      paid = recorded.filter(x => x.src === 'op' && x.kind === 'out' && !x.rec && x.cat === r.cat && ymOf(x.period || x.date) === ym);
     const sum = paid.reduce((n, x) => n + x.amount, 0);
-    return { r, ym, date: recurDate(r, ym), paid: sum, ops: paid, done: sum >= +r.amount || (sum > 0 && !!today && ym < ymOf(today)) };   // прошлый месяц с оплатой — закрыт, даже если сумму шаблона потом изменили
+    // Прежние месяцы с оплатой закрыты, даже если позже поменяли сумму шаблона.
+    const done = sum >= +r.amount || (sum > 0 && (estimated || (!!today && ym < ymOf(today))));
+    return { r, ym, date: recurDate(r, ym), paid: sum, ops: paid, estimated, done, remaining: done ? 0 : +r.amount - sum };
   });
+  if (reading) payments.push(electricityDue(d, ym, reading, items, today));
+  return payments;
 }
 function recurOpen(d, today, items = moneyItems(d)) {   // неоплаченные регулярные платежи с начала учёта по текущий месяц
   const F = finS(d); if (!F.start) return [];
@@ -4226,13 +4279,13 @@ function planWho(it) {                                    // имя и теле�
 }
 function planRecurText(r) {
   const t = ix.today, n = D.diff(t, r.due);
-  return `${rubN(r.amt)} ₽ — ${n < 0 ? 'СРОК ПРОШЁЛ ' + D.ru(r.due) : n === 0 ? 'оплатить СЕГОДНЯ' : 'оплатить ' + inDays(n) + ', до ' + D.ru(r.due)} (${ymRu(r.ym)})`;
+  return `${r.estimated ? 'Около ' : ''}${r.electricity ? electricityRubNumber(r.amt) : rubN(r.amt)} ₽ — ${n < 0 ? 'СРОК ПРОШЁЛ ' + D.ru(r.due) : n === 0 ? 'оплатить СЕГОДНЯ' : 'оплатить ' + inDays(n) + ', до ' + D.ru(r.due)} (${ymRu(r.ym)})`;
 }
 function planRow(it) {
   const x = it.x || {}, w = planWho(it), rc = x.recur;
   const name = rc ? rc.name : w.name, text = rc ? planRecurText(rc) : it.text;
   const fresh = it.fresh && !it.done;
-  const cb = rc ? `<button class="pl-cb" data-act="op-new" data-kind="out" data-rec="${h(rc.rec)}" data-period="${rc.ym}" data-amount="${rc.amt}" title="Оплачено — внести расход"></button>`
+  const cb = rc ? `<button class="pl-cb" data-act="op-new" data-kind="out" data-cat="${h(rc.cat)}" data-rec="${h(rc.rec)}" data-period="${rc.ym}" data-amount="${rc.amt}" title="Оплачено — внести расход"></button>`
     : it.chk ? (it.done ? '<span class="pl-cb on">✓</span>' : `<button class="pl-cb" data-act="check-mark" data-src="${h(it.chk.src)}" data-id="${h(it.chk.id)}" title="Чек выбит"></button>`)
     : it.logged ? '<span class="pl-cb on" title="Сделано">✓</span>'
     : `<button class="pl-cb${it.done ? ' on' : ''}" data-act="plan-done" data-key="${h(it.key)}" title="${it.done ? 'Вернуть' : 'Сделано'}">${it.done ? '✓' : ''}</button>`;
@@ -4248,7 +4301,7 @@ function planRow(it) {
     x.docs ? `<button class="btn sm" data-act="docs-edit" data-id="${h(x.docs)}">Документы</button>` : '',
     x.session ? `<a class="btn sm" href="#session/${h(x.session)}">Открыть</a>` : '',
     x.go && !rc && !it.chk ? `<a class="btn sm" href="${h(x.go)}">Открыть</a>` : '',
-    rc ? `<button class="btn sm" data-act="op-new" data-kind="out" data-rec="${h(rc.rec)}" data-period="${rc.ym}" data-amount="${rc.amt}">Оплачено</button>` : '',
+    rc ? `<button class="btn sm" data-act="op-new" data-kind="out" data-cat="${h(rc.cat)}" data-rec="${h(rc.rec)}" data-period="${rc.ym}" data-amount="${rc.amt}">Оплачено</button>` : '',
     it.chk && !it.done ? `<button class="btn sm" data-act="check-mark" data-src="${h(it.chk.src)}" data-id="${h(it.chk.id)}">Чек выбит</button>` : '',
     x.lead || it.lead ? `<button class="btn sm" data-act="lead-edit" data-id="${h(x.lead || it.lead.id)}">Заявка</button>` : '',
     x.candPay && aid ? `<button class="btn sm" data-act="sub-new" data-id="${h(aid)}">Оплата</button>` : '',
@@ -6410,7 +6463,7 @@ function moneyRows(from, to) {                      // строки движен
 const sign = x => x.kind === 'in' ? 1 : x.kind === 'move' ? 0 : x.kind === 'adj' ? Math.sign(x.amount) : -1;
 function moneyRowHTML(x, mobile) {
   const t = itemText(x), s = sign(x), col = s > 0 ? 'var(--ok)' : s < 0 ? 'var(--bad)' : 'var(--muted)';
-  const amt = `<b class="num" style="color:${col};white-space:nowrap">${s > 0 ? '+' : s < 0 ? '−' : ''}${rubN(Math.abs(x.amount))}</b>${x.refund ? `<div class="small muted" style="white-space:nowrap">возврат −${rubN(x.refund)}</div>` : ''}`;
+  const amt = `<b class="num" style="color:${col};white-space:nowrap">${s > 0 ? '+' : s < 0 ? '−' : ''}${x.cat === 'el' ? electricityRubNumber(Math.abs(x.amount)) : rubN(Math.abs(x.amount))}</b>${x.refund ? `<div class="small muted" style="white-space:nowrap">возврат −${rubN(x.refund)}</div>` : ''}`;
   const act = (x.kind === 'refund' || x.src === 'ref') && ix.ath.get(x.aid) ? `data-act="refund-acc" data-id="${h(x.aid)}"` : x.src === 'sub' ? `data-act="sub-edit" data-id="${h(x.id)}"` : x.src === 'ref' ? '' : `data-act="op-edit" data-id="${h(x.id)}"`;
   const chk = x.kind === 'in' && x.noCheck ? `<span class="chip muted" title="${x.noCheck === 'notax' ? 'Доход не от профессиональной деятельности — не облагается налогом, чек не нужен' : 'Чек оформлен отдельно'}">без чека</span>` : x.kind === 'in' && x.tax && finS(db).checks !== false && x.date >= (finS(db).start || '9999') ? (x.check ? '<span class="chip ok" title="Чек в «Мой налог» выбит">чек</span>' : '<span class="chip warn" title="Чек в «Мой налог» не отмечен">нет чека</span>') : '';
   if (mobile) return `<li class="click" ${act}><div class="who"><b>${h(t.title)}</b><span class="small">${[D.short(x.date), x.kind === 'move' ? '' : accName(x.acc), t.sub].filter(Boolean).map(h).join(' · ')}</span></div><div style="text-align:right">${amt}${chk ? '<div>' + chk + '</div>' : ''}</div></li>`;
@@ -6455,17 +6508,38 @@ function planOutM(ym) {
   if (ym <= ymOf(ix.today)) { const acc = finS(db).coaches.filter(c => coachActive(c, ym)).reduce((n, c) => n + coachMonth(db, ix, c, ym, items).accrued, 0); if (acc > (P.salary || 0)) P.salary = acc; }
   return P;
 }
-function planLeft(ym) {                               // сколько ещё уйдёт по плану в месяце: план − уже оплачено за этот месяц (не меньше 0)
-  const P = planOutM(ym), F = expByCat(db, ym, finItems()), o = {};
-  for (const [k, v] of Object.entries(P)) { const l = Math.max(0, v - (F[k] || 0)); if (l) o[k] = l; }
-  return o;
+function planEstimatedRecur(ym, items) {
+  if (!electricityReading(db, ym) && !finS(db).recur.some(r => !r.off && recurEstimated(r))) return [];
+  const payments = recurDue(db, ym, items.filter(item => item.date <= ix.today), ix.today);
+  const categories = new Set(payments.filter(x => x.estimated || x.electricity).map(x => x.r.cat));
+  return payments.filter(x => categories.has(x.r.cat));
+}
+function planLeft(ym, payments = planEstimatedRecur(ym, finItems())) {
+  const plan = planOutM(ym), actual = expByCat(db, ym, finItems()), out = {};
+  // По статьям с примерными платежами или показаниями прогноз строится по открытым счетам. Бюджет остаётся в плане.
+  const regular = new Map();
+  for (const x of payments) {
+    const cat = x.r.cat;
+    regular.set(cat, (regular.get(cat) || 0) + x.remaining);
+  }
+  for (const [cat, amount] of Object.entries(plan)) {
+    const left = regular.get(cat) ?? Math.max(0, amount - (actual[cat] || 0));
+    if (left) out[cat] = left;
+  }
+  if (regular.has('el') && plan.el == null && regular.get('el')) out.el = regular.get('el');
+  return out;
 }
 /* плановые расходы с сегодня до даты: регулярный платёж — целиком в день срока, остальное по плану — равномерно по дням месяца */
 function planOutflow(to) {
-  const t = ix.today, F = finS(db), L = [];
+  const t = ix.today, F = finS(db), items = finItems(), L = [];
   for (const ym of ymList(t, F.recur.some(r => r.ahead) ? ymAdd(ymOf(to), 1) + '-01' : to)) {   // «заранее»: платёж за следующий месяц может прийтись на этот период
-    const [a, b] = ymBounds(ym), left = planLeft(ym);
+    const [a, b] = ymBounds(ym), payments = planEstimatedRecur(ym, items), left = planLeft(ym, payments);
+    const estimatedCats = new Set(payments.map(x => x.r.cat));
+    for (const x of payments) {
+      if (!x.done && x.date <= to && left[x.r.cat]) L.push({ cat: x.r.cat, ym, sum: x.remaining });
+    }
     for (const [cat, v] of Object.entries(left)) {
+      if (estimatedCats.has(cat)) continue;
       const rec = F.recur.find(r => r.cat === cat && !r.off && +r.amount > 0 && (!r.from || recurStart(r) <= ym));
       let part = 0;
       if (rec) part = recurDate(rec, ym) <= to && recurDate(rec, ym) >= t ? v : (recurDate(rec, ym) < t && ym >= ymOf(t) ? v : 0);   // срок прошёл, а не оплачено — тоже уйдёт
@@ -6488,7 +6562,7 @@ function finOutlook(to) {
   // прогноз денег до даты
   const bal = F.start ? finBalances(db, D.max(t, F.start), items) : null, cash = bal ? Object.values(bal).reduce((n, v) => n + v, 0) : null;
   const plan = planOutflow(to), planSum = plan.reduce((n, x) => n + x.sum, 0);
-  const overdue = (F.start ? recurOpen(db, t, items).filter(x => x.ym < ym) : []).reduce((n, x) => n + Math.max(0, (+x.r.amount || 0) - x.paid), 0);
+  const overdue = (F.start ? recurOpen(db, t, items).filter(x => x.ym < ym) : []).reduce((n, x) => n + x.remaining, 0);
   const taxDue = TA.filter(m => m.due <= to && m.left > 0).reduce((n, m) => n + m.left, 0);
   const incBy = {}; incBy[ym] = pend; for (const x of RD.list) { const k = ymOf(D.max(x.end, t)); incBy[k] = (incBy[k] || 0) + x.amount; }
   const taxExp = Object.entries(incBy).filter(([k]) => ymAdd(k, 1) + '-28' <= to).reduce((n, [, v]) => n + Math.round(v * rate), 0);
@@ -6570,6 +6644,137 @@ function moneyForecastCard(outlook, breakEven) {
     ${renewalList}${breakEven}
   </div></details>`;
 }
+const electricityRubNumber = amount => amount.toLocaleString('ru', { maximumFractionDigits: 2 });
+const electricityRub = amount => electricityRubNumber(amount) + ' ₽';
+const electricityUnits = units => units.toLocaleString('ru', { maximumFractionDigits: 6 }) + ' кВт·ч';
+
+function electricityStat(value, label) {
+  return `<div class="stat"><b>${value}</b><span class="small muted">${label}</span></div>`;
+}
+function electricityPayButton(x) {
+  return `<button class="btn sm" data-act="op-new" data-kind="out" data-cat="el" data-period="${x.ym}" data-amount="${x.remaining}"${x.r.id ? ' data-rec="' + h(x.r.id) + '"' : ''}>Оплачено</button>`;
+}
+function electricityOverview(items) {
+  const ym = ymOf(ix.today), reading = electricityReading(db, ym);
+  const bill = reading && electricityDue(db, ym, reading, items, ix.today);
+  const readingsButton = `<button class="btn sm primary" data-act="electricity-reading" data-ym="${ym}">${reading ? 'Изменить показания' : 'Внести показания'}</button>`;
+  const title = 'Электроэнергия · ' + (reading ? electricityUnits(reading.units) + ' · ' + (
+    bill.remaining ? 'к оплате ' + electricityRub(bill.remaining) : bill.paid ? 'оплачено ' + electricityRub(bill.paid) : 'к оплате 0 ₽'
+  ) : 'внести показания');
+  return `${moneyFold('electricity-overview', title)}
+    <p class="small muted">${ymRu(ym)}</p>
+    ${reading ? `<div class="stats">${electricityStat(electricityUnits(reading.units), 'расход')}${electricityStat(electricityRub(reading.amount), 'по показаниям')}${electricityStat(electricityRub(bill.paid), 'выплачено')}${electricityStat(electricityRub(bill.remaining), 'к оплате')}</div>` : '<p class="small">Введите показание счётчика за месяц и тариф.</p>'}
+    <div class="row no-print" style="margin-top:8px">${readingsButton}${bill?.remaining ? electricityPayButton(bill) : ''}
+      <a class="btn sm" href="#money/report" data-act="electricity-report">История и статистика</a></div></div></details>`;
+}
+function openElectricityReading(month) {
+  const todayMonth = ymOf(ix.today);
+  const ym = electricityMonthValid(month) && month <= todayMonth ? month : todayMonth;
+  const values = ['opening', 'closing', 'rate'];
+  const field = (name, label) => F(name, label, '', 'text', 'required inputmode="decimal"');
+  modal('Показания электросчётчика', `<div class="fgrid">
+    ${F('month', 'Месяц потребления', ym, 'month', 'required max="' + todayMonth + '"')}
+    ${field('opening', 'Начальное показание, кВт·ч')}
+    ${field('closing', 'Конечное показание, кВт·ч')}
+    ${field('rate', 'Тариф, ₽/кВт·ч')}
+    </div><p class="small muted" id="electricity-reading-hint"></p>
+    <p aria-live="polite" id="electricity-calculation"></p>`, {
+    onSubmit(fd) {
+      if (!electricityMonthValid(fd.month) || fd.month > todayMonth) { notice('Выберите текущий или прошедший месяц.'); return false; }
+      const reading = Object.fromEntries(values.map(key => [key, electricityNumber(fd[key])]));
+      if (!Object.values(reading).every(Number.isFinite)) { notice('Укажите показания и тариф числами с точностью до шести знаков после запятой.'); return false; }
+      if (reading.closing < reading.opening) { notice('Конечное показание должно быть не меньше начального.'); return false; }
+      if (!electricityTotals(reading)) { notice('Проверьте показания и тариф.'); return false; }
+      finS(db).electricity[fd.month] = reading;
+      if (route().arg === 'report') electricityReportState().month = fd.month;
+      render.keepScroll = true;
+      persist('Показания сохранены');
+    }
+  });
+  const form = $('#dlg-form');
+  const summary = $('#electricity-calculation'), hint = $('#electricity-reading-hint');
+  const update = () => {
+    const reading = Object.fromEntries(values.map(key => [key, electricityNumber(form.elements[key].value)]));
+    const totals = electricityTotals(reading);
+    summary.textContent = totals ? electricityUnits(totals.units) + ' · к оплате ' + electricityRub(totals.amount) :
+      reading.closing < reading.opening ? 'Конечное показание меньше начального.' : 'Заполните показания и тариф для расчёта.';
+  };
+  const load = () => {
+    const month = form.elements.month.value;
+    const saved = electricityReading(db, month);
+    const previous = electricityMonthValid(month) ? electricityReading(db, ymAdd(month, -1)) : null;
+    const latest = Object.keys(finS(db).electricity).filter(ym => ym < month).sort().reverse()
+      .map(ym => electricityReading(db, ym)).find(Boolean);
+    form.elements.opening.value = saved?.opening ?? previous?.closing ?? '';
+    form.elements.closing.value = saved?.closing ?? '';
+    form.elements.rate.value = saved?.rate ?? latest?.rate ?? '';
+    hint.textContent = saved ? 'Можно исправить показания и тариф за выбранный месяц.' :
+      previous ? 'Начальное показание взято из предыдущего месяца.' : 'Введите начальное и конечное показания за выбранный месяц.';
+    update();
+  };
+  form.elements.month.addEventListener('change', load);
+  values.forEach(key => form.elements[key].addEventListener('input', update));
+  load();
+}
+function electricityReportState() {
+  return ui.money.electricity ||= { mode: 'month', month: ymOf(ix.today), from: ix.today.slice(0, 4) + '-01-01', to: ix.today };
+}
+function electricityMonthReport(ym, items, allPayments) {
+  const reading = electricityReading(db, ym);
+  const bill = reading && electricityDue(db, ym, reading, items, ix.today);
+  const payments = allPayments.filter(x => ymOf(x.period || x.date) === ym);
+  const paid = electricityPaidCents(payments) / 100;
+  const rows = payments.slice().reverse().map(x => `<li><span class="who">${D.ru(x.date)}</span><b class="num">${electricityRub(x.amount)}</b>
+    <button class="btn sm" data-act="op-edit" data-id="${h(x.id)}">Открыть</button></li>`).join('');
+  return `<div class="stats" style="margin-top:8px">
+    ${electricityStat(reading ? electricityUnits(reading.units) : '—', 'расход за месяц')}
+    ${electricityStat(reading ? electricityRub(reading.amount) : '—', 'по показаниям')}
+    ${electricityStat(electricityRub(paid), 'выплачено')}${bill ? electricityStat(electricityRub(bill.remaining), 'к оплате') : ''}
+    </div>
+    ${reading ? `<p class="small">Показания ${electricityUnits(reading.opening)} → ${electricityUnits(reading.closing)} · тариф ${reading.rate.toLocaleString('ru', { maximumFractionDigits: 6 })} ₽/кВт·ч</p>` : '<p class="small muted">За этот месяц показаний нет.</p>'}
+    ${rows ? `<h3 style="margin:12px 0 4px">Даты оплаты</h3><ul class="list">${rows}</ul>` : '<p class="small muted">Оплаты за этот месяц не внесены.</p>'}
+    <div class="row no-print" style="margin-top:8px"><button class="btn sm" data-act="electricity-reading" data-ym="${ym}">${reading ? 'Изменить показания' : 'Внести показания'}</button>
+      ${bill?.remaining ? electricityPayButton(bill) : ''}</div>`;
+}
+function electricityPeriodReport(from, to, allPayments) {
+  if (from > to) return '<p class="small">Дата начала позже даты окончания периода.</p>';
+  const payments = allPayments.filter(x => x.date >= from && x.date <= to);
+  const byMonth = new Map();
+  for (const x of payments) {
+    const month = ymOf(x.date);
+    byMonth.set(month, (byMonth.get(month) || 0) + Math.round(x.amount * 100));
+  }
+  const months = new Set(byMonth.keys());
+  for (const ym of Object.keys(finS(db).electricity)) if (ym >= ymOf(from) && ym <= ymOf(to)) months.add(ym);
+  let units = 0, readMonths = 0;
+  const rows = [...months].sort().reverse().map(ym => {
+    const reading = electricityReading(db, ym), paid = byMonth.get(ym);
+    if (reading) { units += reading.units; readMonths++; }
+    return `<tr><td><button class="btn sm ghost" data-act="electricity-report-month" data-ym="${h(ym)}">${ymRu(ym)}</button></td>
+      <td class="r">${reading ? electricityUnits(reading.units) : '—'}</td><td class="r">${paid == null ? '—' : electricityRub(paid / 100)}</td></tr>`;
+  }).join('');
+  const paid = electricityPaidCents(payments) / 100;
+  return `<div class="stats" style="margin-top:8px">
+    ${electricityStat(electricityRub(paid), 'выплачено за период')}
+    ${electricityStat(byMonth.size ? electricityRub(paid / byMonth.size) : '—', 'в среднем в месяц · с оплатой ' + byMonth.size)}
+    ${electricityStat(readMonths ? electricityUnits(units) : '—', 'общий расход')}
+    ${electricityStat(readMonths ? electricityUnits(units / readMonths) : '—', 'в среднем в месяц · с показаниями ' + readMonths)}
+    </div><p class="small muted">Выплаты считаются по датам операций. Потребление приводится за целый месяц, даже если в период попала часть месяца.</p>
+    ${rows ? `<div class="scroll"><table class="t"><thead><tr><th>Месяц</th><th class="r">Потребление</th><th class="r">Выплаты по датам</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p class="small muted">В этом периоде нет показаний и оплат.</p>'}`;
+}
+function electricityReport() {
+  const U = electricityReportState(), items = finItems(), payments = electricityPayments(items, ix.today);
+  const tabs = [['month', 'Месяц'], ['period', 'Период']];
+  return `${moneyFold('electricity-report', 'Электроэнергия', false, 'no-print')}
+    <div class="row"><div class="seg" role="group" aria-label="Вид отчёта по электроэнергии">${tabs.map(([id, label]) =>
+      `<button class="btn sm${U.mode === id ? ' on' : ''}" data-act="electricity-report-mode" data-mode="${id}" aria-pressed="${U.mode === id}">${label}</button>`).join('')}</div>
+      ${U.mode === 'month' ? `<label class="f"><span>Месяц потребления</span><input type="month" data-change="electricity-report" data-k="month" value="${h(U.month)}" max="${ymOf(ix.today)}"></label>` :
+        `<label class="f"><span>С</span><input type="date" data-noclr data-change="electricity-report" data-k="from" value="${h(U.from)}" max="${ix.today}"></label>
+        <label class="f"><span>По</span><input type="date" data-noclr data-change="electricity-report" data-k="to" value="${h(U.to)}" max="${ix.today}"></label>`}
+    </div>${U.mode === 'month' ? electricityMonthReport(U.month, items, payments) : electricityPeriodReport(U.from, U.to, payments)}
+    </div></details>`;
+}
+
 function moneyDueCard(balance, items) {
   const today = ix.today, until = D.add(today, 13), F = finS(db), ym = ymOf(today);
   const knownItems = items.filter(item => item.date <= today);
@@ -6579,10 +6784,10 @@ function moneyDueCard(balance, items) {
   const payments = [];
   for (const month of ymList(firstMonth + '-01', lastMonth + '-01')) {
     for (const x of recurDue(db, month, knownItems, today)) {
-      if (x.done || x.date < since || x.date > until) continue;
+      if (x.done || (x.date < since && (F.start || !x.electricity)) || x.date > until) continue;
       const category = finCat(db, 'out', x.r.cat);
       payments.push({ name: category.name, note: x.r.note, date: x.date, period: x.ym,
-        amount: +x.r.amount - x.paid, rec: x.r.id, paid: x.paid });
+        amount: x.remaining, rec: x.r.id, cat: x.r.cat, paid: x.paid, estimated: x.estimated, electricity: x.electricity });
     }
   }
   for (const tax of taxAll(db, knownItems, today)) {
@@ -6594,15 +6799,17 @@ function moneyDueCard(balance, items) {
   const total = payments.reduce((sum, item) => sum + item.amount, 0);
   const remaining = balance == null ? null : balance - total;
   const renewals = renewForecast(until);
+  const dueRub = payments.some(x => x.electricity) ? electricityRub : rub;
   const rows = payments.map(x => {
     const late = x.date < today;
-    return `<li><div class="who"><b>${h(x.name)}${x.note ? ' · ' + h(x.note) : ''}</b><span class="small">${late ? '<b style="color:var(--bad)">Просрочено</b> · ' : ''}до ${D.ru(x.date)} · за ${ymRu(x.period)}${x.paid ? ' · учтено ' + rub(x.paid) : ''}</span></div>
-      <span class="num">${rub(x.amount)}</span><button class="btn sm" data-act="op-new" data-kind="out" data-period="${x.period}" data-amount="${x.amount}" ${x.rec ? `data-rec="${h(x.rec)}"` : 'data-cat="tax"'}>Оплачено</button></li>`;
+    return `<li><div class="who"><b>${h(x.name)}${x.note ? ' · ' + h(x.note) : ''}</b><span class="small">${late ? '<b style="color:var(--bad)">Просрочено</b> · ' : ''}до ${D.ru(x.date)} · за ${ymRu(x.period)}${x.electricity ? ' · по показаниям' : x.estimated ? ' · примерная сумма' : ''}${x.paid ? ' · учтено ' + dueRub(x.paid) : ''}</span></div>
+      <span class="num">${dueRub(x.amount)}</span><button class="btn sm" data-act="op-new" data-kind="out" data-period="${x.period}" data-amount="${x.amount}" data-cat="${h(x.cat)}"${x.rec ? ` data-rec="${h(x.rec)}"` : ''}>Оплачено</button></li>`;
   }).join('');
-  return `${moneyFold('due', 'К оплате в ближайшие 14 дней · ' + rub(total))}
-    <p class="small muted">С ${D.ru(today)} по ${D.ru(until)}, включая просроченные платежи по учёту.</p>
-    <div class="stats"><div class="stat"><b data-due-total>${rub(total)}</b><span class="small muted">всего к оплате</span></div>
-      <div class="stat"><b data-due-remaining${remaining < 0 ? ' style="color:var(--bad)"' : ''}>${remaining == null ? '—' : rub(remaining)}</b><span class="small muted">останется после выплат${remaining == null ? ' · укажите начальные остатки' : ''}</span></div></div>
+  const estimated = payments.some(x => x.estimated);
+  return `${moneyFold('due', 'К оплате в ближайшие 14 дней · ' + (estimated ? 'около ' : '') + dueRub(total))}
+    <p class="small muted">С ${D.ru(today)} по ${D.ru(until)}, включая просроченные платежи по учёту.${estimated ? ' Всего к оплате и остаток после выплат рассчитаны с учётом примерных сумм.' : ''}</p>
+    <div class="stats"><div class="stat"><b data-due-total>${dueRub(total)}</b><span class="small muted">всего к оплате</span></div>
+      <div class="stat"><b data-due-remaining${remaining < 0 ? ' style="color:var(--bad)"' : ''}>${remaining == null ? '—' : dueRub(remaining)}</b><span class="small muted">останется после выплат${remaining == null ? ' · укажите начальные остатки' : ''}</span></div></div>
     <p class="small muted">Ожидаемые продления · ${renewals.list.length} · <b data-due-renewals>${rub(renewals.sum)}</b>. Показываются отдельно от доступного остатка.</p>
     ${rows ? `<ul class="list">${rows}</ul>` : '<div class="empty">Выплат на эти даты нет</div>'}
     <div class="row no-print" style="margin-top:8px"><a class="btn sm" href="#money/setup" data-act="money-recur-settings">Настроить регулярные платежи</a></div>
@@ -6669,7 +6876,7 @@ function vMoneyOverview() {
   const beCard = `${moneyFold("break-even", 'Безубыточность', false, "")}${BE.fixed ? `<div class="stats">${stat(BE.fixed, 'расходы в месяц по плану')}${stat(BE.need, 'нужно дохода (с налогом ' + (+F.rate || 4) + '%)')}<div class="stat"><b>${BE.subs}</b><span class="small muted">абонементов в месяц (чек ${rub(BE.avg)})</span></div>${stat(BE.expInc - BE.need, BE.expInc >= BE.need ? 'запас в ' + mLoc(ym) : 'не хватает в ' + mLoc(ym), BE.expInc >= BE.need ? 'var(--ok)' : 'var(--bad)')}</div>
     <p class="small muted keep" style="margin-top:8px">Чтобы покрыть постоянные расходы, нужно примерно ${BE.subs} ${plural(BE.subs, 'абонемент', 'абонемента', 'абонементов')} в месяц; это ориентир по плановым расходам и среднему чеку. В ${mLoc(ym)} оплачено ${BE.paidSubs} ${plural(BE.paidSubs, 'абонемент', 'абонемента', 'абонементов')}, доходы ${rub(BE.inc)}. Средний чек — за последние 90 дней. Запас — с ожидаемыми оплатами до конца месяца.</p>`
     : '<p class="small muted keep">Укажите план расходов в месяц по статьям («Настройки» → «Статьи расходов» → «План в месяц») или регулярные платежи — программа посчитает, сколько абонементов в месяц покрывают расходы.</p>'}</div></details>`;
-  return `${balCard}${moneyDueCard(available, items)}${moneyPendingCard()}${monthCard}${moneyForecastCard(outlook, beCard)}
+  return `${balCard}${moneyDueCard(available, items)}${electricityOverview(items)}${moneyPendingCard()}${monthCard}${moneyForecastCard(outlook, beCard)}
     <div class="row no-print" aria-label="Подробности в других разделах">
       <a class="btn sm" href="#money/ops">Операции</a>
       <a class="btn sm" href="#money/tax">Налог и чеки</a>
@@ -6816,7 +7023,7 @@ function finReportHTML(from, to, print) {
 function vMoneyReport() {
   const U = ui.money; const head = moneyPeriod(U);
   return `${moneyFold("report-period", 'Период и выгрузка', true, "no-print")}${head}<div class="row" style="margin-top:10px"><button class="btn" data-act="money-print">Печать</button><button class="btn" data-act="money-word">В Word</button><button class="btn" data-act="money-xlsx">В Excel</button></div></div></details>
-  <div class="print-only"><b>${h(db.settings.club)}</b> — финансовый отчёт за ${D.ru(U.from)} — ${D.ru(U.to)}</div>${finReportHTML(U.from, U.to, false)}`;
+  <div class="print-only"><b>${h(db.settings.club)}</b> — финансовый отчёт за ${D.ru(U.from)} — ${D.ru(U.to)}</div>${electricityReport()}${finReportHTML(U.from, U.to, false)}`;
 }
 function finReportDoc(from, to) {
   return `<h2 style="margin:0 0 4pt">Финансовый отчёт за ${D.ru(from)} — ${D.ru(to)}</h2><p style="margin:0 0 8pt">${h(db.settings.club)}. Сформирован ${D.ru(ix.today)}.</p>${finReportHTML(from, to, true)}`;
@@ -6949,7 +7156,9 @@ function openOp(id, pre = {}) {
   const S = finS(db), o = id ? db.ops.find(x => x.id === id) : null;
   if (id && !o) return;
   const rec = pre.rec ? S.recur.find(r => r.id === pre.rec) : null;
-  const v = o || { kind: pre.kind || 'out', date: pre.date || ix.today, amount: pre.amount || (rec ? rec.amount : ''), acc: rec && rec.acc || S.defAcc, to: '', cat: pre.cat || (rec ? rec.cat : ''), note: rec ? rec.note || '' : '', coach: pre.coach || '', period: pre.period || (rec ? ymOf(ix.today) : ''), rec: pre.rec || '', aid: '', payer: '', check: '' };
+  const calculated = (pre.cat === 'el' || rec?.cat === 'el') && electricityReading(db, pre.period);
+  const estimated = rec && recurEstimated(rec) && !calculated;
+  const v = o || { kind: pre.kind || 'out', date: pre.date || ix.today, amount: estimated ? '' : pre.amount || (rec ? rec.amount : ''), acc: rec && rec.acc || S.defAcc, to: '', cat: pre.cat || (rec ? rec.cat : ''), note: rec ? rec.note || '' : '', coach: pre.coach || '', period: pre.period || (rec ? ymOf(ix.today) : ''), rec: pre.rec || '', aid: '', payer: '', check: '' };
   const kind = v.kind, accs = S.accounts.map(A => [A.id, A.name]);
   if (kind === 'move' && !o) v.to = (S.accounts.find(A => A.id !== v.acc) || {}).id || '';
   if (kind !== 'move' && !v.cat) v.cat = kind === 'in' ? (S.inCats.find(c => !c.off) || {}).id : (S.outCats.find(c => !c.off) || {}).id;
@@ -6957,21 +7166,23 @@ function openOp(id, pre = {}) {
   const auto = o && FIN_AUTO[o.cat];
   const body = `${!o ? `<div class="seg" style="margin-bottom:12px">${['out', 'in', 'move'].map(k => `<button type="button" data-act="op-kind" data-k="${k}" class="${kind === k ? 'on' : ''}">${T[k].split(' ')[0]}</button>`).join('')}</div>` : ''}
   ${o && o.anon ? '<p class="small muted">Оплата человека, чьи данные уничтожены: имя не хранится, сумма нужна для отчётов и налога.</p>' : ''}
-  <div class="fgrid">${F('date', 'Дата', v.date, 'date', 'required max="' + D.add(ix.today, 366) + '"')}${F('amount', 'Сумма, ₽', v.amount, 'number', 'required min="1" step="1" inputmode="numeric"')}
+  <div class="fgrid">${F('date', 'Дата', v.date, 'date', 'required max="' + D.add(ix.today, 366) + '"')}${F('amount', 'Сумма, ₽', v.amount, 'number', 'required min="1" step="1" inputmode="decimal"')}
   ${FS('acc', kind === 'move' ? 'Откуда' : kind === 'in' ? 'Куда поступило' : 'Чем оплачено', v.acc && !accs.some(x => x[0] === v.acc) ? [...accs, [v.acc, 'счёт удалён']] : accs, v.acc)}
   ${kind === 'move' ? FS('to', 'Куда', accs, v.to) : auto ? `<input type="hidden" name="cat" value="${h(v.cat)}"><div class="f"><span class="small muted">Статья</span><b>${h(FIN_AUTO[v.cat])}</b></div>` : `<label class="f"><span>Статья</span><select name="cat">${catOptions(kind, v.cat)}</select></label>`}
   ${kind === 'out' ? `<label class="f" data-show="salary"><span>Тренер</span><select name="coach">${[['', '— выберите —'], ...S.coaches.filter(c => !c.to || c.to >= D.add(ix.today, -62) || c.id === v.coach).map(c => [c.id, c.name])].map(([k, l]) => opt(k, v.coach, l)).join('')}</select></label>
-    <label class="f" data-show-period><span>За месяц</span><input type="month" name="period" value="${h(v.period || (o ? ymOf(v.date) : ''))}"></label>` : ''}
+    <label class="f" data-show-period><span>За месяц</span><input type="month" name="period" value="${h(v.period || (o ? ymOf(v.date) : ''))}"></label>
+    <label class="f" data-electricity-settlement hidden><span>Оплата счёта</span><select name="electricitySettlement">${opt('full', v.electricitySettlement || 'full', 'Полная')}${opt('partial', v.electricitySettlement, 'Частичная')}</select></label>` : ''}
   ${kind === 'in' && !auto ? `<label class="f"><span>От кого (необязательно)</span><select name="aid">${[['', '—'], ...athleteOptions(v.aid, () => true)].map(([k, l]) => opt(k, v.aid, l)).join('')}</select></label>` : ''}
   ${kind === 'in' && S.orgs ? FS('payer', 'Плательщик', [['', 'физическое лицо'], ['org', 'организация или ИП']], v.payer) : ''}
   ${kind === 'in' && !auto ? `<label class="f wide" data-show-tax><span>Чек</span><select name="noCheck">${[['', 'нужен — доход от занятий и услуг клуба'], ['notax', 'не нужен — доход не от профессиональной деятельности (не облагается налогом)'], ['separate', 'не нужен — чек оформлен отдельно (в налог входит)']].map(([k, l]) => opt(k, v.noCheck || '', l)).join('')}</select></label>` : ''}
   ${kind === 'in' && S.checks !== false ? `<label class="row wide" data-show-tax data-need-check style="gap:8px"><input type="checkbox" name="check" ${v.check ? 'checked' : ''} style="width:20px;height:20px"><span>Чек в «Мой налог» выбит</span></label>` : ''}
   <label class="f wide"><span>Примечание</span><input type="text" name="note" value="${h(v.note)}" placeholder="${kind === 'out' ? 'например: счёт за сентябрь' : kind === 'move' ? 'например: сдал наличные на карту' : ''}"></label></div>
-  ${rec ? `<p class="small muted">Регулярный платёж: ${h(finCat(db, 'out', rec.cat).name)}, ${rub(rec.amount)} до ${rec.day}-го числа.</p>` : ''}`;
+  ${calculated ? `<p class="small muted">Электроэнергия за ${ymRu(pre.period)} · по показаниям ${electricityRub(calculated.amount)}.</p>` : rec ? `<p class="small muted">Регулярный платёж: ${h(finCat(db, 'out', rec.cat).name)}, ${estimated ? 'около ' : ''}${rub(rec.amount)} до ${rec.day}-го числа.${estimated ? ' Введите фактически оплаченную сумму.' : ''}</p>` : ''}`;
   modal(o ? T[kind] : 'Новая операция: ' + T[kind].toLowerCase(), body, {
     extraBtn: o ? `<button type="button" class="btn danger" data-act="op-del" data-id="${h(o.id)}">Удалить</button>` : '',
     async onSubmit(fd) {
-      const amount = Math.round(+fd.amount || 0);
+      const electricity = kind === 'out' && fd.cat === 'el';
+      const amount = electricity ? Math.round((+fd.amount || 0) * 100) / 100 : Math.round(+fd.amount || 0);
       if (!fd.date) { notice('Укажите дату'); return false; }
       if (!(amount > 0)) { notice('Сумма должна быть больше нуля'); return false; }
       if (kind === 'move' && fd.acc === fd.to) { notice('Счета «откуда» и «куда» совпадают'); return false; }
@@ -6986,7 +7197,9 @@ function openOp(id, pre = {}) {
       if (kind === 'in' && S.orgs) t.payer = fd.payer || '';
       if (kind === 'in' && S.checks !== false && 'check' in fd) t.check = fd.check ? (t.check || ix.today) : '';
       if (kind === 'in' && !auto) { t.noCheck = ['notax', 'separate'].includes(fd.noCheck) ? fd.noCheck : ''; if (t.noCheck) t.check = ''; }   // №37
-      if (!o && v.rec) { t.rec = v.rec; t.period = fd.period || v.period; }
+      if (!o && v.rec && kind === 'out' && fd.cat === rec?.cat) { t.rec = v.rec; t.period = fd.period || v.period; }
+      if (electricity && electricityReading(db, t.period || ymOf(fd.date))) t.electricitySettlement = fd.electricitySettlement === 'partial' ? 'partial' : 'full';
+      else delete t.electricitySettlement;
       for (const k of Object.keys(t)) if (t[k] === '' || t[k] == null) delete t[k];
       if (!o) db.ops.push(t);
       render.keepScroll = true; persist(o ? 'Операция сохранена' : kind === 'out' ? 'Расход записан' : kind === 'in' ? 'Доход записан' : 'Перевод записан');
@@ -7009,6 +7222,15 @@ function openOp(id, pre = {}) {
     if (c === 'tax' && pe && pe.value) { const m = taxMonths(db, pe.value.slice(0, 4), finItems(), ix.today).find(x => x.ym === pe.value); if (m) am.value = m.left > 0 ? m.left : ''; } };
   if (am) am.addEventListener('input', () => { am.dataset.touched = '1'; });
   [cs, co, pe].forEach(x => x && x.addEventListener('change', fillPay));
+  const settlement = d.querySelector('[data-electricity-settlement]');
+  const syncElectricity = () => {
+    const isElectricity = kind === 'out' && cs?.value === 'el';
+    am.min = isElectricity ? '0.01' : '1';
+    am.step = isElectricity ? '0.01' : '1';
+    if (settlement) settlement.hidden = !isElectricity || !electricityReading(db, pe.value);
+  };
+  for (const field of [cs, pe, d.querySelector('[name=date]')]) field?.addEventListener('change', syncElectricity);
+  syncElectricity();
   if (pre.amount && am) am.dataset.touched = '1';
 }
 function openExpenseCategory(id) {
@@ -7075,14 +7297,15 @@ function vMoneySetup() {
   ${moneyFold("setup-income", 'Статьи доходов', false, "")}<p class="small muted">Абонементы и разовые посещения считаются сами из оплат. «Налог» — доход облагается налогом на профессиональный доход и нужен чек.</p>
   <div class="scroll"><table class="t"><thead><tr><th title="Порядок в списках и отчётах">Порядок</th><th>Статья</th><th style="text-align:center">Налог</th><th style="text-align:center">Скрыть</th><th></th></tr></thead><tbody>${F.inCats.map(incomeRow).join('')}</tbody></table></div>
   <button class="btn" data-act="fincat-add" data-list="inCats" style="margin-top:8px">Добавить статью доходов</button></div></details>
-  ${moneyFold("setup-recur", 'Регулярные платежи', false, "")}<p class="small muted">Например, аренда. В начале месяца появится в «Деньгах», а после срока — в «Требует внимания», пока не внесёте оплату. «Заранее, за след. месяц» — если платите вперёд: аренда 30.10 за ноябрь — срок «до 30» считается в октябре, и платёж за ноябрь появится и войдёт в прогноз уже в октябре.</p>
-  ${F.recur.length ? `<div class="scroll hide-m"><table class="t"><thead><tr><th>Порядок</th><th>Статья</th><th class="r">Сумма, ₽</th><th class="r">До числа</th><th>Счёт</th><th>Примечание</th><th style="text-align:center" title="Платится заранее — за следующий месяц (аренда 30.10 за ноябрь)">Заранее,<br>за след. месяц</th><th style="text-align:center">Пауза</th><th></th></tr></thead><tbody>${F.recur.map((r, i) => `<tr><td style="white-space:nowrap"><button class="btn sm ghost" data-act="fin-move" data-list="recur" data-i="${i}" data-d="-1" ${i ? '' : 'disabled'} aria-label="Выше" title="Выше">↑</button><button class="btn sm ghost" data-act="fin-move" data-list="recur" data-i="${i}" data-d="1" ${i < F.recur.length - 1 ? '' : 'disabled'} aria-label="Ниже" title="Ниже">↓</button></td><td><select data-change="finrec" data-i="${i}" data-k="cat" style="min-width:170px">${catOptions('out', r.cat)}</select></td><td><input type="number" data-change="finrec" data-i="${i}" data-k="amount" value="${h(r.amount)}" min="0" step="1" style="width:95px"></td><td><input type="number" data-change="finrec" data-i="${i}" data-k="day" value="${h(r.day)}" min="1" max="31" style="width:62px"></td><td><select data-change="finrec" data-i="${i}" data-k="acc" style="min-width:100px">${F.accounts.map(A => opt(A.id, r.acc, A.name)).join('')}</select></td><td><input type="text" data-change="finrec" data-i="${i}" data-k="note" value="${h(r.note || '')}" style="min-width:70px"></td><td style="text-align:center"><input type="checkbox" data-change="finrec" data-i="${i}" data-k="ahead" ${r.ahead ? 'checked' : ''} style="width:20px;height:20px" aria-label="Заранее, за следующий месяц"></td><td style="text-align:center"><input type="checkbox" data-change="finrec" data-i="${i}" data-k="off" ${r.off ? 'checked' : ''} style="width:20px;height:20px"></td><td><button class="btn sm ghost" data-act="finrec-del" data-i="${i}" aria-label="Удалить">✕</button></td></tr>`).join('')}</tbody></table></div>` : ''}
-  ${F.recur.map((r, i) => `${moneyFold('recur:' + r.id, finCat(db, 'out', r.cat).name + ' · ' + rub(r.amount), false, 'show-m')}
+  ${moneyFold("setup-recur", 'Регулярные платежи', false, "")}<p class="small muted">«Примерная сумма» подходит для счетов, которые меняются каждый месяц. Расход по той же статье за нужный месяц закрывает такой платёж. Если по статье несколько шаблонов, внесите расход кнопкой «Оплачено» у нужного платежа. «Заранее, за след. месяц» — если платите вперёд: аренда 30.10 за ноябрь — срок «до 30» считается в октябре, и платёж за ноябрь появится и войдёт в прогноз уже в октябре.</p>
+  ${F.recur.length ? `<div class="scroll hide-m"><table class="t"><thead><tr><th>Порядок</th><th>Статья</th><th class="r">Сумма, ₽</th><th class="r">До числа</th><th>Счёт</th><th>Примечание</th><th style="text-align:center">Примерная<br>сумма</th><th style="text-align:center" title="Платится заранее — за следующий месяц (аренда 30.10 за ноябрь)">Заранее,<br>за след. месяц</th><th style="text-align:center">Пауза</th><th></th></tr></thead><tbody>${F.recur.map((r, i) => `<tr><td style="white-space:nowrap"><button class="btn sm ghost" data-act="fin-move" data-list="recur" data-i="${i}" data-d="-1" ${i ? '' : 'disabled'} aria-label="Выше" title="Выше">↑</button><button class="btn sm ghost" data-act="fin-move" data-list="recur" data-i="${i}" data-d="1" ${i < F.recur.length - 1 ? '' : 'disabled'} aria-label="Ниже" title="Ниже">↓</button></td><td><select data-change="finrec" data-i="${i}" data-k="cat" style="min-width:170px">${catOptions('out', r.cat)}</select></td><td><input type="number" data-change="finrec" data-i="${i}" data-k="amount" value="${h(r.amount)}" min="0" step="1" style="width:95px"></td><td><input type="number" data-change="finrec" data-i="${i}" data-k="day" value="${h(r.day)}" min="1" max="31" style="width:62px"></td><td><select data-change="finrec" data-i="${i}" data-k="acc" style="min-width:100px">${F.accounts.map(A => opt(A.id, r.acc, A.name)).join('')}</select></td><td><input type="text" data-change="finrec" data-i="${i}" data-k="note" value="${h(r.note || '')}" style="min-width:70px"></td><td style="text-align:center"><input type="checkbox" data-change="finrec" data-i="${i}" data-k="estimated" ${recurEstimated(r) ? 'checked' : ''} style="width:20px;height:20px" aria-label="Примерная сумма"></td><td style="text-align:center"><input type="checkbox" data-change="finrec" data-i="${i}" data-k="ahead" ${r.ahead ? 'checked' : ''} style="width:20px;height:20px" aria-label="Заранее, за следующий месяц"></td><td style="text-align:center"><input type="checkbox" data-change="finrec" data-i="${i}" data-k="off" ${r.off ? 'checked' : ''} style="width:20px;height:20px"></td><td><button class="btn sm ghost" data-act="finrec-del" data-i="${i}" aria-label="Удалить">✕</button></td></tr>`).join('')}</tbody></table></div>` : ''}
+  ${F.recur.map((r, i) => `${moneyFold('recur:' + r.id, finCat(db, 'out', r.cat).name + ' · ' + (recurEstimated(r) ? 'около ' : '') + rub(r.amount), false, 'show-m')}
     <label class="f"><span>Статья</span><select data-change="finrec" data-i="${i}" data-k="cat">${catOptions('out', r.cat)}</select></label>
     <div class="row" style="gap:10px;margin-top:8px;flex-wrap:nowrap"><label class="f" style="flex:1"><span>Сумма, ₽</span><input type="number" data-change="finrec" data-i="${i}" data-k="amount" value="${h(r.amount)}" min="0" step="1" inputmode="numeric"></label><label class="f" style="width:110px"><span>До числа</span><input type="number" data-change="finrec" data-i="${i}" data-k="day" value="${h(r.day)}" min="1" max="31" inputmode="numeric"></label></div>
     <label class="f" style="margin-top:8px"><span>Счёт</span><select data-change="finrec" data-i="${i}" data-k="acc">${F.accounts.map(A => opt(A.id, r.acc, A.name)).join('')}</select></label>
     <label class="f" style="margin-top:8px"><span>Примечание</span><input type="text" data-change="finrec" data-i="${i}" data-k="note" value="${h(r.note || '')}"></label>
-    <label class="row" style="gap:8px;margin-top:10px"><input type="checkbox" data-change="finrec" data-i="${i}" data-k="ahead" ${r.ahead ? 'checked' : ''} style="width:22px;height:22px"><span>Заранее, за следующий месяц</span></label>
+    <label class="row" style="gap:8px;margin-top:10px"><input type="checkbox" data-change="finrec" data-i="${i}" data-k="estimated" ${recurEstimated(r) ? 'checked' : ''} style="width:22px;height:22px"><span>Примерная сумма</span></label>
+    <label class="row" style="gap:8px;margin-top:6px"><input type="checkbox" data-change="finrec" data-i="${i}" data-k="ahead" ${r.ahead ? 'checked' : ''} style="width:22px;height:22px"><span>Заранее, за следующий месяц</span></label>
     <label class="row" style="gap:8px;margin-top:6px"><input type="checkbox" data-change="finrec" data-i="${i}" data-k="off" ${r.off ? 'checked' : ''} style="width:22px;height:22px"><span>Пауза</span></label>
     <div class="row" style="gap:6px;margin-top:8px"><button class="btn sm" data-act="fin-move" data-list="recur" data-i="${i}" data-d="-1" ${i ? '' : 'disabled'}>↑ Выше</button><button class="btn sm" data-act="fin-move" data-list="recur" data-i="${i}" data-d="1" ${i < F.recur.length - 1 ? '' : 'disabled'}>↓ Ниже</button><span class="spacer"></span><button class="btn sm danger" data-act="finrec-del" data-i="${i}">Удалить</button></div></div></details>`).join('')}
   <button class="btn" data-act="finrec-add" style="margin-top:8px">Добавить регулярный платёж</button></div></details>
@@ -7104,8 +7327,8 @@ function finAttention(out) {                        // пункты «Требу
   const items = finItems(), ym = ymOf(t);
   for (const x of recurOpen(db, t, items)) {
     if (x.date > D.add(t, 3)) continue;
-    const amt = Math.max(0, (+x.r.amount || 0) - x.paid);
-    out.push({ tone: x.date < t ? 'bad' : 'warn', text: `${finCat(db, 'out', x.r.cat).name}${x.r.note ? ' (' + x.r.note + ')' : ''} за ${ymRu(x.ym)}: ${rubN(amt)} ₽ — оплатить до ${D.ru(x.date)}. Оплатили — внесите расход («Деньги» → «Оплачено»)`, go: '#money', recur: { rec: x.r.id, ym: x.ym, amt, due: x.date, name: finCat(db, 'out', x.r.cat).name + (x.r.note ? ' (' + x.r.note + ')' : '') } });
+    const amt = x.remaining, format = x.electricity ? electricityRubNumber : rubN;
+    out.push({ tone: x.date < t ? 'bad' : 'warn', text: `${finCat(db, 'out', x.r.cat).name}${x.r.note ? ' (' + x.r.note + ')' : ''} за ${ymRu(x.ym)}: ${x.estimated ? 'около ' : ''}${format(amt)} ₽ — оплатить до ${D.ru(x.date)}. Оплатили — внесите расход («Деньги» → «Оплачено»)`, go: '#money', recur: { rec: x.r.id, ym: x.ym, amt, cat: x.r.cat, electricity: x.electricity, estimated: x.estimated, due: x.date, name: finCat(db, 'out', x.r.cat).name + (x.r.note ? ' (' + x.r.note + ')' : '') } });
   }
   for (const m of taxAll(db, items, t)) {
     if (!m.closed || m.left <= 0 || m.ym < ymOf(F.start)) continue;
@@ -7607,7 +7830,7 @@ async function exportData(newDir) {
 }
 /* 24.10.2026: «Поделиться копией» — системное меню телефона (Яндекс Диск, Telegram, почта…). Android отправляет только «простые» типы файлов,
    поэтому там копия уходит как «…json.txt» — внутри тот же JSON, программа её загружает так же */
-const APP_VER = '30.11.2026 (v226)';   // показывается в «Данные» и на экране PIN — чтобы видеть, обновилась ли программа
+const APP_VER = '30.11.2026 (v228)';   // показывается в «Данные» и на экране PIN — чтобы видеть, обновилась ли программа
 function canShareFiles() { try { return !!(navigator.share && navigator.canShare && navigator.canShare({ files: [new File(['{}'], 'x.txt', { type: 'text/plain' })] })); } catch (e) { return false; } }
 async function shareCopy() {
   const json = await exportPayload(), name = copyName(false), android = /Android/i.test(navigator.userAgent);
@@ -8884,6 +9107,20 @@ const ACT = {
     rerender(); },
   'money-kind': el => { ui.money.kind = el.dataset.k; rerender(); },
   'forecast-date': el => { ui.money.forecastTo = el.dataset.date; rerender(); },
+  'electricity-reading': el => openElectricityReading(el.dataset.ym),
+  'electricity-report': () => {
+    (ui.money.folds ||= new Map()).set('electricity-report', true);
+    window.addEventListener('hashchange', () => {
+      const summary = document.querySelector('[data-money-fold="electricity-report"] > summary');
+      if (summary) { summary.focus({ preventScroll: true }); summary.scrollIntoView({ block: 'start' }); }
+    }, { once: true });
+    location.hash = '#money/report';
+  },
+  'electricity-report-mode': el => { electricityReportState().mode = el.dataset.mode; rerender(); },
+  'electricity-report-month': el => {
+    Object.assign(electricityReportState(), { month: el.dataset.ym, mode: 'month' });
+    rerender();
+  },
   'money-recur-settings': () => {
     (ui.money.folds ||= new Map()).set('setup-recur', true);
     window.addEventListener('hashchange', () => {
@@ -10269,6 +10506,13 @@ async function onChange(e) {
     history.page = 0;
     $('#journal-history-results').innerHTML = journalHistoryRows();
   }
+  else if (k === 'electricity-report' && v) {
+    const key = el.dataset.k;
+    if ((key === 'month' && v <= ymOf(ix.today)) || (key !== 'month' && v <= ix.today)) {
+      electricityReportState()[key] = v;
+    }
+    rerender();
+  }
   else if (k === 'money-from' || k === 'money-to') { if (v) { ui.money[k === 'money-from' ? 'from' : 'to'] = v; ui.money.per = ''; rerender(); } }
   else if (k === 'money-acc') { ui.money.acc = v; rerender(); }
   else if (k === 'money-catx' || k === 'money-catg') { const U = ui.money, L = moneyCatList(), cur = new Set(U.cats || L.map(c => c.id));
@@ -10294,7 +10538,7 @@ async function onChange(e) {
   else if (k === 'finacccash') { const A = finS(db).accounts[+el.dataset.i]; if (!A) return; A.cash = !!v; render.keepScroll = true; persist('Сохранено'); }
   else if (k === 'finacc') { const A = finS(db).accounts[+el.dataset.i]; const nn = String(v).trim(); if (!A || !nn) { rerender(); return; } A.name = nn; render.keepScroll = true; persist('Сохранено'); }
   else if (k === 'finrec') { const r = finS(db).recur[+el.dataset.i]; if (!r) return; const kk = el.dataset.k;
-    r[kk] = kk === 'amount' ? Math.max(0, Math.round(+v || 0)) : kk === 'day' ? Math.min(31, Math.max(1, Math.round(+v || 1))) : kk === 'off' || kk === 'ahead' ? !!v : v; render.keepScroll = true; persist('Сохранено'); }
+    r[kk] = kk === 'amount' ? Math.max(0, Math.round(+v || 0)) : kk === 'day' ? Math.min(31, Math.max(1, Math.round(+v || 1))) : ['off', 'ahead', 'estimated'].includes(kk) ? !!v : v; render.keepScroll = true; persist('Сохранено'); }
 }
 function safeChange(e) { try { const r = onChange(e); if (r && typeof r.catch === 'function') r.catch(showError); } catch (err) { showError(err); } }
 function showError(err) { console.error(err); notice('Ошибка: ' + (err && err.message || err) + '\nДействие не выполнено. Если повторяется — сохраните копию данных и опишите, что нажимали.'); }
