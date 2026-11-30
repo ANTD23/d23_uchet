@@ -6660,6 +6660,8 @@ function vMoneyOps() {
   const head = moneyPeriod(U);
   const rows = moneyFiltered(U);
   const inn = rows.filter(x => x.kind === 'in').reduce((n, x) => n + x.amount, 0), out = rows.filter(x => x.kind === 'out' || x.kind === 'refund').reduce((n, x) => n + x.amount, 0);
+  const net = Math.round(inn - out);
+  const netStat = U.kind === 'all' ? `<div class="stat"><b${net ? ` style="color:var(--${net > 0 ? 'ok' : 'bad'})"` : ''}>${net > 0 ? '+' : net < 0 ? '−' : ''}${rub(Math.abs(net))}</b><span class="small muted">Итого</span></div>` : '';
   const noAcc = rows.filter(x => (x.kind === 'in' || x.kind === 'out') && x.src !== 'ref' && !x.acc).length;
   return `${moneyFold("ops-filters", 'Фильтры операций', false, "no-print")}${head}
   <div class="row" style="margin-top:10px"><div class="seg">${[['all', 'Все'], ['in', 'Доходы'], ['out', 'Расходы'], ['move', 'Переводы']].map(([k, l]) => `<button data-act="money-kind" data-k="${k}" class="${U.kind === k ? 'on' : ''}">${l}</button>`).join('')}</div>
@@ -6667,7 +6669,7 @@ function vMoneyOps() {
   ${moneyCatMenu(U)}
   <input type="search" class="srch-b" placeholder="Поиск: фамилия, примечание" data-change="money-q" value="${h(U.q)}" style="flex:1;min-width:250px"><span class="row" style="gap:8px;flex-wrap:nowrap"><button class="btn" data-act="money-csv" data-fmt="xlsx">В Excel</button><button class="btn" data-act="money-csv">CSV</button></span></div></div></details>
   ${U.acc === '' && noAcc ? `<div class="banner no-print"><div class="spacer">Без способа оплаты: ${noAcc}. Откройте каждую и выберите или укажите всем показанным сразу:</div>${F.accounts.map(A => `<button class="btn sm" data-act="acc-bulk" data-acc="${h(A.id)}">${h(A.name)}</button>`).join('')}</div>` : ''}
-  ${moneyFold("ops-total", 'Итоги по фильтрам', false, "")}<div class="stats"><div class="stat"><b style="color:var(--ok)">+${rubN(inn)}</b><span class="small muted">поступило</span></div><div class="stat"><b style="color:var(--bad)">−${rubN(out)}</b><span class="small muted">выплачено</span></div><div class="stat"><b>${rows.length}</b><span class="small muted">операций</span></div></div>
+  ${moneyFold("ops-total", 'Итоги по фильтрам', false, "")}<div class="stats"><div class="stat"><b style="color:var(--ok)">+${rubN(inn)}</b><span class="small muted">поступило</span></div><div class="stat"><b style="color:var(--bad)">−${rubN(out)}</b><span class="small muted">выплачено</span></div>${netStat}<div class="stat"><b>${rows.length}</b><span class="small muted">операций</span></div></div>
   <p class="small muted" style="margin-top:8px">Здесь — движение денег по дням: возврат при отказе — отдельной строкой в день выплаты. Оплаты абонементов попадают сюда сами; открываются кликом.</p></div></details>
   ${moneyFold("ops-list", 'Операции · ' + rows.length, true, "flat")}<div class="show-m"><ul class="list">${rows.map(x => moneyRowHTML(x, true)).join('') || '<li class="empty">Нет операций</li>'}</ul></div>
   <div class="scroll hide-m"><table class="t"><thead><tr><th>Дата</th><th>Статья</th><th>Счёт</th><th class="r">Сумма, ₽</th><th></th></tr></thead><tbody>${rows.map(x => moneyRowHTML(x, false)).join('') || '<tr><td colspan="5" class="empty">Нет операций</td></tr>'}</tbody></table></div></div></details>`;
@@ -7550,7 +7552,7 @@ async function exportData(newDir) {
 }
 /* 24.10.2026: «Поделиться копией» — системное меню телефона (Яндекс Диск, Telegram, почта…). Android отправляет только «простые» типы файлов,
    поэтому там копия уходит как «…json.txt» — внутри тот же JSON, программа её загружает так же */
-const APP_VER = '30.11.2026 (v222)';   // показывается в «Данные» и на экране PIN — чтобы видеть, обновилась ли программа
+const APP_VER = '30.11.2026 (v223)';   // показывается в «Данные» и на экране PIN — чтобы видеть, обновилась ли программа
 function canShareFiles() { try { return !!(navigator.share && navigator.canShare && navigator.canShare({ files: [new File(['{}'], 'x.txt', { type: 'text/plain' })] })); } catch (e) { return false; } }
 async function shareCopy() {
   const json = await exportPayload(), name = copyName(false), android = /Android/i.test(navigator.userAgent);
