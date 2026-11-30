@@ -262,6 +262,9 @@ table.t tr.pend:hover td,table.t tr.rem1:hover td,table.t tr.rem2:hover td{filte
 .mk[data-m="б"].on{background:var(--sick-fill)}
 .mk[data-m="о"].on{background:var(--cancel-fill)}
 .cell-m.m-o-charge{background:var(--cancel-fill);color:#fff;font-weight:750;letter-spacing:-.04em;font-size:.78rem}
+.cancel-note{margin:12px 0;padding:10px 12px;border-radius:var(--r-s);background:var(--surface-2)}
+.cancel-note p{margin:4px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.journal-cancel-note{white-space:normal;overflow-wrap:anywhere}
 .mk[data-m="с"].on{background:var(--comp-fill)}
 .mk[data-m="+"].on.debt{background:var(--bad-fill)}
 .dt-wrap{display:flex;gap:6px;align-items:center} .dt-wrap input{flex:1;min-width:0} .dt-clr{flex:none;min-width:44px;padding:0 10px}
@@ -4585,7 +4588,7 @@ function journalHistoryRows() {
   const page = sessions.slice(start, start + pageSize);
   const rows = page.map(s => {
     const v = Object.values(s.marks), c = m => v.filter(x => x === m).length;
-    return `<li class="click" data-go="#session/${s.id}"><div class="who"><b>${D.ru(s.date)}, ${DOW[D.dow(s.date)]} — ${h(s.group || 'без группы')}</b><span class="small">был ${c('+')} · не был ${c('н')}${c('б') ? ' · болел ' + c('б') : ''}${s.cancelCharge ? ' · отменено без продления' : c('о') ? ' · отменено' : ''}</span></div>${!s.group ? '<span class="chip warn">нет группы</span>' : offSchedule(s) ? '<span class="chip warn" title="В этот день недели у группы нет занятий по расписанию">не по расписанию</span>' : ''}</li>`;
+    return `<li class="click" data-go="#session/${s.id}"><div class="who"><b>${D.ru(s.date)}, ${DOW[D.dow(s.date)]} — ${h(s.group || 'без группы')}</b><span class="small">${s.cancelCharge ? 'Отменено без продления' : `был ${c('+')} · не был ${c('н')}${c('б') ? ' · болел ' + c('б') : ''}${c('о') ? ' · отменено' : ''}`}</span>${s.cancelCharge && s.cancelNote ? `<span class="small journal-cancel-note">${h(s.cancelNote)}</span>` : ''}</div>${!s.group ? '<span class="chip warn">нет группы</span>' : offSchedule(s) ? '<span class="chip warn" title="В этот день недели у группы нет занятий по расписанию">не по расписанию</span>' : ''}</li>`;
   }).join('');
   const pager = lastPage ? `<div class="row" style="padding:10px 16px">
     <button class="btn sm" data-act="journal-page" data-step="-1" ${history.page === 0 ? 'disabled' : ''}>Назад</button>
@@ -4827,10 +4830,35 @@ function vChargedCancellation(s) {
     <h1>${D.ru(s.date)}, ${DOW_FULL[D.dow(s.date)]}</h1><p class="muted">${h(s.group)}</p></div></div>
     <div class="card"><div class="row"><span class="cell-m m-o-charge">${CANCEL_CHARGED}</span><h2 style="margin:0">Отменено без продления</h2></div>
     <p class="small">Занятие учитывается по действующим групповым абонементам. Отметка обозначает отмену.</p>
-    <div class="row no-print"><button class="btn" data-act="cancel-undo" data-id="${h(s.id)}">Снять отмену занятия</button>
+    ${s.cancelNote ? `<div class="cancel-note"><b>Причина отмены</b><p>${h(s.cancelNote)}</p></div>` : ''}
+    <div class="row no-print"><button class="btn" data-act="cancel-note" data-id="${h(s.id)}">${s.cancelNote ? 'Изменить причину' : 'Добавить причину'}</button>
+    <button class="btn" data-act="cancel-undo" data-id="${h(s.id)}">Снять отмену занятия</button>
     <a class="btn" href="#today">Готово</a></div></div>
     ${members.length ? `<div class="card flat"><ul class="list">${members.map(a =>
       `<li><span class="who"><b>${h(shortName(a))}</b></span><span class="cell-m m-o-charge" title="Отменено без продления">${CANCEL_CHARGED}</span></li>`).join('')}</ul></div>` : ''}`;
+}
+
+function openCancellationNote(s) {
+  const editing = !!s.cancelCharge;
+  const title = editing ? 'Примечание к отмене' : 'Отменить без продления';
+  modal(title, `<p class="small muted">${h(s.group)} · ${D.ru(s.date)}</p>
+    ${editing ? '' : '<p>Одно занятие будет учтено по действующим групповым абонементам.</p>'}
+    <label class="f"><span>Причина отмены</span><textarea name="cancelNote" rows="3" placeholder="Например, погодные условия">${h(s.cancelNote || '')}</textarea></label>`, {
+    submit: editing ? 'Сохранить' : 'Отменить без продления',
+    onSubmit(fd) {
+      if (!editing) {
+        s.beforeCancelMarks = s.marks;
+        s.marks = Object.fromEntries(sessionMembers(s).map(a => [a.id, CANCEL_CHARGED]));
+        s.cancelCharge = true;
+        if (ui.unmarkedSession === s.id) ui.unmarkedSession = '';
+      }
+      const note = String(fd.cancelNote || '').trim();
+      if (note) s.cancelNote = note;
+      else delete s.cancelNote;
+      render.keepScroll = true;
+      persist(editing ? 'Примечание сохранено' : 'Занятие отменено без продления');
+    }
+  });
 }
 
 function vSession(sid) {
@@ -7873,7 +7901,7 @@ async function exportData(newDir) {
 }
 /* 24.10.2026: «Поделиться копией» — системное меню телефона (Яндекс Диск, Telegram, почта…). Android отправляет только «простые» типы файлов,
    поэтому там копия уходит как «…json.txt» — внутри тот же JSON, программа её загружает так же */
-const APP_VER = '30.11.2026 (v230)';   // показывается в «Данные» и на экране PIN — чтобы видеть, обновилась ли программа
+const APP_VER = '30.11.2026 (v231)';   // показывается в «Данные» и на экране PIN — чтобы видеть, обновилась ли программа
 function canShareFiles() { try { return !!(navigator.share && navigator.canShare && navigator.canShare({ files: [new File(['{}'], 'x.txt', { type: 'text/plain' })] })); } catch (e) { return false; } }
 async function shareCopy() {
   const json = await exportPayload(), name = copyName(false), android = /Android/i.test(navigator.userAgent);
@@ -9233,16 +9261,13 @@ const ACT = {
     const p = db.subs.find(x => x.id === el.dataset.sub);
     if (p) undoEndNotice(p, el.dataset.type);
   },
-  'cancel-charge': async el => {
+  'cancel-charge': el => {
     const s = db.sessions.find(x => x.id === el.dataset.id);
-    if (!s?.group || s.cancelCharge) return;
-    const text = 'Отменить занятие группы «' + s.group + '» без продления? Одно занятие будет учтено по действующим групповым абонементам.';
-    if (!await ask(text, { ok: 'Отменить без продления' })) return;
-    s.beforeCancelMarks = s.marks;
-    s.marks = Object.fromEntries(sessionMembers(s).map(a => [a.id, CANCEL_CHARGED]));
-    s.cancelCharge = true;
-    if (ui.unmarkedSession === s.id) ui.unmarkedSession = '';
-    render.keepScroll = true; persist('Занятие отменено без продления');
+    if (s?.group && !s.cancelCharge) openCancellationNote(s);
+  },
+  'cancel-note': el => {
+    const s = db.sessions.find(x => x.id === el.dataset.id);
+    if (s?.cancelCharge) openCancellationNote(s);
   },
   'cancel-undo': async el => {
     const s = db.sessions.find(x => x.id === el.dataset.id); if (!s) return;
@@ -9251,6 +9276,7 @@ const ACT = {
       s.marks = s.beforeCancelMarks || {};
       delete s.beforeCancelMarks;
       delete s.cancelCharge;
+      delete s.cancelNote;
     } else {
       if (!await ask('Снять отмену занятия? Отметки «о» уберутся у всех, клетки станут пустыми — поставьте «+», «н» или «б».')) return;
       for (const k of Object.keys(s.marks)) if (s.marks[k] === 'о') delete s.marks[k];
