@@ -2523,51 +2523,81 @@ function sberPdfLines(content) {
   return lines;
 }
 
-function sberPdfColumns(line) {
-  if (!/ДАТА\s+ОПЕРАЦИИ.+КАТЕГОРИЯ.+СУММА\s+В\s+ВАЛЮТЕ\s+СЧ[ЕЁ]ТА/iu.test(line.text)) return null;
-  const category = line.items.find(x => /категория/iu.test(x.text));
-  const amount = line.items.find(x => /сумма/iu.test(x.text));
-  return category && amount && category.x < amount.x ? { category: category.x - 5, amount: amount.x - 5 } : null;
+function sberHeader(text) {
+  return sberText(text.normalize('NFKC').replace(/[\u00ad\u200b-\u200f\u202a-\u202e\u2060\ufeff]/gu, ''))
+    .toLowerCase().replace(/ё/g, 'е');
+}
+
+function sberPdfTable(lines) {
+  for (const [header, line] of lines.entries()) {
+    if (!/дата|операции/u.test(sberHeader(line.text))) continue;
+    const nearby = lines.slice(Math.max(0, header - 3), header + 5)
+      .filter(item => item.y <= line.y + 18 && item.y >= line.y - 24);
+    const items = nearby.flatMap(item => item.items);
+    const category = items.find(item => /^категория(?:\s|$)/u.test(sberHeader(item.text))) ||
+      items.find(item => /^описание операции(?:\s|$)/u.test(sberHeader(item.text)));
+    if (!category) continue;
+    const amount = items.find(item => item.x > category.x && /^сумма(?:\s|$)/u.test(sberHeader(item.text)));
+    if (!amount) continue;
+    const left = sberHeader(sberJoin(items.filter(item => item.x < category.x - 5)));
+    const right = sberHeader(sberJoin(items.filter(item => item.x >= amount.x - 5)));
+    if (/дата(?: и время)? операции/u.test(left) && /сумма в валюте счета/u.test(right)) {
+      return { header, category: category.x - 5, amount: amount.x - 5 };
+    }
+  }
+  return null;
 }
 
 function sberPdfTotals(firstPage) {
-  const head = firstPage.findIndex(line => /итого по операциям за период/iu.test(line.text));
-  if (head < 0) return null;
-  const title = firstPage[head].items.find(x => /итого/iu.test(x.text));
-  const totals = {};
-  for (const line of firstPage.slice(head + 1, head + 12)) {
-    const text = sberJoin(line.items.filter(item => !title || item.x >= title.x - 5));
-    const value = /^(пополнение|зачисление|поступление|списание)\s+(.+)$/iu.exec(text);
-    if (!value) continue;
-    const cents = statementCents(value[2]);
-    if (Number.isSafeInteger(cents)) totals[/списание/iu.test(value[1]) ? 'out' : 'in'] = Math.abs(cents);
+  for (const [index, line] of firstPage.entries()) {
+    const title = line.items.find(item => /^итого(?:\s|$)/u.test(sberHeader(item.text)));
+    if (!title) continue;
+    const block = firstPage.slice(index, index + 14).map(row =>
+      sberHeader(sberJoin(row.items.filter(item => item.x >= title.x - 5))));
+    if (!/итого(?: по операциям)? за период/u.test(block.slice(0, 3).join(' '))) continue;
+    const totals = {};
+    for (const text of block.slice(1)) {
+      const value = /^(пополнени[ея]|зачислени[ея]|поступлени[ея]|списани[ея])(?:\s*[:—–]\s*|\s+)(.+)$/u.exec(text);
+      if (!value) continue;
+      const cents = statementCents(value[2]);
+      if (!Number.isSafeInteger(cents)) continue;
+      const kind = value[1].startsWith('списани') ? 'out' : 'in';
+      if (Number.isSafeInteger(totals[kind]) && totals[kind] !== Math.abs(cents)) return null;
+      totals[kind] = Math.abs(cents);
+    }
+    if (Number.isSafeInteger(totals.in) && Number.isSafeInteger(totals.out)) return totals;
   }
-  return Number.isSafeInteger(totals.in) && Number.isSafeInteger(totals.out) ? totals : null;
+  return null;
 }
 
 function sberPdfRows(pages) {
   const firstPage = pages[0] || [];
   const firstText = firstPage.map(line => line.text).join('\n');
   if (!firstText) throw new Error('В PDF нет текстового слоя. Для скана нужна выписка, скачанная из СберБанк Онлайн, или таблица CSV.');
-  if (!/индивидуальная выписка по плат[её]жному сч[её]ту|выписка по сч[её]ту дебетовой карты/iu.test(firstText) ||
-      !pages.some(lines => lines.some(line => /сбербанк|sberbank/iu.test(line.text)))) {
-    throw new Error('Формат PDF не распознан. Поддерживается текстовая выписка по счёту дебетовой карты из СберБанк Онлайн.');
+  const tables = pages.map(sberPdfTable);
+  const heading = sberHeader(firstText);
+  const totals = sberPdfTotals(firstPage);
+  const hasTable = tables.some(Boolean);
+  const looksLikeStatement = /(?:выписка|отчет) (?:по|о) (?:платежному счету|счету|дебетовой карте|карте)/u.test(heading);
+  if (!hasTable && !looksLikeStatement && !totals) {
+    throw new Error('Формат PDF не распознан. Выберите электронную выписку по счёту дебетовой карты Сбера.');
   }
-  if (!/валюта(?: сч[её]та)?\s+(?:российский рубль|RUB|643)(?:$|\s|[,.])/iu.test(firstText)) {
+  if (!/(?:^|\s)валюта(?: счета)?(?:\s+|\s*[:—–-]\s*)(?:российский рубль|rub|rur|643)(?=$|\s|[.,;])/u.test(heading)) {
     throw new Error('В PDF не удалось подтвердить валюту счёта. Для импорта нужна рублёвая выписка.');
   }
-  const totals = sberPdfTotals(firstPage);
   if (!totals) throw new Error('В PDF не удалось прочитать итоги пополнений и списаний. Загрузите полный файл выписки.');
+  if (!hasTable && (totals.in || totals.out)) {
+    throw new Error('В PDF не удалось определить колонки таблицы операций. Скачайте выписку с расшифровкой операций.');
+  }
   const account = /^номер сч[её]та\s+([\d ]{20,})$/imu.exec(firstText)?.[1]?.replace(/ /g, '');
   const period = new RegExp(`^за период\\s+(${sberDateText})\\s+(?:[—–-]|по)\\s+(${sberDateText})`, 'imu').exec(firstText);
   const from = period ? statementDate(period[1]) : '', to = period ? statementDate(period[2]) : '';
 
   const rows = [];
   for (const [pageIndex, lines] of pages.entries()) {
-    const columns = lines.map(sberPdfColumns);
-    const header = columns.findIndex(Boolean);
-    if (header < 0) continue;
-    const { category, amount } = columns[header];
+    const table = tables[pageIndex];
+    if (!table) continue;
+    const { header, category, amount } = table;
     const page = pageIndex + 1;
     let record = null;
     const flush = () => {
@@ -9446,7 +9476,7 @@ async function exportData(newDir) {
 }
 /* 24.10.2026: «Поделиться копией» — системное меню телефона (Яндекс Диск, Telegram, почта…). Android отправляет только «простые» типы файлов,
    поэтому там копия уходит как «…json.txt» — внутри тот же JSON, программа её загружает так же */
-const APP_VER = '01.12.2026 (v239)';   // показывается в «Данные» и на экране PIN — чтобы видеть, обновилась ли программа
+const APP_VER = '01.12.2026 (v240)';   // показывается в «Данные» и на экране PIN — чтобы видеть, обновилась ли программа
 function canShareFiles() { try { return !!(navigator.share && navigator.canShare && navigator.canShare({ files: [new File(['{}'], 'x.txt', { type: 'text/plain' })] })); } catch (e) { return false; } }
 async function shareCopy() {
   const json = await exportPayload(), name = copyName(false), android = /Android/i.test(navigator.userAgent);
