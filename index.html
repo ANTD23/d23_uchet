@@ -1155,7 +1155,6 @@ details.tdet[open] > summary::after{transform:rotate(-135deg)}
   .club-result-stats .stat{flex:1 1 max-content}
   .club-result-stats .stat b{font-size:1.14rem}
 }
-.ledger-chart-selector{margin-bottom:8px}
 .ledger-report-heading{margin:14px 0 8px}
 .ledger-chart{list-style:none;margin:8px 0;padding:0}
 .ledger-chart li{display:grid;gap:6px;padding:10px 0;border-top:1px solid var(--line)}
@@ -2143,7 +2142,7 @@ function fillTemplate(text, ix, a, extra = {}, subId = null) {
 /* ===== ДЕНЬГИ: счета, статьи, операции, отчёты, налог на профессиональный доход ===== */
 const FIN_DEFAULT = {
   start: '', open: {}, defAcc: 'card', checks: true, orgs: false, rate: 4, rateOrg: 6, deduct: 0, limit: 2400000, before: { year: '', amount: 0 },
-  accounts: [{ id: 'cash', name: 'Наличные' }, { id: 'card', name: 'Карта (СБП)' }],
+  accounts: [{ id: 'cash', name: 'Наличные', cash: true }, { id: 'card', name: 'Карта (СБП)', cash: true }],
   outCats: [
     { id: 'rent', name: 'Аренда спортзала', group: 'Аренда' },
     { id: 'el', name: 'Электроэнергия', group: 'Коммунальные расходы' },
@@ -2158,7 +2157,7 @@ const FIN_DEFAULT = {
     { id: 'trips', name: 'Турниры и выезды', group: 'Турниры' },
     { id: 'tax', name: 'Налог на профессиональный доход', group: 'Налог', sys: 1 },
     { id: 'other', name: 'Прочие расходы', group: 'Прочее' },
-    { id: 'own', name: 'Взято на личные нужды', group: 'Личные средства', sys: 1, nonop: 1 },
+    { id: 'own', name: 'Вывод владельцу', group: 'Расчёты с владельцем', sys: 1, nonop: 1 },
   ],
   inCats: [
     { id: 'tourn', name: 'Турнирные взносы', tax: 1 },
@@ -2167,42 +2166,110 @@ const FIN_DEFAULT = {
     { id: 'personal', name: 'Индивидуальные тренировки', tax: 1 },
     { id: 'camp', name: 'Сборы и мероприятия', tax: 1 },
     { id: 'misc', name: 'Прочие доходы', tax: 1 },
-    { id: 'own', name: 'Вложено из личных средств', sys: 1, nonop: 1 },
+    { id: 'own', name: 'Вклад владельца', sys: 1, nonop: 1 },
   ],
   coaches: [], recur: [], electricity: {},
 };
 const FIN_AUTO = { _sub: 'Абонементы', _one: 'Разовые посещения', _ref: 'Возвраты по оплатам до начала программы' };
-const PERSONAL_CATEGORIES = {
-  inCats: [
-    { id: 'pers_salary', name: 'Зарплата' },
-    { id: 'pers_extra', name: 'Прочие личные поступления' }
-  ],
-  outCats: [
-    { id: 'pers_food', name: 'Продукты и кафе' },
-    { id: 'pers_home', name: 'Жильё и коммунальные услуги' },
-    { id: 'pers_transport', name: 'Транспорт' },
-    { id: 'pers_health', name: 'Здоровье' },
-    { id: 'pers_leisure', name: 'Отдых и покупки' },
-    { id: 'pers_other', name: 'Прочие личные расходы' }
-  ]
-};
-const MONEY_SCOPES = [['club', 'Клуб'], ['personal', 'Личное'], ['all', 'Вместе']];
-const FUNDING_LABELS = { intoClub: 'Вклад владельца', fromClub: 'Вывод владельцу' };
-
-function moneyScopeOf(item) { return item.scope === 'personal' ? 'personal' : 'club'; }
-function movementScope(item, scope) {
-  return scope === 'all' || moneyScopeOf(item) === scope || (item.kind === 'move' && !!FUNDING_LABELS[item.funding]);
-}
 function ledgerCents(value) {
   return Math.sign(+value || 0) * Math.round((Math.abs(+value || 0) + Number.EPSILON) * 100);
 }
-function cashTotals(rows) {
+function cashTotals(rows, through = '') {
   let inCents = 0, outCents = 0;
   for (const row of rows) {
+    if (row.ownerPaid || (through && row.date > through)) continue;
     if (row.kind === 'in') inCents += ledgerCents(row.amount);
     if (row.kind === 'out' || row.kind === 'refund') outCents += ledgerCents(row.amount);
   }
   return { incoming: inCents / 100, outgoing: outCents / 100, net: (inCents - outCents) / 100 };
+}
+
+function statementSlotParts(slot) {
+  if (!slot) return null;
+  try {
+    const parts = JSON.parse(JSON.parse(slot)[0]);
+    return Array.isArray(parts) ? parts : null;
+  } catch { return null; }
+}
+
+function migrateClubFinances(d, settings) {
+  const personalIn = new Set(settings.inCats.filter(cat => cat.scope === 'personal').map(cat => cat.id));
+  const personalOut = new Set(settings.outCats.filter(cat => cat.scope === 'personal').map(cat => cat.id));
+  const isPersonal = (entry, kind = entry.kind) => entry.scope === 'personal' ||
+    (kind === 'in' && personalIn.has(entry.cat)) || (kind === 'out' && personalOut.has(entry.cat));
+  const removed = new Set(), ownerMoves = new Map();
+  const affectedAccounts = new Map();
+  const mark = (account, date) => {
+    if (!account || !date || date < settings.start) return;
+    const previous = affectedAccounts.get(account);
+    if (!previous || date < previous) affectedAccounts.set(account, date);
+  };
+
+  d.ops = d.ops.filter(entry => {
+    const deposit = entry.kind === 'move' && entry.funding === 'intoClub';
+    const withdrawal = entry.kind === 'move' && entry.funding === 'fromClub';
+    if (deposit || withdrawal) {
+      ownerMoves.set(entry.id, { leg: deposit ? 'to' : 'from', entry });
+      mark(deposit ? entry.acc : entry.to, entry.date);
+      if (deposit) entry.acc = entry.to;
+      entry.kind = deposit ? 'in' : 'out';
+      entry.cat = 'own';
+      delete entry.to;
+    } else if (isPersonal(entry)) {
+      removed.add(entry.id);
+      mark(entry.acc, entry.date);
+      if (entry.kind === 'move') mark(entry.to, entry.date);
+      if (entry.refund) mark(entry.refundAcc || entry.acc, entry.refundAt);
+      return false;
+    }
+    delete entry.scope;
+    delete entry.funding;
+    return true;
+  });
+
+  for (const reconciliation of settings.reconciliations) {
+    const changedFrom = affectedAccounts.get(reconciliation.acc);
+    if (changedFrom && reconciliation.date >= changedFrom) reconciliation.priorMixedBalance = true;
+  }
+
+  if (removed.size || ownerMoves.size) {
+    settings.statementLines = settings.statementLines.filter(line => {
+      const parts = statementSlotParts(line.slot);
+      if (parts?.[0] !== 'op') return true;
+      const [, id, leg] = parts;
+      if (removed.has(id)) return false;
+      const move = ownerMoves.get(id);
+      if (!move) return true;
+      if (leg !== move.leg || line.acc !== move.entry.acc) return false;
+      const posting = statementLegs([{ ...move.entry, src: 'op' }], line.acc).find(x => x.leg === 'direct');
+      if (!posting) return false;
+      line.slot = posting.slot;
+      return true;
+    });
+  }
+
+  settings.inCats = settings.inCats.filter(cat => !personalIn.has(cat.id));
+  settings.outCats = settings.outCats.filter(cat => !personalOut.has(cat.id));
+  for (const cat of [...settings.inCats, ...settings.outCats]) delete cat.scope;
+  const income = settings.inCats.find(cat => cat.id === 'own');
+  const expense = settings.outCats.find(cat => cat.id === 'own');
+  if (income?.name === 'Вложено из личных средств') income.name = 'Вклад владельца';
+  if (expense?.name === 'Взято на личные нужды') expense.name = 'Вывод владельцу';
+  if (expense?.group === 'Личные средства') expense.group = 'Расчёты с владельцем';
+
+  const cashPlans = new Set(settings.cashPlans.filter(entry => isPersonal(entry)).map(entry => entry.id));
+  const recurring = new Set(settings.recur.filter(entry => isPersonal(entry, 'out')).map(entry => entry.id));
+  if (cashPlans.size) settings.cashPlans = settings.cashPlans.filter(entry => !cashPlans.has(entry.id));
+  if (recurring.size) settings.recur = settings.recur.filter(entry => !recurring.has(entry.id));
+  if (cashPlans.size || recurring.size) for (const entry of d.ops) {
+    if (cashPlans.has(entry.cashPlan)) { delete entry.cashPlan; delete entry.cashPlanFull; }
+    if (recurring.has(entry.rec)) { delete entry.rec; delete entry.recSettlement; }
+  }
+  for (const plan of Object.values(settings.clubMonthlyPlans)) {
+    if (plan?.values) for (const id of personalOut) delete plan.values[id];
+  }
+  delete settings.personalBudgets;
+  delete settings.personalCatsInit;
 }
 
 function normFin(d) {                              // настройки денег: недостающее — по умолчанию, своё не трогаем
@@ -2211,10 +2278,12 @@ function normFin(d) {                              // настройки ден�
   if (!F.open || typeof F.open !== 'object') F.open = {};
   if (!F.electricity || typeof F.electricity !== 'object' || Array.isArray(F.electricity)) F.electricity = {};
   if (!F.before || typeof F.before !== 'object') F.before = { year: '', amount: 0 };
-  for (const [k, sys] of [['outCats', ['salary', 'tax', 'own']], ['inCats', ['own']]])   // служебные статьи нужны программе
-    for (const id of sys) if (!F[k].some(c => c.id === id)) F[k].push({ ...FIN_DEFAULT[k].find(c => c.id === id) });
   if (!F.accounts.length) F.accounts = JSON.parse(JSON.stringify(FIN_DEFAULT.accounts));
-  for (const A of F.accounts) if (A.cash === undefined) A.cash = A.id === 'cash';   // наличные: чек — сразу при оплате
+  for (const A of F.accounts) {
+    if (!F.checkDeadlineMigrated && A.id === 'card' && A.name === 'Карта (СБП)') A.cash = true;
+    if (A.cash === undefined) A.cash = A.id === 'cash';
+  }
+  F.checkDeadlineMigrated = true;
   if (!F.accounts.some(a => a.id === F.defAcc)) F.defAcc = F.accounts[0].id;
   if (!F.coachInit) { if (!F.coaches.length && d.settings.coachSecond) F.coaches.push({ id: 'c1', name: d.settings.coachSecond, groups: [], fixed: 0, perSession: 0, pct: 0, from: '', to: '' }); F.coachInit = true; }
   if (!Array.isArray(d.ops)) d.ops = [];
@@ -2222,15 +2291,12 @@ function normFin(d) {                              // настройки ден�
   if (!Array.isArray(F.cashPlans)) F.cashPlans = [];
   if (!Array.isArray(F.statementLines)) F.statementLines = [];
   else F.statementLines = F.statementLines.filter(x => x && typeof x.acc === 'string' && typeof x.signature === 'string');
-  for (const key of ['clubMonthlyPlans', 'clubResultArchive', 'clubResultRefunds', 'personalBudgets']) {
+  for (const key of ['clubMonthlyPlans', 'clubResultArchive', 'clubResultRefunds']) {
     if (!F[key] || typeof F[key] !== 'object' || Array.isArray(F[key])) F[key] = {};
   }
-  if (!F.personalCatsInit) {
-    for (const [key, cats] of Object.entries(PERSONAL_CATEGORIES)) {
-      for (const cat of cats) if (!F[key].some(existing => existing.id === cat.id)) F[key].push({ ...cat, scope: 'personal' });
-    }
-    F.personalCatsInit = true;
-  }
+  migrateClubFinances(d, F);
+  for (const [k, sys] of [['outCats', ['salary', 'tax', 'own']], ['inCats', ['own']]])   // служебные статьи нужны программе
+    for (const id of sys) if (!F[k].some(c => c.id === id)) F[k].push({ ...FIN_DEFAULT[k].find(c => c.id === id) });
   if (!F.perMig) {                                 // 23.10.2026: «за октябрь» в примечании расхода → «За месяц» (если месяц соседний с датой оплаты)
     const MN = ['январ', 'феврал', 'март', 'апрел', 'ма[йя]', 'июн', 'июл', 'август', 'сентябр', 'октябр', 'ноябр', 'декабр'];
     for (const o of d.ops) {
@@ -2261,91 +2327,188 @@ function finCat(d, kind, id) {                     // { name, group, nonop, tax 
 }
 /* возврат при отказе по каждому абонементу: subId → { sum, paidAt, acc }; сумма, изменённая вручную, делится пропорционально расчёту */
 function refundShares(d) {
-  const m = new Map();
-  m.extra = [];                                    // часть возврата, которую не к чему отнести (возврат сверх оплат)
-  m.events = [];
-  for (const a of d.athletes) for (const R of [...(a.refundsPast || []), a.refund].filter(Boolean)) {   // 13.11.2026: и прежние отказы вернувшегося из архива
-    const L = R.lines || []; if (!(+R.sum > 0)) continue;
-    const subs = d.subs.filter(p => p.athleteId === a.id && !p.pending && +p.amount > 0).sort((x, y) => (x.payDate || '').localeCompare(y.payDate || '')), used = new Set(), calc = +R.calcSum || L.reduce((n, x) => n + (+x.sum || 0), 0);
-    let rest = Math.round(+R.sum);
-    const put = (p, v) => { const cur = m.get(p.id), room = (+p.amount || 0) - (cur ? cur.sum : 0); v = Math.min(v, room); if (v <= 0) return 0;
-      m.set(p.id, { sum: (cur ? cur.sum : 0) + v, paidAt: R.paidAt || '', acc: R.acc || p.acc || '' });
-      m.events.push({ aid: a.id, sub: p.id, amount: v, date: R.date || R.paidAt || '', paidAt: R.paidAt || '' });
-      return v;
-    };
-    L.forEach((x, i) => {
-      const p = subs.find(q => !used.has(q.id) && (x.sub ? q.id === x.sub : (q.payDate || '') === x.pay && (+q.amount || 0) === +x.amount && (+q.count || 0) === +x.count)); if (!p) return;
-      used.add(p.id);
-      const v = i === L.length - 1 ? rest : Math.min(rest, calc ? Math.round(+R.sum * (+x.sum || 0) / calc) : 0);
-      rest -= put(p, v);
-    });
-    for (const p of subs.filter(q => used.has(q.id)).reverse()) { if (rest <= 0) break; rest -= put(p, rest); }   // нераспределённое — только на абонементы из расчёта
-    if (rest > 0) {
-      m.extra.push({ aid: a.id, sum: rest, paidAt: R.paidAt || '', acc: R.acc || '' });
-      m.events.push({ aid: a.id, sub: '', amount: rest, date: R.date || R.paidAt || '', paidAt: R.paidAt || '' });
+  const shares = new Map();
+  shares.extra = [];
+  shares.events = [];
+  for (const a of d.athletes) {
+    const refunds = [...(a.refundsPast || []), a.refund];
+    if (!refunds.some(r => r?.sum > 0)) continue;
+    const subs = d.subs.filter(p => p.athleteId === a.id && !p.pending && +p.amount > 0)
+      .sort((x, y) => (x.payDate || '').localeCompare(y.payDate || ''));
+    for (const [index, refund] of refunds.entries()) {
+      const total = ledgerCents(refund?.sum);
+      if (total <= 0) continue;
+      const lines = refund.lines || [], used = new Set();
+      const calculated = +refund.calcSum || lines.reduce((sum, line) => sum + (+line.sum || 0), 0);
+      const event = { aid: a.id, key: a.id + ':' + index, index, date: refund.date || refund.paidAt || '', paidAt: refund.paidAt || '' };
+      let remaining = total;
+      const allocate = (sub, requested) => {
+        const share = shares.get(sub.id) || { cents: 0, sum: 0, payments: [], paidAt: '', acc: '' };
+        const cents = Math.min(requested, ledgerCents(sub.amount) - share.cents);
+        if (cents <= 0) return 0;
+        const amount = cents / 100, acc = refund.acc || sub.acc || '';
+        share.cents += cents;
+        share.sum = share.cents / 100;
+        if (event.paidAt) {
+          share.payments.push({ key: event.key, index, date: event.paidAt, acc, amount });
+          if (event.paidAt >= share.paidAt) { share.paidAt = event.paidAt; share.acc = acc; }
+        }
+        shares.set(sub.id, share);
+        shares.events.push({ ...event, sub: sub.id, amount, acc });
+        return cents;
+      };
+      lines.forEach((line, i) => {
+        const sub = subs.find(p => !used.has(p.id) && (line.sub ? p.id === line.sub :
+          (p.payDate || '') === line.pay && +p.amount === +line.amount && +p.count === +line.count));
+        if (!sub) return;
+        used.add(sub.id);
+        const part = i === lines.length - 1 ? remaining : Math.min(remaining, calculated ? Math.round(total * (+line.sum || 0) / calculated) : 0);
+        remaining -= allocate(sub, part);
+      });
+      for (const sub of subs.filter(p => used.has(p.id)).reverse()) {
+        if (remaining <= 0) break;
+        remaining -= allocate(sub, remaining);
+      }
+      if (remaining > 0) {
+        const amount = remaining / 100, acc = refund.acc || '';
+        shares.extra.push({ ...event, sum: amount, acc });
+        shares.events.push({ ...event, sub: '', amount, acc });
+      }
     }
   }
-  return m;
+  return shares;
+}
+
+function moneyRefundPayments(item) {
+  if (Array.isArray(item.refundPayments)) return item.refundPayments;
+  return item.refund > 0 && item.refundAt ? [{ date: item.refundAt, acc: item.refundAcc || item.acc || '', amount: item.refund }] : [];
+}
+
+function paidRefund(item, asOf) {
+  return moneyRefundPayments(item).reduce((sum, p) => sum + (p.date && (!asOf || p.date <= asOf) ? ledgerCents(p.amount) : 0), 0) / 100;
+}
+
+function refundCashRows(items) {
+  const rows = [], grouped = new Map();
+  const add = (item, payment, leg) => {
+    const { key, index, date, acc, amount } = payment;
+    if (!date || !(amount > 0)) return;
+    const row = { ...item, date, acc, cat: '_ref', kind: 'refund', amount, tax: false, check: '', refund: 0, refundIndex: index, cashLeg: leg };
+    if (!key) { rows.push(row); return; }
+    const group = JSON.stringify([key, date, acc]);
+    const current = grouped.get(group);
+    if (!current) { grouped.set(group, row); rows.push(row); return; }
+    current.amount = (ledgerCents(current.amount) + ledgerCents(amount)) / 100;
+    current.src = 'ref';
+    current.id = 'refund-group-' + key;
+    current.cashLeg = 'direct';
+  };
+  for (const item of items) {
+    if (item.refundKey) add(item, { key: item.refundKey, index: item.refundIndex, date: item.date, acc: item.acc, amount: item.amount }, 'direct');
+    for (const payment of moneyRefundPayments(item)) add(item, payment, 'refund');
+  }
+  return rows;
+}
+
+function refundDeadlineRows(d, today) {
+  const rows = [];
+  for (const a of d.athletes) {
+    for (const [index, refund] of [...(a.refundsPast || []), a.refund].entries()) {
+      if (!refund?.date || refund.date > today || refund.paidAt || !(+refund.sum > 0)) continue;
+      rows.push({ id: 'refund-due:' + a.id + ':' + index, kind: 'out', source: 'refund', aid: a.id, refundIndex: index,
+        name: 'Возврат · ' + shortName(a), date: refund.due || '', amount: ledgerCents(refund.sum) / 100, acc: refund.acc || '' });
+    }
+  }
+  return rows;
 }
 /* все движения денег: оплаты абонементов (с начала ведения программы) + операции «Деньги» */
 function moneyItems(d) {
-  const ps = pStartOf(d), ath = new Map(d.athletes.map(a => [a.id, a])), rs = refundShares(d), out = [];
-  const refOut = (aid, sum, paidAt, acc, id) => out.push({ src: 'ref', id, aid, date: paidAt, kind: 'out', cat: '_ref', amount: sum, refund: 0, refundAt: '', refundAcc: '', acc: acc || '', to: '', payer: '', check: '', group: '', coach: '', period: '', rec: '', note: '', tax: false, nonop: false });
+  const ps = pStartOf(d), athletes = new Map(d.athletes.map(a => [a.id, a])), refunds = refundShares(d), items = [];
+  const separateRefund = (aid, payment, id) => items.push({
+    src: 'ref', id, aid, date: payment.date, kind: 'out', cat: '_ref', amount: payment.amount,
+    refund: 0, acc: payment.acc || '', tax: false, nonop: false, refundKey: payment.key, refundIndex: payment.index
+  });
   for (const p of d.subs) {
     if (p.pending || !p.payDate || !(+p.amount > 0)) continue;
-    const a = ath.get(p.athleteId), r = rs.get(p.id);
-    if (p.payDate < ps) { if (r && r.paidAt) refOut(p.athleteId, r.sum, r.paidAt, r.acc, 'ref-' + p.id); continue; }   // оплата до программы: доход не считаем, но выплаченный возврат уменьшает деньги
-    out.push({ src: 'sub', id: p.id, aid: p.athleteId, date: p.payDate, kind: 'in', cat: (+p.count || 0) <= 1 ? '_one' : '_sub', amount: +p.amount, refund: r ? r.sum : 0, refundAt: r ? r.paidAt : '', refundAcc: r ? r.acc : '',
+    const a = athletes.get(p.athleteId), payments = refunds.get(p.id)?.payments || [];
+    if (p.payDate < ps) {
+      for (const payment of payments) separateRefund(p.athleteId, payment, 'ref-' + p.id);
+      continue;
+    }
+    items.push({ src: 'sub', id: p.id, aid: p.athleteId, date: p.payDate, kind: 'in', cat: (+p.count || 0) <= 1 ? '_one' : '_sub',
+      amount: ledgerCents(p.amount) / 100, refund: payments.reduce((n, x) => n + ledgerCents(x.amount), 0) / 100, refundPayments: payments,
       acc: p.acc || '', payer: p.payer || '', check: p.check || '', group: p.onlyGroup || (a ? groupOn(a, p.payDate) : '') || '', tax: true, note: '' });
   }
-  for (const x of rs.extra) if (x.paidAt) refOut(x.aid, x.sum, x.paidAt, x.acc, 'ref-' + x.aid);
+  for (const x of refunds.extra) if (x.paidAt) separateRefund(x.aid, { ...x, date: x.paidAt, amount: x.sum }, 'ref-' + x.aid);
   for (const o of d.ops || []) {
+    if (o.scope === 'personal') continue;
     const c = finCat(d, o.kind, o.cat);
-    out.push({ src: 'op', id: o.id, aid: o.aid || '', date: o.date || '', kind: o.kind, scope: moneyScopeOf(o), funding: o.funding || '', ownerPaid: !!o.ownerPaid, cat: o.cat || '', amount: +o.amount || 0, refund: +o.refund || 0, refundAt: o.refundAt || '', refundAcc: o.refundAcc || o.acc || '',
-      acc: o.acc || '', to: o.to || '', payer: o.payer || '', check: o.check || '', group: o.group || '', coach: o.coach || '', period: o.period || '', rec: o.rec || '', recSettlement: o.recSettlement, cashPlan: o.cashPlan, cashPlanFull: o.cashPlanFull, electricitySettlement: o.electricitySettlement, note: o.note || '', anon: !!o.anon, managementArchived: !!o.managementArchived,
-      tax: o.kind === 'in' && moneyScopeOf(o) === 'club' && !c.nonop && !!c.tax && o.noCheck !== 'notax', nonop: !!c.nonop, noCheck: o.kind === 'in' && o.noCheck || '' });   // №37: «чек не нужен»
+    items.push({ src: 'op', id: o.id, aid: o.aid || '', date: o.date || '', kind: o.kind, ownerPaid: !!o.ownerPaid, cat: o.cat || '', amount: ledgerCents(o.amount) / 100,
+      refund: ledgerCents(o.refund) / 100, refundAt: o.refundAt || '', refundAcc: o.refundAcc || o.acc || '', refundPayments: o.refundPayments, refundKey: o.refundKey,
+      acc: o.acc || '', to: o.to || '', payer: o.payer || '', check: o.check || '', group: o.group || '', coach: o.coach || '', period: o.period || '', rec: o.rec || '',
+      recSettlement: o.recSettlement, cashPlan: o.cashPlan, cashPlanFull: o.cashPlanFull, electricitySettlement: o.electricitySettlement, note: o.note || '',
+      anon: !!o.anon, managementArchived: !!o.managementArchived,
+      tax: o.kind === 'in' && !c.nonop && !!c.tax && o.noCheck !== 'notax', nonop: !!c.nonop,
+      noCheck: o.kind === 'in' && o.noCheck || '' });
   }
-  return out.sort((x, y) => x.date < y.date ? -1 : x.date > y.date ? 1 : 0);
+  return items.sort((x, y) => x.date.localeCompare(y.date));
 }
 /* доходы и расходы за период (доход — за вычетом возвратов, по дате оплаты: так же считает «Мой налог» после аннулирования чека) */
-function finPeriod(d, from, to, items = moneyItems(d)) {
-  const R = { incAcc: {}, inc: 0, out: 0, refunds: 0, ownIn: 0, ownOut: 0, taxable: 0, person: 0, org: 0, incCat: {}, outCat: {}, outGroup: {}, group: {}, subs: { n: 0, sum: 0 }, ones: { n: 0, sum: 0 }, payers: new Set(), subPay: { sum: 0, ids: new Set() } };
-  const add = (o, k, v) => { o[k] = (o[k] || 0) + v; };
+function finPeriod(d, from, to, items = moneyItems(d), asOf = D.today()) {
+  let inc = 0, out = 0, refunds = 0, ownIn = 0, ownOut = 0, person = 0, org = 0;
+  const totals = { incAcc: new Map(), incCat: new Map(), outCat: new Map(), outGroup: new Map(), group: new Map() };
+  const add = (map, key, value) => map.set(key, (map.get(key) || 0) + value);
+  const subs = { n: 0, sum: 0 }, ones = { n: 0, sum: 0 }, payers = new Set(), subPay = { sum: 0, ids: new Set() };
   for (const x of items) {
-    if (moneyScopeOf(x) === 'personal') continue;
-    const dt = x.kind === 'out' ? expDate(x) : x.date;                 // 23.10.2026: расход — в месяц, за который он («За месяц»)
-    if (dt < from || dt > to) continue;
+    if (!x.date || x.date > asOf) continue;
+    const date = x.kind === 'out' ? expDate(x) : x.date;
+    if (date < from || date > to) continue;
+    const amount = ledgerCents(x.amount);
     if (x.kind === 'in') {
-      if (x.nonop) { R.ownIn += x.amount; continue; }
-      const net = x.amount - x.refund;
-      R.inc += net; R.refunds += x.refund; add(R.incCat, x.cat, net); add(R.incAcc, x.acc || '', net);   // №32: в т. ч. по способу оплаты
-      if (x.tax) { R.taxable += net; if (x.payer === 'org') R.org += net; else R.person += net; }
-      if (x.cat === '_sub' || x.cat === '_one') { add(R.group, x.group || '—', net); const b = x.cat === '_sub' ? R.subs : R.ones; b.n++; b.sum += x.amount; if (x.aid) { R.subPay.sum += net; R.subPay.ids.add(x.aid); } }
-      if (x.aid) R.payers.add(x.aid);
+      if (x.nonop) { ownIn += amount; continue; }
+      const refund = ledgerCents(paidRefund(x, asOf)), net = amount - refund;
+      inc += net;
+      refunds += refund;
+      add(totals.incCat, x.cat, net);
+      add(totals.incAcc, x.acc || '', net);
+      if (x.tax) { if (x.payer === 'org') org += net; else person += net; }
+      if (x.cat === '_sub' || x.cat === '_one') {
+        add(totals.group, x.group || '—', net);
+        const payment = x.cat === '_sub' ? subs : ones;
+        payment.n++;
+        payment.sum += amount;
+        if (x.aid) { subPay.sum += net; subPay.ids.add(x.aid); }
+      }
+      if (x.aid) payers.add(x.aid);
     } else if (x.kind === 'out') {
-      if (x.nonop) { R.ownOut += x.amount; continue; }
-      if (x.ownerPaid) R.ownIn += x.amount;
-      R.out += x.amount; add(R.outCat, x.cat, x.amount); add(R.outGroup, finCat(d, 'out', x.cat).group, x.amount);
+      if (x.nonop) { ownOut += amount; continue; }
+      if (x.ownerPaid) ownIn += amount;
+      out += amount;
+      add(totals.outCat, x.cat, amount);
+      add(totals.outGroup, finCat(d, 'out', x.cat).group, amount);
     }
-    if (x.kind === 'move' && x.funding === 'intoClub') R.ownIn += x.amount;
-    if (x.kind === 'move' && x.funding === 'fromClub') R.ownOut += x.amount;
   }
-  R.profit = R.inc - R.out;
-  return R;
+  const byGroup = Object.fromEntries(Object.entries(totals).map(([key, map]) => [key, Object.fromEntries([...map].map(([id, amount]) => [id, amount / 100]))]));
+  for (const payment of [subs, ones, subPay]) payment.sum /= 100;
+  return { ...byGroup, inc: inc / 100, out: out / 100, refunds: refunds / 100, ownIn: ownIn / 100, ownOut: ownOut / 100,
+    person: person / 100, org: org / 100, taxable: (person + org) / 100, profit: (inc - out) / 100, subs, ones, payers, subPay };
+}
+function finOpening(F) {
+  return Object.fromEntries(F.accounts.map(A => [A.id, ledgerCents(F.open[A.id]) / 100]));
 }
 /* остатки по счетам на конец дня upto (с даты начала учёта денег и остатков на её начало) */
 function finBalances(d, upto, items = moneyItems(d)) {
   const F = finS(d); if (!F.start || upto < F.start) return null;
-  const b = {}; for (const A of F.accounts) b[A.id] = ledgerCents((F.open || {})[A.id]);
-  const add = (acc, v) => { const k = acc && acc in b ? acc : ''; b[k] = (b[k] || 0) + ledgerCents(v); };
+  const b = Object.create(null); for (const A of F.accounts) b[A.id] = ledgerCents((F.open || {})[A.id]);
+  const add = (acc, v) => { const k = acc && Object.hasOwn(b, acc) ? acc : ''; b[k] = (b[k] || 0) + ledgerCents(v); };
   for (const x of items) {
     if (x.date >= F.start && x.date <= upto) {
       if (x.kind === 'in') add(x.acc, x.amount);
-      else if (x.kind === 'out') add(x.acc, -x.amount);
+      else if (x.kind === 'out' && !x.ownerPaid) add(x.acc, -x.amount);
       else if (x.kind === 'move') { add(x.acc, -x.amount); add(x.to, x.amount); }
       else if (x.kind === 'adj') add(x.acc, x.amount);                       // 30.10.2026: корректировка остатка (со знаком), не доход и не расход
     }
-    if (x.refund && x.refundAt && x.refundAt >= F.start && x.refundAt <= upto) add(x.refundAcc || x.acc, -x.refund);
+    for (const p of moneyRefundPayments(x)) if (p.date >= F.start && p.date <= upto) add(p.acc, -p.amount);
   }
   if (b[''] === 0) delete b[''];
   return Object.fromEntries(Object.entries(b).map(([id, cents]) => [id, cents / 100]));
@@ -2719,10 +2882,10 @@ function statementLegs(items, account) {
     legs.push({ slot: JSON.stringify([id, occurrence]), acc, date, cents, op, leg });
   };
   for (const x of items) {
-    if (x.kind === 'in' || x.kind === 'out') add(x, 'direct', x.acc, x.date, x.kind === 'out' ? -x.amount : x.amount, x.src !== 'ref');
+    if (!x.ownerPaid && !x.refundKey && (x.kind === 'in' || x.kind === 'out')) add(x, 'direct', x.acc, x.date, x.kind === 'out' ? -x.amount : x.amount, x.src !== 'ref');
     else if (x.kind === 'move') { add(x, 'from', x.acc, x.date, -x.amount, false); add(x, 'to', x.to, x.date, x.amount, false); }
-    if (x.refund) add(x, 'refund', x.refundAcc || x.acc, x.refundAt, -x.refund, false);
   }
+  for (const row of refundCashRows(items)) add(row, row.cashLeg, row.acc, row.date, -row.amount, false);
   return legs;
 }
 function statementSavedRow(row, idMap, printMap) {
@@ -2758,8 +2921,8 @@ function statementReview(d, input, items) {
   });
   return { choices, bySlot };
 }
-function statementCategory(d, kind, cat, scope) {
-  return (kind === 'in' ? finS(d).inCats : finS(d).outCats).find(x => x.id === cat && moneyScopeOf(x) === scope && !x.off && x.id !== 'salary');
+function statementCategory(d, kind, cat) {
+  return (kind === 'in' ? finS(d).inCats : finS(d).outCats).find(x => x.id === cat && !x.off && x.id !== 'salary');
 }
 function statementPrepare(d, input, items, makeId) {
   const F = finS(d), { choices } = statementReview(d, input, items);
@@ -2785,28 +2948,25 @@ function statementPrepare(d, input, items, makeId) {
     } else {
       if (existing && !p.separate) return fail(row, 'подтвердите, что это отдельная операция, или выберите совпадение.');
       const t = { id: makeId(), date: row.date, amount, acc: input.acc, kind, note: row.note };
-      const scope = p.scope === 'personal' ? 'personal' : 'club';
-      if (scope === 'personal') t.scope = scope;
       if (p.action === 'transfer') {
         if (!F.accounts.some(x => x.id === p.other && x.id !== input.acc)) return fail(row, 'выберите второй счёт перевода.');
         t.kind = 'move';
         t.acc = kind === 'out' ? input.acc : p.other;
         t.to = kind === 'out' ? p.other : input.acc;
-        if (Object.hasOwn(FUNDING_LABELS, p.funding)) { t.funding = p.funding; delete t.scope; }
       } else if (p.action === 'add') {
-        const cat = statementCategory(d, kind, p.cat, scope);
+        const cat = statementCategory(d, kind, p.cat);
         if (!cat) return fail(row, 'выберите статью операции.');
         t.cat = cat.id;
-        if (kind === 'out' && scope === 'club' && p.period && !cat.nonop) {
+        if (kind === 'out' && p.period && !cat.nonop) {
           if (!electricityMonthValid(p.period)) return fail(row, 'проверьте месяц расхода.');
           t.period = p.period;
         }
-        if (kind === 'in' && scope === 'club' && cat.tax && !cat.nonop) {
+        if (kind === 'in' && cat.tax && !cat.nonop) {
           if (!['taxable', 'notax', 'separate'].includes(p.tax)) return fail(row, 'выберите, как учитывать поступление для НПД.');
           if (p.tax !== 'taxable') t.noCheck = p.tax;
           if (F.orgs && p.payer === 'org') t.payer = 'org';
         }
-        if (kind === 'out' && scope === 'club' && cat.id === 'el' && p.settlement && electricityReading(d, t.period || ymOf(row.date))) t.electricitySettlement = p.settlement;
+        if (kind === 'out' && cat.id === 'el' && p.settlement && electricityReading(d, t.period || ymOf(row.date))) t.electricitySettlement = p.settlement;
       } else return fail(row, 'выберите действие.');
       const leg = statementLegs([{ ...t, src: 'op' }], input.acc)[0];
       slot = leg.slot;
@@ -2822,65 +2982,71 @@ function statementPrepare(d, input, items, makeId) {
 function finFlow(d, from, to, items = moneyItems(d)) {
   const F = finS(d); if (!F.start) return null;
   const f = D.max(from, F.start); if (f > to) return null;
-  const start = finBalances(d, D.add(f, -1), items) || Object.fromEntries(F.accounts.map(A => [A.id, +(F.open || {})[A.id] || 0]));
-  const end = finBalances(d, to, items), inn = {}, out = {}, adj = {}, add = (o, k, v) => { o[k] = (o[k] || 0) + v; };
+  const start = finBalances(d, D.add(f, -1), items) || finOpening(F);
+  const end = finBalances(d, to, items), inn = Object.create(null), out = Object.create(null), adj = Object.create(null);
+  const add = (o, k, v) => { o[k] = (o[k] || 0) + ledgerCents(v); };
+  const rubles = values => Object.fromEntries(Object.entries(values).map(([k, v]) => [k, v / 100]));
   const key = acc => acc && F.accounts.some(A => A.id === acc) ? acc : '';
   for (const x of items) {
     if (x.date >= f && x.date <= to) {
-      if (x.kind === 'in') add(inn, key(x.acc), x.amount); else if (x.kind === 'out') add(out, key(x.acc), x.amount);
+      if (x.kind === 'in') add(inn, key(x.acc), x.amount); else if (x.kind === 'out' && !x.ownerPaid) add(out, key(x.acc), x.amount);
       else if (x.kind === 'move') { add(out, key(x.acc), x.amount); add(inn, key(x.to), x.amount); }
       else if (x.kind === 'adj') add(adj, key(x.acc), x.amount);
     }
-    if (x.refund && x.refundAt >= f && x.refundAt <= to) add(out, key(x.refundAcc || x.acc), x.refund);
+    for (const p of moneyRefundPayments(x)) if (p.date >= f && p.date <= to) add(out, key(p.acc), p.amount);
   }
-  return { from: f, to, start, end, inn, out, adj };
+  return { from: f, to, start, end, inn: rubles(inn), out: rubles(out), adj: rubles(adj) };
 }
 /* налог на профессиональный доход по месяцам (оценка; точную сумму присылает ФНС до 12-го числа, уплатить до 28-го) */
-function taxMonths(d, year, items = moneyItems(d), today = '') {
+function npdDueDate(ym) {
+  const date = ymAdd(ym, 1) + '-28', weekday = D.dow(date);
+  return weekday === 5 ? D.add(date, 2) : weekday === 6 ? D.add(date, 1) : date;
+}
+function taxMonths(d, year, items = moneyItems(d), today = '', asOf = today || D.today()) {
   const F = finS(d), from = ymOf(pStartOf(d)) || ymOf(F.start); if (!from) return [];
   const last = String(year) + '-12'; if (from > last) return [];
   let left = Math.max(0, +F.deduct || 0), carry = 0, credit = 0; const out = [];
   for (const ym of ymList(from + '-01', last + '-01')) {
-    const [a, b] = ymBounds(ym), P = finPeriod(d, a, b, items);
+    const [a, b] = ymBounds(ym), P = finPeriod(d, a, b, items, asOf);
     const pp = Math.max(0, P.person), po = Math.max(0, P.org);
     const base = pp * (+F.rate || 4) / 100 + po * (+F.rateOrg || 6) / 100;
     const use = Math.max(0, Math.min(left, pp * 0.01 + po * 0.02)); left -= use;
     const accrued = Math.max(0, Math.round(base - use)), broughtForward = carry;
     let tax = accrued + broughtForward; carry = 0;
-    const due = ymAdd(ym, 1) + '-28';
+    const due = npdDueDate(ym);
     if (tax > 0 && tax < 100) { carry = tax; tax = 0; }             // меньше 100 ₽ — переносится на следующий месяц
-    const paid = items.filter(x => moneyScopeOf(x) === 'club' && x.kind === 'out' && x.cat === 'tax' && (x.period || ymOf(x.date)) === ym).reduce((n, x) => n + x.amount, 0);
-    let owe = tax - paid, cred = 0;
+    const paid = items.filter(x => x.date && x.date <= asOf && x.kind === 'out' && x.cat === 'tax' && (x.period || ymOf(x.date)) === ym).reduce((n, x) => n + ledgerCents(x.amount), 0);
+    let owe = ledgerCents(tax) - paid, cred = 0;
     if (owe > 0 && credit > 0) { cred = Math.min(credit, owe); owe -= cred; credit -= cred; } else if (owe < 0) { credit += -owe; owe = 0; }   // переплата идёт в счёт следующих месяцев
-    if (ym.slice(0, 4) === String(year)) out.push({ ym, person: P.person, org: P.org, income: P.taxable, deduct: Math.round(use), accrued, broughtForward, tax, carried: carry, paid, credit: cred, left: owe, due, closed: !today || ym < ymOf(today) });
+    if (ym.slice(0, 4) === String(year)) out.push({ ym, person: P.person, org: P.org, income: P.taxable, deduct: Math.round(use), accrued, broughtForward, tax, carried: carry, paid: paid / 100, credit: cred / 100, left: owe / 100, due, closed: !today || ym < ymOf(today) });
   }
   return out;
 }
-function taxAll(d, items = moneyItems(d), today = '') {   // все месяцы с начала программы по текущий год
+function taxAll(d, items = moneyItems(d), today = '', asOf = today || D.today()) {   // все месяцы с начала программы по текущий год
   const y0 = +(pStartOf(d) || finS(d).start || today || '').slice(0, 4), y1 = +(today || D.today()).slice(0, 4); if (!y0) return [];
-  const out = []; for (let y = y0; y <= y1; y++) out.push(...taxMonths(d, String(y), items, today)); return out;
+  const out = []; for (let y = y0; y <= y1; y++) out.push(...taxMonths(d, String(y), items, today, asOf)); return out;
 }
 function yearIncome(d, year, items = moneyItems(d)) {   // доход за год для лимита 2,4 млн ₽
   const F = finS(d), P = finPeriod(d, year + '-01-01', year + '-12-31', items);
   return { prog: P.taxable, before: String(F.before && F.before.year) === String(year) ? +F.before.amount || 0 : 0, get total() { return this.prog + this.before; } };
 }
-/* оплаты, по которым чек в «Мой налог» не отмечен (наличные — чек сразу; перевод — не позднее 9-го числа следующего месяца) */
-function uncheckedItems(d, items = moneyItems(d), today = '') {
+/* оплаты, по которым чек в «Мой налог» не отмечен (наличные и электронные средства платежа — чек сразу; иные безналичные расчёты — до 9-го числа следующего месяца) */
+function uncheckedItems(d, items = moneyItems(d), today = D.today()) {
   const F = finS(d); if (!F.start || F.checks === false) return [];
-  return items.filter(x => x.kind === 'in' && x.tax && !x.check && !x.noCheck && x.date >= F.start && x.amount - x.refund > 0)
+  return items.filter(x => x.kind === 'in' && x.tax && !x.check && !x.noCheck && x.date >= F.start && x.date <= today && x.amount - paidRefund(x, today) > 0)
     .map(x => { const cash = !!(F.accounts.find(A => A.id === x.acc) || {}).cash, by = cash ? x.date : ymAdd(ymOf(x.date), 1) + '-09';
-      return { ...x, checkBy: by, late: !!today && by < today }; });
+      return { ...x, refund: paidRefund(x, today), checkBy: by, late: by < today }; });
 }
 /* тренеры: начислено за месяц = фикс + занятия × ставка + % от оплат групп */
 function coachActive(c, ym) { return (!c.from || ymOf(c.from) <= ym) && (!c.to || ymOf(c.to) >= ym); }
-function coachMonth(d, ix, c, ym, items = moneyItems(d)) {
+function coachMonth(d, ix, c, ym, items = moneyItems(d), paidThrough = ix.today) {
   const [a, b] = ymBounds(ym), G = new Set(c.groups || []), on = coachActive(c, ym) && ym >= ymOf(D.max(finS(d).start || '', pStartOf(d)));   // до начала учёта не начисляем
-  const inRange = x => x >= D.max(a, c.from || '') && x <= D.min(b, c.to || '');
+  const inRange = x => x >= D.max(a, c.from || '') && x <= D.min(ix.today, c.to ? D.min(b, c.to) : b);
   const sess = on ? ix.sessionsSorted.filter(s => G.has(s.group) && inRange(s.date) && Object.values(s.marks || {}).some(m => m === '+')) : [];
-  const income = on ? items.filter(x => x.kind === 'in' && (x.cat === '_sub' || x.cat === '_one') && G.has(x.group) && inRange(x.date)).reduce((n, x) => n + x.amount - x.refund, 0) : 0;
+  const income = on ? items.filter(x => x.kind === 'in' && (x.cat === '_sub' || x.cat === '_one') && G.has(x.group) && inRange(x.date)).reduce((n, x) => n + x.amount - paidRefund(x, ix.today), 0) : 0;
   const parts = { fixed: on ? +c.fixed || 0 : 0, sessions: sess.length, perSession: +c.perSession || 0, income, pct: +c.pct || 0 };
   const skip = (c.skip || []).includes(ym);           // 04.11.2026: «не начислять в этом месяце» (отпуск, перерыв)
-  const paid = items.filter(x => moneyScopeOf(x) === 'club' && x.kind === 'out' && x.cat === 'salary' && x.coach === c.id && (x.period || ymOf(x.date)) === ym).reduce((n, x) => n + x.amount, 0);
+  const paid = items.filter(x => x.date && x.date <= paidThrough && x.kind === 'out' && x.cat === 'salary' && x.coach === c.id && (x.period || ymOf(x.date)) === ym).reduce((n, x) => n + x.amount, 0);
   const accrued = c.irregular ? paid : skip ? 0 : Math.round(parts.fixed + parts.sessions * parts.perSession + income * parts.pct / 100);   // «по факту»: сколько выплатили, столько и начислено — долга нет
   return { ym, ...parts, accrued, paid, left: accrued - paid, skip, irregular: !!c.irregular };
 }
@@ -2921,7 +3087,7 @@ function electricityReading(d, ym) {
   return totals ? { ...values, ...totals } : null;
 }
 function electricityPayments(items, today) {
-  return items.filter(x => x.src === 'op' && moneyScopeOf(x) === 'club' && x.kind === 'out' && x.cat === 'el' && !x.nonop
+  return items.filter(x => x.src === 'op' && x.kind === 'out' && x.cat === 'el' && !x.nonop
     && (!today || x.date <= today));
 }
 function electricityPaidCents(items) {
@@ -2940,19 +3106,18 @@ function electricityDue(d, ym, reading, items, today) {
 }
 
 function recurDue(d, ym, items = moneyItems(d), today = '', paidThrough = today) {
-  items = items.filter(x => moneyScopeOf(x) === 'club');
-  const F = finS(d), paidFor = r => items.some(x => x.src === 'op' && x.kind === 'out' && (x.rec === r.id || (!x.cashPlan && x.cat === r.cat)) && ymOf(x.period || x.date) === ym);
+  const F = finS(d), recorded = paidThrough ? items.filter(x => x.date && x.date <= paidThrough) : items;
+  const paidFor = r => recorded.some(x => x.src === 'op' && x.kind === 'out' && (x.rec === r.id || (!x.cashPlan && x.cat === r.cat)) && ymOf(x.period || x.date) === ym);
   const act = (F.recur || []).filter(r => !r.off && +r.amount > 0 && (!r.from || recurStart(r) <= ym || (ymOf(r.from) <= ym && paidFor(r))));   // 30.10.2026: завели после срока, но этот месяц уже оплачен — показать «оплачено»
   const reading = electricityReading(d, ym);
   const payments = act.filter(r => !reading || r.cat !== 'el').map(r => {
     const estimated = recurEstimated(r);
-    const recorded = estimated && paidThrough ? items.filter(x => x.date <= paidThrough) : items;
-    let paid = recorded.filter(x => x.src === 'op' && x.rec === r.id && ymOf(x.period || x.date) === ym);
-    if (!paid.length && act.filter(q => q.cat === r.cat).length === 1)   // внесли расход этой статьи без кнопки «Оплачено» (только если шаблон этой статьи один)
-      paid = recorded.filter(x => x.src === 'op' && x.kind === 'out' && !x.rec && !x.cashPlan && x.cat === r.cat && ymOf(x.period || x.date) === ym);
+    const single = act.filter(q => q.cat === r.cat).length === 1;
+    const paid = recorded.filter(x => x.src === 'op' && x.kind === 'out' && ymOf(x.period || x.date) === ym &&
+      (x.rec === r.id || (single && !x.rec && !x.cashPlan && x.cat === r.cat)));
     const sum = paid.reduce((n, x) => n + x.amount, 0);
     // Прежние месяцы с оплатой закрыты, даже если позже поменяли сумму шаблона.
-    const legacyPayment = paid.some(x => x.amount > 0 && !x.recSettlement);
+    const legacyPayment = !paid.some(x => x.recSettlement === 'partial') && paid.some(x => x.amount > 0 && !x.recSettlement);
     const done = ledgerCents(sum) >= ledgerCents(r.amount) || paid.some(x => x.recSettlement === 'full') ||
       (legacyPayment && (estimated || (!!today && ym < ymOf(today))));
     return { r, ym, date: recurDate(r, ym), paid: sum, ops: paid, estimated, done, remaining: done ? 0 : (ledgerCents(r.amount) - ledgerCents(sum)) / 100 };
@@ -2961,7 +3126,7 @@ function recurDue(d, ym, items = moneyItems(d), today = '', paidThrough = today)
   return payments;
 }
 function closedPlanState(plan, items, today, until = today) {
-  const linked = items.filter(x => x.src === 'op' && x.cashPlan === plan.id && x.kind === plan.kind && moneyScopeOf(x) === 'club');
+  const linked = items.filter(x => x.src === 'op' && x.cashPlan === plan.id && x.kind === plan.kind);
   const asOf = date => {
     const relevant = linked.filter(x => x.date <= date);
     const paid = relevant.reduce((sum, x) => sum + ledgerCents(x.amount), 0);
@@ -2985,19 +3150,20 @@ function paymentDeadlines(d, posted, today, until, options = {}) {
       });
     }
   }
-  for (const tax of taxAll(d, posted, today)) {
+  for (const tax of taxAll(d, posted, today, options.paidThrough || today)) {
     if ((!tax.closed && (!options.estimateTax || tax.ym !== ym)) || tax.left <= 0 || tax.due > until) continue;
     lines.push({ id: 'tax:' + tax.ym, kind: 'out', source: 'tax', name: 'Налог на профессиональный доход',
       note: 'по данным учёта', date: tax.due, period: tax.ym, amount: tax.left, cat: 'tax', acc: '',
       paid: tax.paid + tax.credit, estimated: !!options.estimateTax });
   }
+  lines.push(...refundDeadlineRows(d, today).filter(row => row.date && row.date <= until));
   return lines;
 }
-function coachDeadlineRows(index, posted, today) {
+function coachDeadlineRows(index, posted, today, paidThrough = today) {
   const d = index.db, known = posted.filter(x => x.date <= today), lines = [];
   for (const coach of finS(d).coaches.filter(c => !c.irregular)) {
     for (const accrual of coachDebt(d, index, coach, today, known).months) {
-      const paid = coachMonth(d, index, coach, accrual.ym, posted).paid;
+      const paid = coachMonth(d, index, coach, accrual.ym, posted, paidThrough).paid;
       const amount = (ledgerCents(accrual.accrued) - ledgerCents(paid)) / 100;
       if (amount <= 0) continue;
       lines.push({ id: 'coach:' + coach.id + ':' + accrual.ym, kind: 'out', source: 'coach',
@@ -3007,6 +3173,9 @@ function coachDeadlineRows(index, posted, today) {
   }
   return lines;
 }
+function isPendingCash(index, p) {
+  return p.pending && index.ath.has(p.athleteId) && !index.subCalc.get(p.id)?.terminated;
+}
 function paymentCalendar(index, items, { today = index.today, days = 30, renewals = [] } = {}) {
   const d = index.db, F = finS(d), until = D.add(today, days - 1);
   const posted = items.filter(x => x.date <= until);
@@ -3015,8 +3184,9 @@ function paymentCalendar(index, items, { today = index.today, days = 30, renewal
   const openingBalances = finBalances(d, today, actual);
   const opening = openingBalances ? Object.entries(openingBalances).reduce((n, [id, value]) => n + (hidden.has(id) ? 0 : ledgerCents(value)), 0) : null;
   const lines = paymentDeadlines(d, posted, today, until, { paidThrough: until, estimateTax: true });
-  const undated = [], later = [], history = [];
-  for (const coach of coachDeadlineRows(index, posted, today)) {
+  const refundDue = refundDeadlineRows(d, today);
+  const undated = refundDue.filter(x => !x.date), later = refundDue.filter(x => x.date > until), history = [];
+  for (const coach of coachDeadlineRows(index, posted, today, until)) {
     if (!coach.date) undated.push(coach);
     else if (coach.date <= until) lines.push(coach);
   }
@@ -3030,7 +3200,7 @@ function paymentCalendar(index, items, { today = index.today, days = 30, renewal
   }
   for (const p of d.subs) {
     const a = index.ath.get(p.athleteId);
-    if (!p.pending || !a || index.subCalc.get(p.id)?.terminated) continue;
+    if (!isPendingCash(index, p)) continue;
     const line = { id: 'pending:' + p.id, kind: 'in', source: 'pending', sub: p.id, name: shortName(a),
       date: p.expectedPayOn || '', amount: +p.amount || 0, estimated: !p.payDateFirm };
     if (!line.date || !line.amount) undated.push({ ...line, date: '' });
@@ -3043,7 +3213,7 @@ function paymentCalendar(index, items, { today = index.today, days = 30, renewal
   }
   const inside = id => !hidden.has(id);
   for (const x of items) {
-    if (x.date > today && x.date <= until) {
+    if (!x.ownerPaid && !x.refundKey && x.date > today && x.date <= until) {
       const money = ledgerCents(x.amount);
       let net = (x.kind === 'out' ? -money : money) * Number(inside(x.acc));
       if (x.kind === 'move') net = (Number(inside(x.to)) - Number(inside(x.acc))) * money;
@@ -3054,11 +3224,11 @@ function paymentCalendar(index, items, { today = index.today, days = 30, renewal
         net, acc: x.acc, op: x, estimated: false
       });
     }
-    if (x.refund && x.refundAt > today && x.refundAt <= until) lines.push({
-      id: 'refund:' + x.id, kind: 'out', source: 'recorded', name: 'Возврат оплаты', date: x.refundAt,
-      amount: x.refund, acc: x.refundAcc || x.acc, estimated: false
-    });
   }
+  for (const row of refundCashRows(items)) if (row.date > today && row.date <= until) lines.push({
+    id: 'cash-refund:' + row.id + ':' + row.date + ':' + (row.refundIndex ?? ''), kind: 'out', source: 'recorded',
+    name: 'Возврат оплаты', date: row.date, amount: row.amount, acc: row.acc, estimated: false
+  });
   const byDay = new Map(Array.from({ length: days }, (_, i) => [D.add(today, i), []]));
   lines.sort((a, b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name, 'ru'));
   for (const line of lines) {
@@ -3085,17 +3255,17 @@ function recurOpen(d, today, items = moneyItems(d)) {   // неоплаченн�
 }
 /* 23.10.2026: месяц расхода — «За месяц» (если указан и отличается от месяца оплаты), иначе дата оплаты.
    Аренда, оплаченная 29.09 за октябрь, — расход октября; зарплата за сентябрь, выплаченная в октябре, — расход сентября */
-function expDate(x) { const p = x.kind === 'out' && x.period; if (!p || p === ymOf(x.date)) return x.date; return p < ymOf(x.date) ? ymBounds(p)[1] : p + '-01'; }
-function expByCat(d, ym, items = moneyItems(d)) {      // расходы месяца по статьям (по месяцу расхода), без личных средств
+function expDate(x) { const p = x.kind === 'out' && electricityMonthValid(x.period) && x.period; if (!p || p === ymOf(x.date)) return x.date; return p < ymOf(x.date) ? ymBounds(p)[1] : p + '-01'; }
+function expByCat(d, ym, items = moneyItems(d), asOf = D.today()) {      // расходы месяца по статьям (по месяцу расхода), без личных средств
   const [a, b] = ymBounds(ym), o = {};
-  for (const x of items) { if (x.kind !== 'out' || x.nonop || moneyScopeOf(x) === 'personal') continue; const dt = expDate(x); if (dt >= a && dt <= b) o[x.cat] = (o[x.cat] || 0) + x.amount; }
+  for (const x of items) { if (x.kind !== 'out' || x.nonop || !x.date || x.date > asOf) continue; const dt = expDate(x); if (dt >= a && dt <= b) o[x.cat] = (o[x.cat] || 0) + x.amount; }
   return o;
 }
 /* план расходов месяца по статьям: «План в месяц» статьи, а если не задан — сумма регулярных платежей этой статьи. Налог и личные средства — не здесь */
 function planOut(d, ym) {
   const F = finS(d), out = {};
   for (const c of F.outCats) {
-    if (c.nonop || c.id === 'tax' || c.off || c.scope === 'personal') continue;
+    if (c.nonop || c.id === 'tax' || c.off) continue;
     const rec = (F.recur || []).filter(r => r.cat === c.id && !r.off && +r.amount > 0 && (!r.from || recurPlanFrom(r) <= ym)).reduce((n, r) => n + (+r.amount || 0), 0);
     const v = +c.plan > 0 ? +c.plan : rec; if (v > 0) out[c.id] = v;
   }
@@ -3105,6 +3275,20 @@ function planOut(d, ym) {
 function clubLessonMonth() {
   return { earned: 0, charged: 0, cancelled: 0, deferredRefund: 0, revenueRefund: 0 };
 }
+function chargedMoney(p, result, today) {
+  const count = Math.floor(subTotal(p)), total = ledgerCents(p.amount), charges = [];
+  if (p.pending || p.payDate > today || count <= 0 || total <= 0) return null;
+  let used = Math.min(count, Math.max(0, Math.floor((+p.carryWas || 0) + (+p.carryMissed || 0))));
+  const allocated = n => Math.round(total * n / count);
+  const initial = allocated(used);
+  for (const day of (result?.chargedDates || []).slice().sort()) {
+    if (day > today || used >= count) break;
+    const earned = allocated(used + 1) - allocated(used);
+    used++;
+    charges.push({ day, earned, accrued: allocated(used) });
+  }
+  return { total, initial, charges };
+}
 function clubLessonLedger(index, events, athleteId = '') {
   const d = index.db, today = index.today, months = new Map(), balances = new Map();
   const forMonth = date => {
@@ -3113,25 +3297,18 @@ function clubLessonLedger(index, events, athleteId = '') {
     return months.get(month);
   };
   for (const p of d.subs) {
-    if ((athleteId && p.athleteId !== athleteId) || p.pending || !(+p.amount > 0) || p.payDate > today) continue;
-    const count = Math.floor(subTotal(p)), total = ledgerCents(p.amount);
-    if (!(count > 0)) continue;
-    let used = Math.min(count, Math.max(0, Math.floor((+p.carryWas || 0) + (+p.carryMissed || 0))));
-    const allocated = n => Math.round(total * n / count);
-    const result = index.subCalc.get(p.id), dated = [], cancelDates = new Map();
+    if (athleteId && p.athleteId !== athleteId) continue;
+    const result = index.subCalc.get(p.id), values = chargedMoney(p, result, today);
+    if (!values) continue;
+    const { total, initial, charges } = values, cancelDates = new Map();
     for (const day of result?.cancelChargedDates || []) cancelDates.set(day, (cancelDates.get(day) || 0) + 1);
-    const initial = allocated(used);
-    for (const day of (result?.chargedDates || []).slice().sort()) {
-      if (day > today || used >= count) break;
-      const earned = allocated(used + 1) - allocated(used);
-      used++;
-      dated.push({ day, accrued: allocated(used) });
+    for (const { day, earned } of charges) {
       const m = forMonth(day);
       m.earned += earned;
       m.charged++;
       if (cancelDates.get(day) > 0) { m.cancelled++; cancelDates.set(day, cancelDates.get(day) - 1); }
     }
-    balances.set(p.id, { total, initial, dated, deferredRefund: 0 });
+    balances.set(p.id, { total, initial, dated: charges, deferredRefund: 0 });
   }
   const refunds = events.filter(event => event.date && event.date <= today && (!athleteId || event.aid === athleteId))
     .sort((a, b) => a.date.localeCompare(b.date));
@@ -3177,15 +3354,15 @@ function clubMonthResult(index, ym, items, budget = {}) {
   for (const event of refunds) if (during(event.paidAt)) R.cashRefund += ledgerCents(event.amount);
   for (const [date, amount] of Object.entries(finS(d).clubResultRefunds || {})) if (during(date)) R.cashRefund += +amount || 0;
   for (const x of items) {
-    if (moneyScopeOf(x) !== 'club' || x.nonop) continue;
+    if (x.nonop) continue;
     const isLesson = x.cat === '_one' || x.cat === '_sub';
     if (x.kind === 'in' && during(x.date)) {
       if (isLesson) R.cashLesson += ledgerCents(x.amount);
       else { R.cashOther += ledgerCents(x.amount); R.other += ledgerCents(x.amount); }
     }
-    if (x.src === 'op' && !x.managementArchived && x.refund && during(x.refundAt)) {
-      R.cashRefund += ledgerCents(x.refund);
-      if (!isLesson) R.other -= ledgerCents(x.refund);
+    if (x.src === 'op' && !x.managementArchived) for (const p of moneyRefundPayments(x)) if (during(p.date)) {
+      R.cashRefund += ledgerCents(p.amount);
+      if (!isLesson) R.other -= ledgerCents(p.amount);
     }
     if (x.kind === 'in' && x.anon && isLesson && !x.managementArchived && x.date <= until) R.incomplete = true;
     if (x.kind !== 'out') continue;
@@ -3197,7 +3374,7 @@ function clubMonthResult(index, ym, items, budget = {}) {
       continue;
     }
     const amount = ledgerCents(x.amount);
-    if (during(x.date)) R.cashExpense += amount;
+    if (!x.ownerPaid && during(x.date)) R.cashExpense += amount;
     // Фактические расходы попадают в выбранный месяц даже при оплате раньше или позже.
     if (x.date && x.date <= today && ymOf(expDate(x)) === ym) {
       const entry = R.expensesByCat.get(x.cat) || { actual: 0, rows: [] };
@@ -3223,14 +3400,21 @@ function clubMonthResult(index, ym, items, budget = {}) {
 }
 
 function earnedPeriod(ix, from, to) {
-  let sum = 0, n = 0;
+  const until = D.min(to, ix.today);
+  let cents = 0, n = 0;
   for (const p of ix.db.subs) {
-    if (p.pending || !(+p.amount > 0)) continue;
-    const r = ix.subCalc.get(p.id); if (!r || !r.chargedDates) continue;
-    const per = +p.amount / Math.max(1, subTotal(p));
-    for (const dd of r.chargedDates) if (dd >= from && dd <= to) { sum += per; n++; }
+    const charge = chargedMoney(p, ix.subCalc.get(p.id), ix.today);
+    if (!charge) continue;
+    for (const x of charge.charges) if (x.day >= from && x.day <= until) { cents += x.earned; n++; }
   }
-  return { sum: Math.round(sum), n };
+  for (const [month, entry] of Object.entries(finS(ix.db).clubResultArchive || {})) {
+    const [first, last] = ymBounds(month);
+    if (first >= from && first <= until && D.min(last, ix.today) <= until) {
+      cents += +entry.earned || 0;
+      n += +entry.charged || 0;
+    }
+  }
+  return { sum: cents / 100, n };
 }
 /* неотработанные оплаты: сколько пришлось бы вернуть, если бы сегодня отказались все (п. 10.4) */
 function prepaidTotal(ix) {
@@ -3247,16 +3431,28 @@ function prepaidTotal(ix) {
 }
 /* при уничтожении данных человека оплаты остаются в деньгах без имени (суммы нужны для налога и отчётов) */
 function anonMoney(d, id, managementArchived = false) {
-  const ps = pStartOf(d), a = d.athletes.find(x => x.id === id), rs = refundShares(d);
-  d.ops = d.ops || [];
-  const refOp = (sum, paidAt, acc, key) => d.ops.push({ id: 'o' + key, date: paidAt, kind: 'out', cat: '_ref', amount: sum, acc: acc || '', anon: true, managementArchived, note: 'возврат при отказе (данные спортсмена уничтожены)' });
-  for (const x of rs.extra) if (x.aid === id && x.paidAt) refOp(x.sum, x.paidAt, x.acc, 'x' + id);
+  const ps = pStartOf(d), a = d.athletes.find(x => x.id === id), refunds = refundShares(d);
+  d.ops ||= [];
+  const keys = new Map();
+  const anonymize = payment => {
+    if (!keys.has(payment.key)) keys.set(payment.key, uid('refund'));
+    return { key: keys.get(payment.key), date: payment.date, acc: payment.acc, amount: payment.amount };
+  };
+  const separateRefund = payment => {
+    const p = anonymize(payment);
+    d.ops.push({ id: uid('o'), date: p.date, kind: 'out', cat: '_ref', amount: p.amount, acc: p.acc,
+      refundKey: p.key, anon: true, managementArchived, note: 'возврат при отказе (данные спортсмена уничтожены)' });
+  };
+  for (const x of refunds.extra) if (x.aid === id && x.paidAt) separateRefund({ ...x, date: x.paidAt, amount: x.sum });
   for (const p of d.subs) {
     if (p.athleteId !== id || p.pending || !p.payDate || !(+p.amount > 0)) continue;
-    const r = rs.get(p.id);
-    if (p.payDate < ps) { if (r && r.paidAt) refOp(r.sum, r.paidAt, r.acc, 'r' + p.id); continue; }
-    d.ops.push({ id: 'o' + p.id, date: p.payDate, kind: 'in', cat: (+p.count || 0) <= 1 ? '_one' : '_sub', amount: +p.amount, acc: p.acc || '', payer: p.payer || '', check: p.check || '',
-      group: p.onlyGroup || (a ? groupOn(a, p.payDate) : '') || '', refund: r ? r.sum : 0, refundAt: r ? r.paidAt : '', refundAcc: r ? r.acc : '', anon: true, managementArchived, note: 'оплата абонемента (данные спортсмена уничтожены)' });
+    const payments = refunds.get(p.id)?.payments || [];
+    if (p.payDate < ps) { payments.forEach(separateRefund); continue; }
+    const latest = payments.reduce((old, x) => !old || x.date >= old.date ? x : old, null);
+    d.ops.push({ id: 'o' + p.id, date: p.payDate, kind: 'in', cat: (+p.count || 0) <= 1 ? '_one' : '_sub', amount: p.amount,
+      acc: p.acc || '', payer: p.payer || '', check: p.check || '', group: p.onlyGroup || (a ? groupOn(a, p.payDate) : '') || '',
+      refund: payments.reduce((n, x) => n + ledgerCents(x.amount), 0) / 100, refundAt: latest?.date || '', refundAcc: latest?.acc || '',
+      refundPayments: payments.map(anonymize), anon: true, managementArchived, note: 'оплата абонемента (данные спортсмена уничтожены)' });
   }
   d.ops.forEach(o => { if (o.aid === id) o.aid = ''; });
 }
@@ -3392,8 +3588,8 @@ function metricsCalc(d, ix, opt = {}) {
     const fr = reg.map(x => (vBy.get(x.id) || 0) / weeks);
     const tr = d.athletes.map(x => ({ x, m: (ix.marks.get(x.id) || []).find(m => m.trial) })).filter(o => o.m && o.m.date >= a && o.m.date <= b);
     const money = !!ps && b >= ps, inc = { mem: 0, guest: 0, kid: 0, adult: 0 };
-    if (money) for (const x of items) { if (x.kind !== 'in' || (x.cat !== '_sub' && x.cat !== '_one') || x.date < a || x.date > b) continue;
-      const who = ix.ath.get(x.aid), v = x.amount - x.refund; if (who && guest(who)) inc.guest += v; else { inc.mem += v; inc[who && isKidOn(who, x.date) ? 'kid' : 'adult'] += v; } }
+    if (money) for (const x of items) { if (x.kind !== 'in' || (x.cat !== '_sub' && x.cat !== '_one') || x.date < a || x.date > b || x.date > t) continue;
+      const who = ix.ath.get(x.aid), v = x.amount - paidRefund(x, t); if (who && guest(who)) inc.guest += v; else { inc.mem += v; inc[who && isKidOn(who, x.date) ? 'kid' : 'adult'] += v; } }
     const payL = endL.filter(x => !pausedOn(x, b) && !x.noSub), payN = payL.length, payK = payL.filter(x => isKidOn(x, b)).length;
     M.push({ ym, a, b, partial, startN: startL.length, endN: endL.length, newN: newL.length, leftN: leftL.length, leftNew: leftNew.length,
       churn: startL.length ? leftL.length / startL.length : null, churnOld: startOld.length ? (leftL.length - leftNew.length) / startOld.length : null,
@@ -6724,7 +6920,7 @@ function openSub(id, athleteId) {
     <label><input type="radio" name="paymentState" value="pending" ${v.pending ? 'checked' : ''}>Ждём оплату</label>
   </div><div class="fgrid">
   ${F('amount', 'Сумма, ₽', v.amount, 'number', 'inputmode="numeric"')}
-  <div class="pay-received">  ${F('payDate', 'Дата оплаты', v.payDate || (v.pending ? ix.today : ''), 'date')}
+  <div class="pay-received">  ${F('payDate', 'Дата оплаты', v.payDate || (v.pending ? ix.today : ''), 'date', 'max="' + ix.today + '"')}
   ${(FN.accounts || []).length && FN.accounts.length <= 4 ? `<div class="f wide"><span>Как оплачено</span><div class="choice" role="group" aria-label="Как оплачено">${FN.accounts.map(A => `<button type="button" data-acc="${h(A.id)}" aria-pressed="${(v.acc || '') === A.id}">${h(A.name)}</button>`).join('')}</div><input type="hidden" name="acc" value="${h(v.acc || '')}">${v.acc && !FN.accounts.some(A => A.id === v.acc) ? '<p class="small muted" style="margin:4px 0 0">Прежний счёт удалён — выберите способ оплаты.</p>' : ''}</div>` : `${FS('acc', 'Как оплачено', [...(v.acc ? [] : [['', '— не указано —']]), ...FN.accounts.map(A => [A.id, A.name]), ...(v.acc && !FN.accounts.some(A => A.id === v.acc) ? [[v.acc, 'счёт удалён']] : [])], v.acc || '')}`}
   ${FN.orgs ? FS('payer', 'Плательщик', [['', 'физическое лицо'], ['org', 'организация или ИП']], v.payer || '') : ''}
   ${FN.checks !== false ? `<label class="row" style="gap:8px;align-self:end;min-height:40px"><input type="checkbox" name="check" ${v.check ? 'checked' : ''} style="width:20px;height:20px"><span>Чек в «Мой налог» выбит${v.check && v.check !== true ? ' <span class="small muted">' + h(D.short(String(v.check))) + '</span>' : ''}</span></label>` : ''}
@@ -6757,7 +6953,7 @@ function openSub(id, athleteId) {
     async onSubmit(fd) {
       fd.pending = fd.paymentState === 'pending';
       if (!fd.athleteId) { notice('Выберите спортсмена'); return false; }
-      if (!fd.pending && !fd.payDate) { notice('Укажите дату оплаты'); return false; }
+      if (!fd.pending && (!statementDate(fd.payDate) || fd.payDate > ix.today)) { notice('Укажите фактическую дату оплаты, не позже сегодняшней.'); return false; }
       if (fd.pending) { fd.payDate = ''; fd.pkg = false; fd.check = false; }
       if (!(+fd.count >= 1)) { notice('Количество занятий должно быть не меньше 1'); return false; }
       if (+fd.amount < 0) { notice('Сумма не может быть отрицательной'); return false; }
@@ -7242,7 +7438,10 @@ function vReport() {
   const sess = ix.sessionsSorted.filter(s => !s.cancelCharge && s.date >= R.from && s.date <= R.to);
   const cnt = (list, m) => list.reduce((n, s) => n + Object.values(s.marks).filter(x => x === m).length, 0);
   const pStart = pStartOf(db);
-  const pays = db.subs.filter(p => !p.pending && p.payDate >= pStart && p.payDate >= R.from && p.payDate <= R.to);
+  const reportEnd = D.min(R.to, ix.today);
+  const pays = db.subs.filter(p => !p.pending && p.payDate >= pStart && p.payDate >= R.from && p.payDate <= reportEnd);
+  const cashRefunds = new Map(finItems().filter(x => x.src === 'sub').map(x => [x.id, paidRefund(x, ix.today)]));
+  const netPaid = p => ledgerCents(p.amount) / 100 - (cashRefunds.get(p.id) || 0);
   const groups = db.settings.groups.map(g => g.name);
   const active = db.athletes.filter(a => a.status === 'занимается');
   const ages = [['до 4', 0, 4], ['5–6', 5, 6], ['7–8', 7, 8], ['9–11', 9, 11], ['12–15', 12, 15], ['16–17', 16, 17]];
@@ -7255,12 +7454,12 @@ function vReport() {
   <div class="report-section-head"><h2 id="report-range-title">За выбранный период</h2></div>
   ${foldCard('report', 'period-activity', 'Занятия и оплаты за период', true)}<div class="stats"><div class="stat"><b>${sess.length}</b><span class="small muted">занятий проведено</span></div><div class="stat"><b>${cnt(sess, '+')}</b><span class="small muted">посещений</span></div>
   <div class="stat"><b>${cnt(sess, 'н')}</b><span class="small muted">пропусков без заморозки</span></div><div class="stat"><b>${cnt(sess, 'б')}</b><span class="small muted">по болезни</span></div>
-  <div class="stat"><b>${pays.length}</b><span class="small muted">оплат</span></div>${(() => { const refOld = finItems().filter(x => x.cat === '_ref' && x.date >= R.from && x.date <= R.to).reduce((n, x) => n + x.amount, 0);   // возвраты по оплатам до начала программы — в день выплаты
-    const ref = pays.reduce((s, p) => s + ((refundBySub().get(p.id) || {}).sum || 0), 0) + refOld;
-    return `<div class="stat"><b>${(pays.reduce((s, p) => s + subNet(p), 0) - refOld).toLocaleString('ru')} ₽</b><span class="small muted">получено${ref ? ', за вычетом возвратов ' + ref.toLocaleString('ru') + ' ₽' : ''}</span></div>`; })()}</div>
+  <div class="stat"><b>${pays.length}</b><span class="small muted">оплат</span></div>${(() => { const refOld = finItems().filter(x => x.cat === '_ref' && x.date >= R.from && x.date <= reportEnd).reduce((n, x) => n + x.amount, 0);   // возвраты по оплатам до начала программы — в день выплаты
+    const ref = pays.reduce((s, p) => s + (cashRefunds.get(p.id) || 0), 0) + refOld;
+    return `<div class="stat"><b>${(pays.reduce((s, p) => s + netPaid(p), 0) - refOld).toLocaleString('ru')} ₽</b><span class="small muted">получено${ref ? ', за вычетом возвратов ' + ref.toLocaleString('ru') + ' ₽' : ''}</span></div>`; })()}</div>
   ${pStart ? `<div class="small muted" style="margin-top:8px">Оплаты считаются с начала ведения программы (${D.ru(pStart)}); перенесённые из Excel не входят.</div>` : ''}</div></details>
   ${foldCard('report', 'period-groups', 'Занятия и оплаты по группам', false, 'flat')}<table class="t"><thead><tr><th>Группа</th><th class="r">Занятий</th><th class="r">Посещений</th><th class="r">В среднем</th><th class="r">Оплат, ₽</th></tr></thead><tbody>
-  ${groups.map(g => { const gs = sess.filter(s => s.group === g), v = cnt(gs, '+'); const money = pays.filter(p => (p.onlyGroup || (ix.ath.get(p.athleteId) || {}).group) === g).reduce((s, p) => s + subNet(p), 0);
+  ${groups.map(g => { const gs = sess.filter(s => s.group === g), v = cnt(gs, '+'); const money = pays.filter(p => (p.onlyGroup || (ix.ath.get(p.athleteId) || {}).group) === g).reduce((s, p) => s + netPaid(p), 0);
     return gs.length || money ? `<tr><td>${h(g)}</td><td class="r num">${gs.length}</td><td class="r num">${v}</td><td class="r num">${gs.length ? (v / gs.length).toFixed(1) : ''}</td><td class="r num">${money.toLocaleString('ru')}</td></tr>` : ''; }).join('')}</tbody></table></div></details>
   ${reportSummary(R)}</section>
   <section class="report-section" aria-labelledby="report-current-title">
@@ -7370,122 +7569,37 @@ function itemText(x) {
   const c = x.kind === 'adj' ? { name: 'Корректировка суммы на счёте' } : x.kind === 'move' ? { name: 'Перевод: ' + accName(x.acc) + ' → ' + accName(x.to) } : x.kind === 'refund' ? { name: 'Возврат при отказе' } : finCat(db, x.kind, x.cat);
   const who = itemWho(x);
   return { title: c.name + (x.cat === 'salary' && x.coach ? ' — ' + coachName(x.coach) : '') + (x.period && (x.cat === 'salary' || x.cat === 'tax') ? ' за ' + ymRu(x.period) : ''),
-    sub: [who, x.src === 'sub' && x.group ? x.group : '', FUNDING_LABELS[x.funding], x.ownerPaid ? 'Оплачено личными средствами' : moneyScopeOf(x) === 'personal' ? 'Личное' : '', x.note, x.anon ? 'без имени' : ''].filter(Boolean).join(' · ') };
+    sub: [who, x.src === 'sub' && x.group ? x.group : '', x.ownerPaid ? 'Оплачено владельцем' : '', x.date > ix.today ? 'Запланировано' : '', x.note, x.anon ? 'без имени' : ''].filter(Boolean).join(' · ') };
 }
 function moneyRows(from, to) {                      // строки движения денег, возвраты при отказе — отдельной строкой в день выплаты
   const L = [];
-  for (const x of finItems()) {
-    if (x.date >= from && x.date <= to) L.push(x);
-    if (x.refund && x.refundAt && x.refundAt >= from && x.refundAt <= to) L.push({ ...x, kind: 'refund', date: x.refundAt, amount: x.refund, acc: x.refundAcc || x.acc, refund: 0, check: 'x' });
-  }
+  const items = finItems();
+  for (const x of items) if (!x.refundKey && x.date >= from && x.date <= to) L.push({ ...x, refund: paidRefund(x, ix.today) });
+  for (const row of refundCashRows(items)) if (row.date >= from && row.date <= to) L.push(row);
   return L.reverse().sort((a, b) => b.date.localeCompare(a.date));          // новые сверху, в пределах дня — последние внесённые
 }
 const sign = x => x.kind === 'in' ? 1 : x.kind === 'move' ? 0 : x.kind === 'adj' ? Math.sign(x.amount) : -1;
 function moneyRowHTML(x, mobile) {
   const t = itemText(x), s = sign(x), col = s > 0 ? 'var(--ok)' : s < 0 ? 'var(--bad)' : 'var(--muted)';
   const amt = `<b class="num" style="color:${col};white-space:nowrap">${s > 0 ? '+' : s < 0 ? '−' : ''}${x.cat === 'el' ? electricityRubNumber(Math.abs(x.amount)) : rubN(Math.abs(x.amount))}</b>${x.refund ? `<div class="small muted" style="white-space:nowrap">возврат −${rubN(x.refund)}</div>` : ''}`;
-  const act = (x.kind === 'refund' || x.src === 'ref') && ix.ath.get(x.aid) ? `data-act="refund-acc" data-id="${h(x.aid)}"` : x.src === 'sub' ? `data-act="sub-edit" data-id="${h(x.id)}"` : x.src === 'ref' ? '' : `data-act="op-edit" data-id="${h(x.id)}"`;
-  const chk = x.kind === 'in' && x.noCheck ? `<span class="chip muted" title="${x.noCheck === 'notax' ? 'Доход не от профессиональной деятельности — не облагается налогом, чек не нужен' : 'Чек оформлен отдельно'}">без чека</span>` : x.kind === 'in' && x.tax && finS(db).checks !== false && x.date >= (finS(db).start || '9999') ? (x.check ? '<span class="chip ok" title="Чек в «Мой налог» выбит">чек</span>' : '<span class="chip warn" title="Чек в «Мой налог» не отмечен">нет чека</span>') : '';
-  if (mobile) return `<li class="click" ${act}><div class="who"><b>${h(t.title)}</b><span class="small">${[D.short(x.date), x.kind === 'move' ? '' : accName(x.acc), t.sub].filter(Boolean).map(h).join(' · ')}</span></div><div style="text-align:right">${amt}${chk ? '<div>' + chk + '</div>' : ''}</div></li>`;
-  return `<tr class="click" ${act}><td class="num">${D.ru(x.date)}</td><td><b>${h(t.title)}</b>${t.sub ? `<div class="small muted">${h(t.sub)}</div>` : ''}</td><td class="small">${h(x.kind === 'move' ? accName(x.acc) + ' → ' + accName(x.to) : accName(x.acc))}</td><td class="r">${amt}</td><td>${chk}</td></tr>`;
+  const act = x.kind === 'refund' && x.refundIndex != null && ix.ath.get(x.aid) ? `data-act="refund-acc" data-id="${h(x.aid)}" data-ref-index="${x.refundIndex}"` : x.src === 'sub' ? `data-act="sub-edit" data-id="${h(x.id)}"` : x.src === 'ref' ? '' : `data-act="op-edit" data-id="${h(x.id)}"`;
+  const chk = x.date > ix.today ? '' : x.kind === 'in' && x.noCheck ? `<span class="chip muted" title="${x.noCheck === 'notax' ? 'Доход не от профессиональной деятельности — не облагается налогом, чек не нужен' : 'Чек оформлен отдельно'}">без чека</span>` : x.kind === 'in' && x.tax && finS(db).checks !== false && x.date >= (finS(db).start || '9999') ? (x.check ? '<span class="chip ok" title="Чек в «Мой налог» выбит">чек</span>' : '<span class="chip warn" title="Чек в «Мой налог» не отмечен">нет чека</span>') : '';
+  if (mobile) return `<li class="click" ${act}><div class="who"><b>${h(t.title)}</b><span class="small">${[D.short(x.date), x.kind === 'move' || x.ownerPaid ? '' : accName(x.acc), t.sub].filter(Boolean).map(h).join(' · ')}</span></div><div style="text-align:right">${amt}${chk ? '<div>' + chk + '</div>' : ''}</div></li>`;
+  return `<tr class="click" ${act}><td class="num">${D.ru(x.date)}</td><td><b>${h(t.title)}</b>${t.sub ? `<div class="small muted">${h(t.sub)}</div>` : ''}</td><td class="small">${h(x.ownerPaid ? 'Владелец' : x.kind === 'move' ? accName(x.acc) + ' → ' + accName(x.to) : accName(x.acc))}</td><td class="r">${amt}</td><td>${chk}</td></tr>`;
 }
-function personalMonthBudget(d, month, today, items = moneyItems(d)) {
-  const saved = finS(d).personalBudgets[month] || {}, actual = new Map(), [first, last] = ymBounds(month);
-  const until = D.min(last, today);
-  let income = 0, expense = 0;
-  for (const x of items) {
-    if (moneyScopeOf(x) !== 'personal' || x.nonop) continue;
-    if (x.kind === 'in') {
-      if (x.date >= first && x.date <= until) income += ledgerCents(x.amount);
-      if (x.refundAt >= first && x.refundAt <= until) income -= ledgerCents(x.refund);
-    } else if (x.kind === 'out' && x.date >= first && x.date <= until) {
-      if (!actual.has(x.cat)) actual.set(x.cat, { amount: 0, operations: [] });
-      const entry = actual.get(x.cat);
-      entry.amount += ledgerCents(x.amount);
-      entry.operations.push(x);
-      expense += ledgerCents(x.amount);
-    }
-  }
-  const categories = [...new Set([...Object.keys(saved.limits || {}), ...actual.keys()])].map(id => {
-    const plan = +saved.limits?.[id] || 0, spent = actual.get(id)?.amount || 0;
-    return { id, name: finCat(d, 'out', id).name, plan, spent, delta: spent - plan, operations: actual.get(id)?.operations || [] };
-  }).sort((a, b) => b.delta - a.delta || a.name.localeCompare(b.name, 'ru'));
-  const limit = categories.reduce((total, c) => total + c.plan, 0);
-  return { saved, categories, limit, income, expense, net: income - expense, incomePlan: +saved.income || 0 };
-}
-function personalBudgetMonth() {
-  return electricityMonthValid(ui.money.personalMonth) ? ui.money.personalMonth : ymOf(ix.today);
-}
-function vPersonalBudget() {
-  const month = personalBudgetMonth(), B = personalMonthBudget(db, month, ix.today, finItems());
-  const max = Math.max(1, ...B.categories.flatMap(x => [x.plan, x.spent]));
-  const bar = (label, amount, cls, id) => {
-    const content = `<span>${label}</span><b>${clubResultMoney(amount)}</b>`;
-    const style = `style="--bar-share:${100 * amount / max}%"`;
-    return id !== undefined ? `<button class="btn ledger-bar ${cls}" ${style} data-act="personal-budget-detail" data-cat="${h(id)}">${content}</button>` :
-      `<div class="ledger-bar club-result-bar ${cls}" ${style}>${content}</div>`;
-  };
-  return `<div class="topline"><div><h2>Личный бюджет</h2><p class="small muted">${h(ymRu(month))}${month === ymOf(ix.today) ? ' · по ' + D.ru(ix.today) : ''}</p></div>
-    <div class="row club-result-actions"><label class="f"><span>Месяц бюджета</span><input type="month" data-change="personal-budget-month" value="${h(month)}"></label>
-    <button class="btn sm primary" data-act="personal-budget-edit">${B.saved.limits ? 'Изменить план' : 'Задать план'}</button></div></div>
-    ${moneyFold('personal-budget-summary', 'Итоги месяца · ' + clubResultSigned(B.net), true)}
-      ${clubRowsHTML([['Личные поступления', B.income], ['Личные расходы', B.expense], ['Разница', B.net]])}
-      ${B.incomePlan ? `<p class="small muted">План поступлений · ${clubResultMoney(B.incomePlan)}. ${B.income >= B.incomePlan ? 'План выполнен.' : 'До плана ' + clubResultMoney(B.incomePlan - B.income) + '.'}</p>` : ''}
-      <p class="small muted">Учитываются операции с бюджетом «Личное». Переводы между своими счетами отражаются в остатках по счетам.</p></div></details>
-    ${moneyFold('personal-budget-expense', 'План и факт расходов', true)}
-      <div class="stats club-result-stats"><div class="stat"><b>${clubResultMoney(B.limit)}</b><span class="small muted">план</span></div>
-      <div class="stat"><b>${clubResultMoney(B.expense)}</b><span class="small muted">факт</span></div>
-      ${B.limit ? `<div class="stat"><b${B.expense > B.limit ? ' class="club-result-over"' : ''}>${clubResultMoney(Math.abs(B.limit - B.expense))}</b><span class="small muted">${B.expense > B.limit ? 'перерасход' : 'осталось'}</span></div>` : ''}</div>
-      ${B.categories.length ? `<ul class="ledger-chart" aria-label="Личные расходы по статьям">${B.categories.map(x => `<li><div class="ledger-chart-label"><b>${h(x.name)}</b>
-      <span class="num${x.plan && x.delta > 0 ? ' club-result-over' : ''}">${x.plan ? clubResultSigned(x.delta) : 'Без плана'}</span></div><div class="ledger-chart-bars">
-      ${bar('План', x.plan, 'in')}${bar('Факт', x.spent, 'out', x.operations.length ? x.id : undefined)}</div></li>`).join('')}</ul>` :
-        '<p class="small muted">За этот месяц пока нет личных расходов и лимитов.</p>'}
-    </div></details>`;
-}
-function personalBudgetEdit() {
-  const month = personalBudgetMonth(), settings = finS(db), budget = settings.personalBudgets[month] || {}, previous = settings.personalBudgets[ymAdd(month, -1)];
-  const categories = settings.outCats.filter(x => x.scope === 'personal' && (!x.off || budget.limits?.[x.id] || previous?.limits?.[x.id]));
-  const input = 'min="0" max="100000000000" step="0.01" inputmode="decimal"';
-  const number = (k, label, value) => F(k, h(label), value ? value / 100 : '', 'number', input);
-  modal('Личный бюджет · ' + ymRu(month), `<div class="fgrid">
-    ${number('income', 'План поступлений, ₽', budget.income)}
-    ${categories.map((cat, i) => number('limit' + i, cat.name + ', ₽', budget.limits?.[cat.id])).join('')}</div>
-    ${previous ? '<button type="button" class="btn sm" data-act="personal-budget-copy">Заполнить по предыдущему месяцу</button>' : ''}`, {
-    submit: 'Сохранить', onSubmit(fd) {
-      const limits = Object.fromEntries(categories.map((x, i) => [x.id, ledgerCents(fd['limit' + i])]).filter(([, cents]) => cents > 0));
-      const income = Math.max(0, ledgerCents(fd.income));
-      if (income || Object.keys(limits).length) settings.personalBudgets[month] = { income, limits };
-      else delete settings.personalBudgets[month];
-      render.keepScroll = true; return persist('Личный бюджет сохранён');
-    }
-  });
-  const copy = $('#dlg [data-act=personal-budget-copy]');
-  if (copy) copy.addEventListener('click', () => {
-    $('#dlg [name=income]').value = previous.income ? previous.income / 100 : '';
-    categories.forEach((cat, i) => { $('#dlg [name=limit' + i + ']').value = previous.limits?.[cat.id] ? previous.limits[cat.id] / 100 : ''; });
-  });
-}
-function personalBudgetDetail(id) {
-  const month = personalBudgetMonth(), x = personalMonthBudget(db, month, ix.today, finItems()).categories.find(c => c.id === id);
-  if (!x?.operations.length) return;
-  modal(x.name + ' · ' + ymRu(month), `<ul class="list">${x.operations.slice().reverse().map(o => `<li><div class="who">
-    <b>${clubResultMoney(ledgerCents(o.amount))}</b><span class="small">${D.ru(o.date)} · ${h(accName(o.acc))}${o.note ? ' · ' + h(o.note) : ''}</span></div>
-    <button class="btn sm" data-act="op-edit" data-id="${h(o.id)}">Открыть</button></li>`).join('')}</ul>`);
-}
-
 function vMoney(tab) {
-  const tabs = [['overview', 'Обзор'], ['ops', 'Операции'], ['calendar', 'Календарь'], ['report', 'Отчёт'], ['result', 'Результат'], ['personal', 'Личный бюджет'], ['tax', 'Налог и чеки'], ['coaches', 'Тренеры'], ['setup', 'Настройки']];
+  const tabs = [['overview', 'Обзор'], ['ops', 'Операции'], ['calendar', 'Календарь'], ['report', 'Отчёт'], ['result', 'Результат'], ['tax', 'Налог и чеки'], ['coaches', 'Тренеры'], ['setup', 'Настройки']];
   tab = tabs.some(x => x[0] === tab) ? tab : 'overview';
-  const body = { overview: vMoneyOverview, ops: vMoneyOps, calendar: vMoneyCalendar, report: vMoneyReport, result: vClubResult, personal: vPersonalBudget, tax: vMoneyTax, coaches: vMoneyCoaches, setup: vMoneySetup }[tab]();
+  const body = { overview: vMoneyOverview, ops: vMoneyOps, calendar: vMoneyCalendar, report: vMoneyReport, result: vClubResult, tax: vMoneyTax, coaches: vMoneyCoaches, setup: vMoneySetup }[tab]();
   return `<div class="topline"><div><h1>Деньги</h1></div><div class="row no-print"><button class="btn primary" data-act="op-new" data-kind="out">+ Расход</button><button class="btn" data-act="op-new" data-kind="in">+ Доход</button><button class="btn" data-act="op-new" data-kind="move" title="Например, сдали наличные на карту">Перевод</button></div></div>
   <div class="no-print" style="margin-bottom:14px"><div class="seg hide-m">${tabs.map(([k, l]) => `<button data-go="#money/${k}" class="${tab === k ? 'on' : ''}">${l}</button>`).join('')}</div>${moneyMenu(tabs, tab)}</div>${body}`;
 }
 function moneyMenu(tabs, tab) {                  // 13.11.2026: на телефоне — меню разделов вместо вкладок (на компьютере вкладки остаются)
-  const hint = { overview: 'деньги сейчас и этот месяц', ops: 'все доходы, расходы, переводы', calendar: 'платежи и остаток на 30 дней', report: 'за месяц, квартал, год', result: 'результат клуба и план расходов', personal: 'личные доходы, расходы и лимиты', tax: 'налог за квартал, чеки', coaches: 'начисления и выплаты', setup: 'счета, статьи, учёт с даты' };
+  const hint = { overview: 'деньги сейчас и этот месяц', ops: 'все доходы, расходы, переводы', calendar: 'платежи и остаток на 30 дней', report: 'за месяц, квартал, год', result: 'результат клуба и план расходов', tax: 'налог за квартал, чеки', coaches: 'начисления и выплаты', setup: 'счета, статьи, учёт с даты' };
   const name = k => (tabs.find(x => x[0] === k) || ['', k])[1];
   const it = k => `<button class="btn sf-it${tab === k ? ' on' : ''}" data-go="#money/${k}" role="menuitemradio" aria-checked="${tab === k}"><span class="sf-ck" aria-hidden="true">${tab === k ? '✓' : ''}</span><span class="sf-l"><b>${name(k)}</b><span class="small">${hint[k]}</span></span><span></span></button>`;
   return `<details class="menu sf-menu show-m mn-menu"><summary class="btn sf-sum" aria-label="Раздел: ${h(name(tab))}"><span><span class="small muted">Раздел: </span><b>${h(name(tab))}</b></span><span aria-hidden="true">▾</span></summary><div class="menu-pop" role="menu">
-    <div class="menu-h">Каждый день</div>${['overview', 'ops', 'calendar'].map(it).join('')}<div class="menu-h">Отчёты</div>${['report', 'result', 'personal', 'tax'].map(it).join('')}<div class="menu-h">Учёт</div>${['coaches', 'setup'].map(it).join('')}</div></details>`;
+    <div class="menu-h">Каждый день</div>${['overview', 'ops', 'calendar'].map(it).join('')}<div class="menu-h">Отчёты</div>${['report', 'result', 'tax'].map(it).join('')}<div class="menu-h">Учёт</div>${['coaches', 'setup'].map(it).join('')}</div></details>`;
 }
 function foldCard(scope, key, title, startOpen = false, layout = '') {
   const open = ui[scope].folds?.get(key) ?? startOpen;
@@ -7495,7 +7609,7 @@ function moneyFold(...args) { return foldCard('money', ...args); }
 function finSetupCard() {
   const F = finS(db);
   return `${moneyFold("start", 'Начать учёт денег', true, "")}<p class="small">Укажите, с какого дня вести учёт и сколько денег было на начало этого дня — наличными и на карте. Дальше остатки программа считает сама: оплаты абонементов, расходы, переводы.</p>
-  <div class="fgrid"><label class="f"><span>Учёт с (начало дня)</span><input type="date" id="fin-start" value="${ix.today}" max="${D.add(ix.today, 1)}"></label>${F.accounts.map(A => `<label class="f"><span>${h(A.name)} на начало дня, ₽</span><input type="number" id="fin-open-${h(A.id)}" min="0" step="1" inputmode="numeric" placeholder="0"></label>`).join('')}</div>
+  <div class="fgrid"><label class="f"><span>Учёт с (начало дня)</span><input type="date" id="fin-start" value="${ix.today}" max="${D.add(ix.today, 1)}"></label>${F.accounts.map(A => `<label class="f"><span>${h(A.name)} на начало дня, ₽</span><input type="number" id="fin-open-${h(A.id)}" step="0.01" inputmode="decimal" placeholder="0"></label>`).join('')}</div>
   <p class="small"><b>Считаете деньги вечером, когда сегодняшние оплаты уже в кошельке и на карте?</b> Поставьте завтрашнюю дату — иначе сегодняшние оплаты посчитаются дважды.</p>
   <p class="small muted">Абонементы, оплаченные раньше этой даты, в остатки не входят (они уже в начальных суммах), но в отчётах о доходах учитываются — с начала ведения программы (${D.ru(pStartOf(db))}).</p>
   <button class="btn primary" data-act="fin-setup">Начать учёт</button></div></details>`;
@@ -7553,30 +7667,50 @@ function planOutflow(to) {
   }
   return L;
 }
-/* прогноз денег до даты и ожидаемый итог текущего месяца */
+/* Для остатка берём датированные движения из календаря и ещё не покрытую часть плана. */
 function finOutlook(to) {
   const F = finS(db), t = ix.today, ym = ymOf(t), items = finItems(), [m1, mEnd] = ymBounds(ym), rate = (+F.rate || 4) / 100;
-  const pendL = db.athletes.filter(a => a.status === 'занимается').map(a => ix.athCalc.get(a.id)).filter(c => c && c.pendingSub), pend = pendL.reduce((n, c) => n + (+c.pendingSub.amount || 0), 0);
-  const RM = renewForecast(mEnd), RD = to === mEnd ? RM : renewForecast(to), cur = finPeriod(db, m1, mEnd, items), TA = taxAll(db, items, t), tm = TA.find(m => m.ym === ym);
-  // ожидаемый итог месяца
-  const left = planLeft(ym), leftSum = Object.values(left).reduce((n, v) => n + v, 0);
-  const taxM = (tm ? tm.left : 0) + Math.round((pend + RM.sum) * rate);
-  const month = { inc: cur.inc, pend, ren: RM.sum, renN: RM.list.length, out: cur.out, left, leftSum, tax: taxM };
-  month.result = month.inc + pend + RM.sum - cur.out - leftSum - taxM;
-  // прогноз денег до даты
-  const bal = F.start && F.start <= t ? finBalances(db, t, items) : null, cash = chosenCashBalance(bal);
-  const plan = planOutflow(to), planSum = plan.reduce((n, x) => n + x.sum, 0);
-  const overdue = (F.start ? recurOpen(db, t, items).filter(x => x.ym < ym) : []).reduce((n, x) => n + x.remaining, 0);
-  const taxDue = TA.filter(m => m.due <= to && m.left > 0).reduce((n, m) => n + m.left, 0);
-  const incBy = {}; incBy[ym] = pend; for (const x of RD.list) { const k = ymOf(D.max(x.end, t)); incBy[k] = (incBy[k] || 0) + x.amount; }
-  const taxExp = Object.entries(incBy).filter(([k]) => ymAdd(k, 1) + '-28' <= to).reduce((n, [, v]) => n + Math.round(v * rate), 0);
-  const coachPast = F.coaches.reduce((n, c) => n + Math.max(0, coachDebt(db, ix, c, D.add(m1, -1), items).left), 0);
-  const fc = { to, cash, pend, ren: RD.sum, renN: RD.list.length, plan, planSum, overdue, tax: taxDue + taxExp, coachPast };
-  fc.change = pend + RD.sum - planSum - overdue - fc.tax - coachPast; fc.end = cash == null ? null : cash + fc.change;
-  // безубыточность
-  const fixed = Object.values(planOutM(ym)).reduce((n, v) => n + v, 0), need = fixed ? Math.round(fixed / (1 - rate)) : 0;
+  const RM = renewForecast(mEnd), RD = to === mEnd ? RM : renewForecast(to);
+  const calendar = paymentCalendar(ix, items, { days: D.diff(t, to) + 1, renewals: RD.list });
+  const events = calendar.timeline.flatMap(day => day.events);
+  const sum = (test, key) => events.reduce((n, x) => n + (test(x) ? key(x) : 0), 0);
+  const pending = edge => db.subs.reduce((total, p) => total + (isPendingCash(ix, p) && p.expectedPayOn && p.expectedPayOn <= edge ? +p.amount || 0 : 0), 0);
+  const taxMonth = taxAll(db, items, t).find(m => m.ym === ym);
+  const cur = finPeriod(db, m1, mEnd, items);
+  const left = planLeft(ym), leftSum = Object.values(left).reduce((n, v) => n + v, 0), pendMonth = pending(mEnd);
+  const taxM = (taxMonth ? taxMonth.left : 0) + Math.round((pendMonth + RM.sum) * rate);
+  const month = { inc: cur.inc, pend: pendMonth, ren: RM.sum, renN: RM.list.length, out: cur.out, left, leftSum, tax: taxM };
+  month.result = month.inc + pendMonth + RM.sum - cur.out - leftSum - taxM;
+
+  const dated = new Map(), fallback = new Map();
+  const key = (cat, ym) => JSON.stringify([cat, ym]);
+  for (const x of events) {
+    const cat = x.cat || x.op?.cat;
+    if (!cat || cat === 'tax' || x.op?.nonop || x.kind !== 'out') continue;
+    const month = x.period || x.op?.period || ymOf(x.date), k = key(cat, month);
+    dated.set(k, (dated.get(k) || 0) + ledgerCents(x.amount));
+  }
+  for (const x of planOutflow(to)) { const k = key(x.cat, x.ym); fallback.set(k, (fallback.get(k) || 0) + ledgerCents(x.sum)); }
+  const extra = [...fallback].reduce((n, [k, v]) => n + Math.max(0, v - (dated.get(k) || 0)), 0);
+  const plan = [...new Set([...fallback.keys(), ...dated.keys()])].map(k => {
+    const [cat, ym] = JSON.parse(k);
+    return { cat, ym, sum: Math.max(fallback.get(k) || 0, dated.get(k) || 0) / 100 };
+  });
+  const income = x => Math.max(0, x.effect), expense = x => Math.max(0, -x.effect);
+  const forecast = calendar.timeline.at(-1)?.forecast;
+  const pend = sum(x => x.source === 'pending', income) / 100;
+  const ren = sum(x => x.source === 'renew', income) / 100;
+  const otherIn = sum(x => !['pending', 'renew'].includes(x.source), income) / 100;
+  const tax = sum(x => x.source === 'tax', expense) / 100;
+  const datedOut = sum(x => x.source !== 'tax', expense) / 100;
+  const change = (events.reduce((n, x) => n + x.effect, 0) - extra) / 100;
+  const fc = { to, cash: calendar.opening == null ? null : calendar.opening / 100, pend, ren, renN: RD.list.length,
+    plan, planSum: plan.reduce((n, x) => n + x.sum, 0), otherIn, datedOut, tax, extra: extra / 100, change,
+    end: forecast == null ? null : (forecast - extra) / 100 };
+
+  const fixed = Object.values(planOutM(ym)).reduce((n, v) => n + v, 0), need = fixed && rate < 1 ? Math.round(fixed / (1 - rate)) : 0;
   const P90 = finPeriod(db, D.add(t, -90), t, items), avg = P90.subs.n ? Math.round(P90.subs.sum / P90.subs.n) : +(db.settings.prices || {}).sub || 0;
-  const be = { fixed, need, avg, subs: need && avg ? Math.ceil(need / avg) : 0, paidSubs: cur.subs.n, inc: cur.inc, expInc: cur.inc + pend + RM.sum };
+  const be = { fixed, need, avg, subs: need && avg ? Math.ceil(need / avg) : 0, paidSubs: cur.subs.n, inc: cur.inc, expInc: cur.inc + pendMonth + RM.sum };
   return { month, fc, be, RM, RD };
 }
 /* Чистый результат с сегодняшнего дня до даты. Берём продления и расходы из того же прогноза. */
@@ -7631,15 +7765,16 @@ function moneyForecastCard(outlook, breakEven) {
     </div>
     <label class="earn-ck small"><input type="checkbox" data-change="earn-ones" ${ui.money.earnOnes ? 'checked' : ''}><span>Включить разовые посещения в оценку заработка <span class="muted">(по среднему за 90 дней)</span></span></label>
     ${moneyFold('forecast-details', 'Как рассчитан прогноз')}
-      <p class="small muted">Оценка при продлении всех ожидаемых абонементов и расходах по плану.</p>
+      <p class="small muted">Остаток рассчитан по платёжному календарю и ещё не покрытому плану расходов. Поступления без даты видны отдельно в календаре.</p>
       <div class="scroll"><table class="t fin-kv"><tbody>
         ${line('Ожидаемые продления · ' + renewals.list.length, cash.ren)}
         ${line('Ждём оплату', cash.pend)}
         ${line('Плановые расходы, включая тренеров' + (costs ? ' <span class="small muted">(' + costs + ')</span>' : ''), -cash.planSum)}
         <tr><th colspan="2">Остаток на счетах</th></tr>
         ${cash.cash == null ? '' : line('Остаток сейчас', cash.cash)}
-        ${cash.overdue ? line('Просроченные регулярные платежи', -cash.overdue) : ''}
-        ${cash.coachPast ? line('Тренерам за прошлые месяцы', -cash.coachPast) : ''}
+        ${cash.otherIn ? line('Прочие поступления и переводы по календарю', cash.otherIn) : ''}
+        ${cash.datedOut ? line('Выплаты и переводы по календарю', -cash.datedOut) : ''}
+        ${cash.extra ? line('Остаток плана без записанного платежа', -cash.extra) : ''}
         ${line('Налог со сроком уплаты до выбранной даты', -cash.tax)}
         <tr><th colspan="2">Чистый заработок</th></tr>
         ${ui.money.earnOnes ? line('Оценка разовых посещений', E.single) : ''}
@@ -7782,6 +7917,7 @@ function electricityReport() {
 }
 
 function calendarAction(line) {
+  if (line.source === 'refund') return `<button class="btn sm" data-act="refund-paid" data-id="${h(line.aid)}" data-ref-index="${line.refundIndex}">Возврат выплачен</button>`;
   if (line.source === 'manual') return `<button class="btn sm" data-act="cash-plan-fact" data-id="${h(line.plan)}">Записать оплату</button>
     <button class="btn sm" data-act="cash-plan-edit" data-id="${h(line.plan)}">Открыть</button>`;
   if (line.source === 'pending') return `<button class="btn sm" data-act="cash-pending-date" data-id="${h(line.sub)}">${line.date ? 'Изменить дату' : 'Указать дату'}</button>
@@ -7866,7 +8002,7 @@ function openCashPlan(kind, id) {
   const draft = plan || { kind, date: ix.today, acc: settings.defAcc };
   kind = draft.kind;
   const state = plan ? closedPlanState(plan, finItems(), ix.today) : null;
-  const cats = catOptions(kind, draft.cat, 'club', ['own', 'salary', 'tax']);
+  const cats = catOptions(kind, draft.cat, ['own', 'salary', 'tax']);
   modal(plan ? 'План платежа' : kind === 'in' ? 'План поступления' : 'План выплаты', `<div class="fgrid">
     ${F('name', 'Назначение', draft.name || '', 'text', 'required')}
     ${F('date', 'Ожидаемая дата', draft.date, 'date', 'required')}
@@ -7896,7 +8032,7 @@ function linkCashPlan(id, unlink = false) {
   const plan = finS(db).cashPlans.find(p => p.id === id);
   if (!plan) return;
   const ops = db.ops.filter(o => unlink ? o.cashPlan === id :
-    o.kind === plan.kind && o.cat === plan.cat && !o.rec && moneyScopeOf(o) === 'club' && (!o.cashPlan || o.cashPlan === id))
+    o.kind === plan.kind && o.cat === plan.cat && !o.rec && (!o.cashPlan || o.cashPlan === id))
     .sort((a, b) => b.date.localeCompare(a.date));
   const title = unlink ? 'Снять связь с операцией' : 'Связать с операцией';
   closeModal();
@@ -8007,25 +8143,15 @@ function moneyReportAccountScope() {
   return meta.moneyReportAccountScope === 'included' ? 'included' : 'all';
 }
 
-function moneyViewScope() {
-  return MONEY_SCOPES.some(([key]) => key === ui.money.operationScope) ? ui.money.operationScope : 'club';
-}
-function moneyScopePicker() {
-  return FS('operationScope', 'Операции', MONEY_SCOPES, moneyViewScope(), 'data-change="money-operation-scope" aria-label="Операции по бюджету"');
-}
-function newOperationScope() {
-  const page = route();
-  return page.v === 'money' && (page.arg === 'personal' || (['ops', 'report'].includes(page.arg) && moneyViewScope() === 'personal')) ? 'personal' : 'club';
-}
 function chosenCashBalance(balances) {
   if (!balances) return null;
   const hidden = hiddenBalanceAccounts();
   return Object.entries(balances).reduce((sum, [id, amount]) => sum + (hidden.has(id) ? 0 : ledgerCents(amount)), 0) / 100;
 }
 function moneyMovementChart(from, to) {
-  const last = D.min(to, ix.today), scope = moneyViewScope();
+  const last = D.min(to, ix.today);
   const months = new Map(ymList(from, last).map(ym => [ym, []]));
-  for (const x of moneyRows(from, last)) if (movementScope(x, scope)) months.get(ymOf(x.date))?.push(x);
+  for (const x of moneyRows(from, last)) months.get(ymOf(x.date))?.push(x);
   const data = [...months].map(([ym, rows]) => ({ ym, ...cashTotals(rows) }));
   const max = Math.max(1, ...data.flatMap(x => [x.incoming, x.outgoing]));
   const bar = (ym, amount, kind, label) => {
@@ -8038,8 +8164,7 @@ function moneyMovementChart(from, to) {
       <div class="ledger-chart-bars">${bar(x.ym, x.incoming, 'in', 'Поступило')}${bar(x.ym, x.outgoing, 'out', 'Выплачено')}</div></li>`).join('')}</ul>` :
     '<p class="small muted">За этот период поступлений и выплат нет.</p>';
   return `${moneyFold('ledger-cash-chart', 'Движение денег по месяцам', false, 'no-print')}
-    <div class="row ledger-chart-selector">${moneyScopePicker()}</div>
-    ${chart}<p class="small muted">По датам платежей. Переводы между счетами и корректировки видны в операциях.</p>
+    ${chart}<p class="small muted">По датам фактических платежей. Переводы и корректировки видны в операциях.</p>
     </div></details>`;
 }
 function openBalanceReconciliation() {
@@ -8083,17 +8208,20 @@ function balanceReconciliationCard() {
   const seen = new Set();
   const current = [], previous = [];
   for (const entry of entries) {
-    (seen.has(entry.acc) ? previous : current).push(entry);
-    seen.add(entry.acc);
+    if (entry.priorMixedBalance || seen.has(entry.acc)) previous.push(entry);
+    else { current.push(entry); seen.add(entry.acc); }
   }
-  const list = values => '<ul class="list">' + values.map(x => {
+  const items = finItems();
+  const list = (values, latest = false) => '<ul class="list">' + values.map(x => {
     const delta = x.actual - x.expected;
+    const balance = latest ? finBalances(db, x.date, items)?.[x.acc] : null;
+    const changed = balance != null && ledgerCents(balance) !== x.expected;
     return `<li><div class="who"><b>${h(accName(x.acc))} · ${D.ru(x.date)}</b>
-      <span class="small">По программе ${rub(x.expected / 100)} · фактически ${rub(x.actual / 100)}</span>${x.note ? `<span class="small">${h(x.note)}</span>` : ''}</div>
+      <span class="small">По программе ${rub(x.expected / 100)} · фактически ${rub(x.actual / 100)}</span>${x.note ? `<span class="small">${h(x.note)}</span>` : ''}${x.priorMixedBalance ? '<span class="small muted">Сверка до перехода на учёт клуба</span>' : ''}${changed ? `<span class="small muted">После сверки расчёт на эту дату изменился: ${rub(balance)}</span>` : ''}</div>
       <b class="num">${delta ? (delta > 0 ? '+' : '') + rub(delta / 100) : 'Сходится'}</b></li>`;
   }).join('') + '</ul>';
   return `${moneyFold('balance-reconciliation', 'Сверка счетов')}
-    ${current.length ? list(current) : '<p class="small muted">Сверок пока нет. Введите остаток по выписке или пересчитайте наличные.</p>'}
+    ${current.length ? list(current, true) : '<p class="small muted">Сверьте текущий остаток по выписке или пересчитайте наличные.</p>'}
     ${previous.length ? `<details class="ledger-recon-history"><summary>Предыдущие сверки</summary>${list(previous)}</details>` : ''}
     <div class="row no-print"><button class="btn sm" data-act="balance-reconcile">Сверить счёт</button></div>
     </div></details>`;
@@ -8102,7 +8230,7 @@ function balanceReconciliationCard() {
 function vMoneyOverview() {
   const F = finS(db), t = ix.today, items = finItems(), ym = ymOf(t), [m1] = ymBounds(ym), [p1, p2] = ymBounds(ymAdd(ym, -1));
   const cur = finPeriod(db, m1, t, items), prev = finPeriod(db, p1, p2, items);
-  const bal = F.start ? finBalances(db, D.max(t, F.start), items) : null;
+  const bal = !F.start ? null : F.start > t ? finOpening(F) : finBalances(db, t, items);
   const hidden = hiddenBalanceAccounts();
   const includedBalances = Object.entries(bal || {}).filter(([id]) => !hidden.has(id));
   const balanceTotal = chosenCashBalance(bal);
@@ -8157,18 +8285,18 @@ function moneyPeriod(U) {                           // период для «О�
 }
 function moneyFiltered(U, noCat) {                         // строки «Операций» с фильтрами (и для кнопки «указать всем показанным»)
   const F = finS(db), norm = s => String(s || '').toLowerCase().replace(/ё/g, 'е'), q = norm(U.q);
-  return moneyRows(U.from, U.to).filter(x => movementScope(x, moneyViewScope()) && (U.kind === 'all' || (U.kind === 'out' ? x.kind === 'out' || x.kind === 'refund' : x.kind === U.kind))
-    && (U.acc === 'all' || (U.acc === '' ? !x.acc || !F.accounts.some(A => A.id === x.acc) : x.acc === U.acc || x.to === U.acc))
+  return moneyRows(U.from, U.to).filter(x => (U.kind === 'all' || (U.kind === 'out' ? x.kind === 'out' || x.kind === 'refund' : x.kind === U.kind))
+    && (U.acc === 'all' || !x.ownerPaid && (U.acc === '' ? !x.acc || !F.accounts.some(A => A.id === x.acc) : x.acc === U.acc || x.to === U.acc))
     && (noCat || !U.cats || U.cats.includes(x.cat)) && (!q || norm(itemText(x).title + ' ' + itemText(x).sub).includes(q)));
 }
 /* 13.11.2026: статьи — выбор нескольких (U.cats: null — все; [] — ни одной) */
 function moneyCatList() {
-  const F = finS(db), L = [], seen = new Map(), scope = moneyViewScope();
+  const F = finS(db), L = [], seen = new Map();
   const add = (id, name, side, group) => { if (seen.has(id)) { const e = seen.get(id); if (e.side !== side) e.side = 'both'; return; } const e = { id, name, side, group: group || '' }; seen.set(id, e); L.push(e); };
-  if (scope !== 'personal') { add('_sub', 'Абонементы', 'in'); add('_one', 'Разовые посещения', 'in'); }
-  F.inCats.filter(c => scope === 'all' || moneyScopeOf(c) === scope).forEach(c => add(c.id, c.name, 'in'));
-  if (scope !== 'personal') add('_ref', FIN_AUTO._ref, 'out', 'Возвраты');
-  F.outCats.filter(c => scope === 'all' || moneyScopeOf(c) === scope).forEach(c => add(c.id, c.name, 'out', c.group || 'Прочее'));
+  add('_sub', 'Абонементы', 'in'); add('_one', 'Разовые посещения', 'in');
+  F.inCats.forEach(c => add(c.id, c.name, 'in'));
+  add('_ref', FIN_AUTO._ref, 'out', 'Возвраты');
+  F.outCats.forEach(c => add(c.id, c.name, 'out', c.group || 'Прочее'));
   return L;
 }
 function moneyCatLabel(U, L) {
@@ -8205,7 +8333,7 @@ function statementChoiceHTML(choice, S) {
   const action = d.action || '';
   const actions = [['', 'Пропустить'], ...(available.length ? [['link', 'Сверить с операцией']] : []), ['add', kind === 'out' ? 'Добавить расход' : 'Добавить поступление'],
     ...(finS(db).accounts.length > 1 ? [['transfer', 'Перевод между счетами']] : [])];
-  const scope = d.scope || 'club', cat = statementCategory(db, kind, d.cat, scope);
+  const cat = statementCategory(db, kind, d.cat);
   let fields = '';
   if (action === 'link') fields = pick('slot', 'Существующая операция', [['', '— выберите —'], ...available.map(x => {
     const label = itemText(x.leg === 'refund' ? { ...x.op, kind: 'refund' } : x.op);
@@ -8213,16 +8341,15 @@ function statementChoiceHTML(choice, S) {
   })], d.slot);
   if (action === 'add') {
     const attrs = `data-change="statement-row" data-row="${i}" data-key="cat"`;
-    fields = pick('scope', 'Бюджет', MONEY_SCOPES.slice(0, 2), scope) + `<label class="f"><span>Статья</span><select ${attrs}>${opt('', d.cat, '— выберите —')}${catOptions(kind, d.cat, scope, ['salary'])}</select></label>`;
-    if (kind === 'out' && scope === 'club' && !cat?.nonop) fields += `<label class="f"><span>За месяц</span><input type="month" data-change="statement-row" data-row="${i}" data-key="period" value="${h(d.period || '')}"></label>`;
-    if (kind === 'out' && scope === 'club' && d.cat === 'el' && electricityReading(db, d.period || ymOf(row.date))) fields += pick('settlement', 'Оплата электроэнергии', [['', 'По сумме'], ['partial', 'Частично'], ['full', 'Полностью']], d.settlement);
-    if (kind === 'in' && scope === 'club' && cat?.tax && !cat.nonop) {
+    fields = `<label class="f"><span>Статья</span><select ${attrs}>${opt('', d.cat, '— выберите —')}${catOptions(kind, d.cat, ['salary'])}</select></label>`;
+    if (kind === 'out' && !cat?.nonop) fields += `<label class="f"><span>За месяц</span><input type="month" data-change="statement-row" data-row="${i}" data-key="period" value="${h(d.period || '')}"></label>`;
+    if (kind === 'out' && d.cat === 'el' && electricityReading(db, d.period || ymOf(row.date))) fields += pick('settlement', 'Оплата электроэнергии', [['', 'По сумме'], ['partial', 'Частично'], ['full', 'Полностью']], d.settlement);
+    if (kind === 'in' && cat?.tax && !cat.nonop) {
       fields += pick('tax', 'Порядок учёта для НПД', statementTaxChoices, d.tax);
       if (finS(db).orgs && d.tax && d.tax !== 'notax') fields += pick('payer', 'Плательщик', [['', 'Физическое лицо'], ['org', 'Организация или ИП']], d.payer);
     }
   }
-  if (action === 'transfer') fields = pick('other', kind === 'out' ? 'На счёт' : 'Со счёта', [['', '— выберите —'], ...finS(db).accounts.filter(a => a.id !== S.acc).map(a => [a.id, a.name])], d.other) +
-    pick('funding', 'Назначение перевода', [['', 'Между своими счетами'], ['intoClub', 'Вложено в клуб'], ['fromClub', 'Из клуба на личные нужды']], d.funding);
+  if (action === 'transfer') fields = pick('other', kind === 'out' ? 'На счёт' : 'Со счёта', [['', '— выберите —'], ...finS(db).accounts.filter(a => a.id !== S.acc).map(a => [a.id, a.name])], d.other);
   if (choice.existing && (action === 'add' || action === 'transfer')) fields += `<label class="row small wide"><input type="checkbox" data-change="statement-row" data-row="${i}" data-key="separate"${d.separate ? ' checked' : ''}> Это отдельная операция, сумма совпала</label>`;
   return `<li class="statement-row">${headline}${choice.existing ? `<p class="small muted">Совпадений по сумме в пределах трёх дней · ${choice.existing}${available.length < choice.existing ? ' · доступно для сверки ' + available.length : ''}</p>` : ''}
     <div class="fgrid">${pick('action', 'Действие', actions, action)}${fields}</div></li>`;
@@ -8254,7 +8381,7 @@ function vStatementImport() {
   S.page = Math.min(S.page, last);
   const pages = last ? `<div class="row statement-pages"><button class="btn sm" data-act="statement-page" data-delta="-1"${S.page ? '' : ' disabled'}>Назад</button><span class="small">${S.page + 1} из ${last + 1}</span><button class="btn sm" data-act="statement-page" data-delta="1"${S.page < last ? '' : ' disabled'}>Далее</button></div>` : '';
   return `${moneyFold('statement-import', 'Импорт банковской выписки', false, 'no-print')}
-    ${F.start ? `<p class="small muted">Выберите счёт и загрузите PDF по дебетовой карте Сбера, CSV или текстовую выписку 1С по одному счёту. Для CSV подходят колонки «Дата», «Сумма» со знаком и «Описание» либо отдельные колонки списаний и поступлений. Поддерживаются операции в рублях.</p>
+    ${F.start ? `<p class="small muted">Выберите счёт и загрузите PDF по дебетовой карте Сбера, CSV или текстовую выписку 1С по одному счёту. Для CSV подходят колонки «Дата», «Сумма» со знаком и «Описание» либо отдельные колонки списаний и поступлений. Поддерживаются операции в рублях. Отмечайте для записи операции клуба.</p>
       <div class="row statement-actions">${FS('statement-acc', 'Счёт выписки', [['', '— выберите —'], ...F.accounts.map(a => [a.id, a.name])], S.acc, 'data-change="statement-account"')}
       <label class="f"><span>Файл выписки</span><span class="btn sm statement-picker">${S.name ? 'Загрузить другую выписку' : 'Выбрать файл'}
       <input type="file" aria-label="Файл выписки" accept=".pdf,.csv,.tsv,.txt,.1c,application/pdf,text/plain,text/csv" data-change="statement-file"${account && !S.committing ? '' : ' disabled'}></span></label></div>` :
@@ -8303,7 +8430,6 @@ function statementChange(el, k, value) {
   else if (k === 'statement-row') {
     const i = +el.dataset.row, key = el.dataset.key, p = S.decisions.get(i) || {};
     if (key === 'action') {
-      const preferred = ui.money.operationScope === 'personal' ? 'personal' : 'club';
       if (!value) S.decisions.delete(i);
       else {
         let slot = '';
@@ -8311,10 +8437,9 @@ function statementChange(el, k, value) {
           const ch = statementReview(db, statementModelInput(S), finItems()).choices[i];
           if (ch.available.length === 1) slot = ch.available[0].slot;
         }
-        S.decisions.set(i, { action: value, scope: p.scope || preferred, slot });
+        S.decisions.set(i, { action: value, slot });
       }
     } else {
-      if (key === 'scope') { delete p.cat; delete p.tax; delete p.settlement; }
       if (key === 'cat') { delete p.tax; delete p.settlement; }
       p[key] = value; S.decisions.set(i, p);
     }
@@ -8344,35 +8469,34 @@ function statementExactMatches() {
 function statementBulk() {
   const S = statementDraft();
   const body = `<div class="fgrid">${FS('kind', 'Направление', [['out', 'Расходы'], ['in', 'Поступления']], 'out')}
-    ${FS('scope', 'Бюджет', MONEY_SCOPES.slice(0, 2), ui.money.operationScope === 'personal' ? 'personal' : 'club')}
     <label class="f"><span>Статья</span><select name="cat" required></select></label>
     <label class="f" data-statement-tax><span>Порядок учёта для НПД</span><select name="tax">${statementTaxChoices.map(([k, label]) => opt(k, '', label)).join('')}</select></label>
     ${finS(db).orgs ? FS('payer', 'Плательщик', [['', 'Физическое лицо'], ['org', 'Организация или ИП']], '') : ''}
     ${F('query', 'Слова в описании (необязательно)', '')}</div>
     <p class="small muted">Статья назначается ещё не выбранным строкам указанного направления без совпадений. Итог можно проверить перед записью.</p>`;
   modal('Назначить статью группе строк', body, { submit: 'Применить', onSubmit(fd) {
-    const cat = statementCategory(db, fd.kind, fd.cat, fd.scope);
-    if (!cat || (fd.kind === 'in' && fd.scope === 'club' && cat.tax && !cat.nonop && !fd.tax)) return false;
+    const cat = statementCategory(db, fd.kind, fd.cat);
+    if (!cat || (fd.kind === 'in' && cat.tax && !cat.nonop && !fd.tax)) return false;
     const q = (fd.query || '').trim().toLowerCase();
     const review = statementReview(db, statementModelInput(S), finItems());
     let n = 0;
     for (const ch of review.choices) {
       if (ch.status || ch.existing || ch.decision.action || (ch.row.cents > 0) !== (fd.kind === 'in') || !ch.row.note.toLowerCase().includes(q)) continue;
-      S.decisions.set(ch.i, { action: 'add', cat: cat.id, scope: fd.scope, tax: fd.tax, payer: fd.payer }); n++;
+      S.decisions.set(ch.i, { action: 'add', cat: cat.id, tax: fd.tax, payer: fd.payer }); n++;
     }
     if (n) { S.filter = 'selected'; S.page = 0; }
     toast(n ? 'Выбрано строк · ' + n : 'Подходящих строк нет'); rerender();
   } });
-  const dlg = $('#dlg'), kind = dlg.querySelector('[name=kind]'), scope = dlg.querySelector('[name=scope]'), cat = dlg.querySelector('[name=cat]');
+  const dlg = $('#dlg'), kind = dlg.querySelector('[name=kind]'), cat = dlg.querySelector('[name=cat]');
   const tax = dlg.querySelector('[name=tax]'), label = tax.closest('label'), payer = dlg.querySelector('[name=payer]');
   const taxOn = () => {
-    const selected = statementCategory(db, kind.value, cat.value, scope.value);
-    label.hidden = !(kind.value === 'in' && scope.value === 'club' && selected?.tax && !selected.nonop);
+    const selected = statementCategory(db, kind.value, cat.value);
+    label.hidden = !(kind.value === 'in' && selected?.tax && !selected.nonop);
     tax.required = !label.hidden;
     if (payer) payer.closest('label').hidden = label.hidden || !tax.value || tax.value === 'notax';
   };
-  const update = () => { cat.innerHTML = opt('', '', '— выберите —') + catOptions(kind.value, '', scope.value, ['salary']); tax.value = ''; taxOn(); };
-  kind.addEventListener('change', update); scope.addEventListener('change', update); cat.addEventListener('change', taxOn); tax.addEventListener('change', taxOn); update();
+  const update = () => { cat.innerHTML = opt('', '', '— выберите —') + catOptions(kind.value, '', ['salary']); tax.value = ''; taxOn(); };
+  kind.addEventListener('change', update); cat.addEventListener('change', taxOn); tax.addEventListener('change', taxOn); update();
 }
 async function statementCommit() {
   const S = statementDraft();
@@ -8409,17 +8533,17 @@ function vMoneyOps() {
   const U = ui.money, F = finS(db);
   const head = moneyPeriod(U);
   const rows = moneyFiltered(U);
-  const { incoming: inn, outgoing: out, net } = cashTotals(rows);
+  const { incoming: inn, outgoing: out, net } = cashTotals(rows, ix.today);
   const netStat = U.kind === 'all' ? `<div class="stat"><b${net ? ` style="color:var(--${net > 0 ? 'ok' : 'bad'})"` : ''}>${net > 0 ? '+' : net < 0 ? '−' : ''}${rub(Math.abs(net))}</b><span class="small muted">Итого</span></div>` : '';
-  const noAcc = rows.filter(x => (x.kind === 'in' || x.kind === 'out') && x.src !== 'ref' && !x.acc).length;
-  return `${vStatementImport()}${moneyFold("ops-filters", 'Фильтры операций · ' + MONEY_SCOPES.find(([id]) => id === moneyViewScope())[1], false, "no-print")}${head}
-  <div class="row" style="margin-top:10px">${moneyScopePicker()}<div class="seg">${[['all', 'Все'], ['in', 'Доходы'], ['out', 'Расходы'], ['move', 'Переводы']].map(([k, l]) => `<button data-act="money-kind" data-k="${k}" class="${U.kind === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+  const noAcc = rows.filter(x => (x.kind === 'in' || x.kind === 'out') && x.src !== 'ref' && !x.ownerPaid && !x.acc).length;
+  return `${vStatementImport()}${moneyFold("ops-filters", 'Фильтры операций', false, "no-print")}${head}
+  <div class="row" style="margin-top:10px"><div class="seg">${[['all', 'Все'], ['in', 'Доходы'], ['out', 'Расходы'], ['move', 'Переводы']].map(([k, l]) => `<button data-act="money-kind" data-k="${k}" class="${U.kind === k ? 'on' : ''}">${l}</button>`).join('')}</div>
   <select data-change="money-acc" style="width:auto">${[['all', 'Счёт: все'], ...F.accounts.map(A => [A.id, 'Счёт: ' + A.name]), ['', 'Счёт: не указано']].map(([k, l]) => opt(k, U.acc, l)).join('')}</select>
   ${moneyCatMenu(U)}
   <input type="search" class="srch-b" placeholder="Поиск: фамилия, примечание" data-change="money-q" value="${h(U.q)}" style="flex:1;min-width:250px"><span class="row" style="gap:8px;flex-wrap:nowrap"><button class="btn" data-act="money-csv" data-fmt="xlsx">В Excel</button><button class="btn" data-act="money-csv">CSV</button></span></div></div></details>
   ${U.acc === '' && noAcc ? `<div class="banner no-print"><div class="spacer">Без способа оплаты: ${noAcc}. Откройте каждую и выберите или укажите всем показанным сразу:</div>${F.accounts.map(A => `<button class="btn sm" data-act="acc-bulk" data-acc="${h(A.id)}">${h(A.name)}</button>`).join('')}</div>` : ''}
   ${moneyFold("ops-total", 'Итоги по фильтрам', false, "")}<div class="stats"><div class="stat"><b style="color:var(--ok)">+${rubN(inn)}</b><span class="small muted">поступило</span></div><div class="stat"><b style="color:var(--bad)">−${rubN(out)}</b><span class="small muted">выплачено</span></div>${netStat}<div class="stat"><b>${rows.length}</b><span class="small muted">операций</span></div></div>
-  <p class="small muted" style="margin-top:8px">Здесь — движение денег по дням: возврат при отказе — отдельной строкой в день выплаты. Оплаты абонементов попадают сюда сами; открываются кликом.</p></div></details>
+  <p class="small muted" style="margin-top:8px">Итоги показывают фактические поступления и выплаты. Возвраты видны в день выплаты. Оплаты абонементов попадают сюда сами; открываются кликом.</p></div></details>
   ${moneyFold("ops-list", 'Операции · ' + rows.length, true, "flat")}<div class="show-m"><ul class="list">${rows.map(x => moneyRowHTML(x, true)).join('') || '<li class="empty">Нет операций</li>'}</ul></div>
   <div class="scroll hide-m"><table class="t"><thead><tr><th>Дата</th><th>Статья</th><th>Счёт</th><th class="r">Сумма, ₽</th><th></th></tr></thead><tbody>${rows.map(x => moneyRowHTML(x, false)).join('') || '<tr><td colspan="5" class="empty">Нет операций</td></tr>'}</tbody></table></div></div></details>`;
 }
@@ -8435,7 +8559,7 @@ function finReport(from0, to, accountScope = moneyReportAccountScope()) {
     { c: ['Расходы', rubN(P.out)] },
     { c: ['Результат по учтённым доходам и расходам', rubN(P.profit)], b: 1 },
     ...(P.inc ? [{ c: ['Доля результата в доходах', pc(P.profit, P.inc)] }] : []),
-    ...(P.ownIn || P.ownOut ? [{ c: ['Личные средства: вложено в клуб', rubN(P.ownIn)] }, { c: ['Личные средства: взято на личные нужды', rubN(P.ownOut)] }] : []),
+    ...(P.ownIn || P.ownOut ? [{ c: ['Вклад владельца', rubN(P.ownIn)] }, { c: ['Вывод владельцу', rubN(P.ownOut)] }] : []),
     { c: ['Списано по оплаченным абонементам и разовым', rubN(Ern.sum)] } ],
     note: 'Доход — по дате оплаты, за вычетом возвратов при отказе от договора. Расход — за месяц, к которому он относится («За месяц»; аренда, оплаченная заранее, — в своём месяце). Личные средства в доходы и расходы не входят. «Списано» — стоимость занятий, списанных в периоде по оплаченным абонементам и разовым (цена ÷ число занятий).'
       + (before ? ` Доходы в программе ведутся с ${D.ru(ps)}: период ${D.ru(from0)} — ${D.ru(D.add(from, -1))} в отчёт не входит${before.out ? ' (расходы за него — ' + rubN(before.out) + ' ₽)' : ''}.` : '') });
@@ -8467,7 +8591,7 @@ function finReport(from0, to, accountScope = moneyReportAccountScope()) {
   const groups = [...new Set([...db.settings.groups.map(g => g.name), ...Object.keys(P.group)])].filter(g => P.group[g] || visits(g));
   if (groups.length) S.push({ title: 'Оплаты по группам', head: ['Группа', 'Оплаты, ₽', 'Посещений'], rows: groups.map(g => { const v = visits(g), m = P.group[g] || 0; return { c: [g, rubN(m), String(v)] }; }),
     note: 'Оплаты — абонементы и разовые, оплаченные в периоде, по группе абонемента (или основной группе человека). Посещения — с начала ведения программы.' });
-  const fl = finFlow(db, from, to, items);
+  const fl = finFlow(db, from, D.min(to, ix.today), items);
   if (fl) {
     const filtered = accountScope === 'included';
     const hidden = filtered ? hiddenBalanceAccounts() : new Set();
@@ -8475,7 +8599,7 @@ function finReport(from0, to, accountScope = moneyReportAccountScope()) {
     const keys = [...new Set([...F.accounts.map(a => a.id), ...columns.flatMap(values => Object.keys(values))])]
       .filter(id => !hidden.has(id));
     const hasAdj = keys.some(id => fl.adj[id]);
-    const scopeNote = filtered ? 'В итог включены счета, выбранные в карточке «Деньги сейчас». Остатки учитывают операции клуба и личные.' : 'В итог включены все счета. Остатки учитывают операции клуба и личные.';
+    const scopeNote = filtered ? 'В итог включены счета клуба, выбранные в карточке «Деньги сейчас».' : 'В итог включены все счета клуба.';
     const transferNote = filtered && hidden.size
       ? 'Переводы между включённым и скрытым счётом отражаются по включённому счёту.'
       : 'Переводы между своими счетами отражаются по обеим сторонам и взаимно погашаются в разнице поступлений и выплат.';
@@ -8562,7 +8686,7 @@ function clubPlanChart(R) {
     </li>`).join('')}</ul>`;
 }
 function clubResultMethod() {
-  return '<p class="small muted">Стоимость абонемента распределяется по занятиям, включая добавленные. В расчёт входят списанные занятия, в том числе отмены со списанием. Возврат уменьшает выручку в месяце решения о возврате в части, превышающей неиспользованный остаток. Выплата возврата видна по дате платежа. Расходы относятся к месяцу из поля «За месяц». Остальные расходы и прочие доходы — по дате операции. Переводы, средства владельца и личные операции учитываются отдельно.</p>';
+  return '<p class="small muted">Стоимость абонемента распределяется по занятиям, включая добавленные. В расчёт входят списанные занятия, в том числе отмены со списанием. Возврат уменьшает выручку в месяце решения о возврате в части, превышающей неиспользованный остаток. Выплата возврата видна по дате платежа. Расходы относятся к месяцу из поля «За месяц». Остальные расходы и прочие доходы — по дате операции. Переводы между счетами и расчёты с владельцем видны в движении денег.</p>';
 }
 function vClubResult() {
   const ym = clubResultMonth(), budget = clubBudgetForMonth(ym), R = clubMonthResult(ix, ym, finItems(), budget);
@@ -8667,7 +8791,7 @@ function vMoneyTax() {
     return `<tr><td>${ymRu(m.ym)}${m.closed ? '' : ' <span class="small muted">(идёт)</span>'}</td><td class="r num">${rubN(m.income)}</td>${F.orgs ? `<td class="r num">${rubN(m.org)}</td>` : ''}${+F.deduct ? `<td class="r num">${rubN(m.deduct)}</td>` : ''}<td class="r num"><b>${rubN(m.tax)}</b>${m.carried ? `<div class="small muted">${m.carried} ₽ — на след. месяц</div>` : ''}</td><td class="num">${m.tax ? D.ru(m.due) : ''}</td><td class="r num">${m.paid ? rubN(m.paid) : ''}${m.credit ? `<div class="small muted">зачтено ${rubN(m.credit)} переплаты</div>` : ''}</td>
     <td>${m.closed && left > 0 ? `<button class="btn sm${late ? ' primary' : ''}" data-act="op-new" data-kind="out" data-cat="tax" data-period="${m.ym}" data-amount="${left}">Уплачено</button>${late ? ' <span class="chip bad">срок прошёл</span>' : ''}` : m.tax && m.left <= 0 ? '<span class="chip ok">уплачено</span>' : m.paid > m.tax ? '<span class="chip">переплата</span>' : ''}</td></tr>`; }).join('') || `<tr><td colspan="8" class="empty">Нет данных</td></tr>`}</tbody></table></div></details>
   ${moneyFold("tax-checks", 'Чеки в «Мой налог»' + (unch.length ? ' · ' + unch.length : ''), false, "flat")}<div class="row" style="padding:8px 14px">${unch.length ? '<button class="btn sm" data-act="checks-all">Отметить все выбитыми</button>' : ''}</div>
-  <p class="small muted" style="padding:0 16px">${!F.start ? 'Начните учёт денег на вкладке «Обзор» — тогда программа будет следить за чеками.' : F.checks === false ? 'Слежение за чеками выключено в настройках денег.' : `С ${D.ru(F.start)}. Наличные — чек сразу при оплате; перевод — не позднее 9-го числа следующего месяца. Отметку можно поставить и в окне оплаты.`}</p>
+  <p class="small muted" style="padding:0 16px">${!F.start ? 'Начните учёт денег на вкладке «Обзор» — тогда программа будет следить за чеками.' : F.checks === false ? 'Слежение за чеками выключено в настройках денег.' : `С ${D.ru(F.start)}. Для наличных и электронных средств платежа (в том числе СБП) чек нужен при оплате. Для иных безналичных расчётов срок — до 9-го числа следующего месяца. Отметку можно поставить и в окне оплаты.`}</p>
   ${unch.length ? `<ul class="list">${unch.map(x => { const tt = itemText(x); return `<li><div class="who"><b>${h(itemWho(x) || tt.title)}</b><span class="small">${D.ru(x.date)} · ${h(tt.title)} · ${h(accName(x.acc))} · чек до ${D.ru(x.checkBy)}</span></div><span class="num">${rub(x.amount - x.refund)}</span>${x.late ? '<span class="chip bad">срок прошёл</span>' : ''}<button class="btn sm" data-act="check-mark" data-src="${h(x.src)}" data-id="${h(x.id)}">Чек выбит</button></li>`; }).join('')}</ul>` : F.start && F.checks !== false ? '<div class="empty">Все чеки отмечены</div>' : ''}</div></details>`;
 }
 function coachScheme(c) {
@@ -8715,8 +8839,8 @@ function openCoach(id) {
     if (!c) S.coaches.push(t);
     render.keepScroll = true; persist('Тренер сохранён'); } });
 }
-function catOptions(kind, cur, scope = 'club', omit = []) {
-  const F = finS(db), L = (kind === 'in' ? F.inCats : F.outCats).filter(c => moneyScopeOf(c) === scope && !omit.includes(c.id) && (!c.off || c.id === cur));
+function catOptions(kind, cur, omit = []) {
+  const F = finS(db), L = (kind === 'in' ? F.inCats : F.outCats).filter(c => !omit.includes(c.id) && (!c.off || c.id === cur));
   if (kind === 'in') return L.map(c => opt(c.id, cur, c.name)).join('');
   const groups = [...new Set(L.map(c => c.group || c.name))];
   return groups.map(g => { const cs = L.filter(c => (c.group || c.name) === g); return cs.length === 1 && cs[0].name === g ? opt(cs[0].id, cur, cs[0].name) : `<optgroup label="${h(g)}">${cs.map(c => opt(c.id, cur, c.name)).join('')}</optgroup>`; }).join('');
@@ -8750,17 +8874,6 @@ function openAdj(id, acc0) {
   for (const n of ['acc', 'date', 'real']) { const e = $('#dlg [name=' + n + ']'); if (e) { e.addEventListener('input', upd); e.addEventListener('change', upd); } }
   upd();
 }
-function operationBudgetFields(entry, scope, fixed) {
-  const choose = fixed ? '' : FS('budget', 'Бюджет', MONEY_SCOPES.slice(0, 2), scope, 'aria-label="Бюджет"');
-  const purpose = entry.kind === 'move' ? FS('funding', 'Назначение перевода', [
-    ['', 'Между своими счетами'], ['intoClub', 'Вложено в клуб'], ['fromClub', 'Из клуба на личные нужды']
-  ], entry.funding || '', 'aria-label="Назначение перевода"') : '';
-  const paid = entry.kind === 'out' ? `<label class="row small wide" data-fin-owner>
-    <input type="checkbox" name="ownerPaid"${entry.ownerPaid ? ' checked' : ''}>
-    <span>Оплачено личными средствами</span></label>` : '';
-  return choose + purpose + paid;
-}
-
 function openOp(id, pre = {}) {
   const S = finS(db), o = id ? db.ops.find(x => x.id === id) : null;
   if (id && !o) return;
@@ -8771,20 +8884,18 @@ function openOp(id, pre = {}) {
   const estimated = rec && recurEstimated(rec) && !calculated;
   const v = o || { kind: pre.kind || 'out', date: pre.date || ix.today, amount: estimated ? '' : pre.amount || (rec ? rec.amount : ''), acc: pre.acc || rec && rec.acc || S.defAcc, to: '', cat: pre.cat || (rec ? rec.cat : ''), note: pre.note ?? rec?.note ?? '', coach: pre.coach || '', period: pre.period || (rec ? ymOf(ix.today) : ''), rec: pre.rec || '', aid: '', payer: '', check: '' };
   const kind = v.kind, accs = S.accounts.map(A => [A.id, A.name]);
-  const fixed = !!(plan || rec || o?.rec || o?.anon || (kind !== 'move' && ['tax', 'salary', 'el', 'own'].includes(pre.cat || o?.cat)) || (o && FIN_AUTO[o.cat]));
-  const initialScope = fixed ? 'club' : o ? moneyScopeOf(o) : pre.scope || newOperationScope();
   if (kind === 'move' && !o) v.to = (S.accounts.find(A => A.id !== v.acc) || {}).id || '';
-  if (kind !== 'move' && !v.cat) v.cat = (kind === 'in' ? S.inCats : S.outCats).find(c => !c.off && moneyScopeOf(c) === initialScope)?.id;
+  if (kind !== 'move' && !v.cat) v.cat = (kind === 'in' ? S.inCats : S.outCats).find(c => !c.off)?.id;
   const T = { out: 'Расход', in: 'Доход', move: 'Перевод между счетами' };
   const auto = o && FIN_AUTO[o.cat];
   const body = `${!o && !plan ? `<div class="seg" style="margin-bottom:12px">${['out', 'in', 'move'].map(k => `<button type="button" data-act="op-kind" data-k="${k}" class="${kind === k ? 'on' : ''}">${T[k].split(' ')[0]}</button>`).join('')}</div>` : ''}
   ${o && o.anon ? '<p class="small muted">Оплата человека, чьи данные уничтожены: имя не хранится, сумма нужна для отчётов и налога.</p>' : ''}
   <div class="fgrid">${F('date', 'Дата', v.date, 'date', 'required max="' + D.add(ix.today, 366) + '"')}${F('amount', 'Сумма, ₽', v.amount, 'number', 'required min="0.01" step="0.01" inputmode="decimal"')}
-  ${operationBudgetFields(v, initialScope, fixed)}
+  ${kind === 'out' ? `<label class="row small wide" data-fin-owner><input type="checkbox" name="ownerPaid"${v.ownerPaid ? ' checked' : ''}><span>Оплачено владельцем</span></label>` : ''}
   ${plan ? `<label class="row small wide"><input type="checkbox" name="cashPlanFull" ${o?.cashPlanFull ? 'checked' : ''}>Закрыть остаток по плану «${h(plan.name)}»</label>` : ''}
   ${(rec || o?.rec) && !calculated ? FS('recSettlement', 'Регулярный платёж', [['', 'По правилам шаблона'], ['partial', 'Частичная оплата'], ['full', 'Оплачено полностью']], o ? o.recSettlement || '' : (estimated ? 'full' : 'partial')) : ''}
   ${FS('acc', kind === 'move' ? 'Откуда' : kind === 'in' ? 'Куда поступило' : 'Чем оплачено', v.acc && !accs.some(x => x[0] === v.acc) ? [...accs, [v.acc, 'счёт удалён']] : accs, v.acc)}
-  ${kind === 'move' ? FS('to', 'Куда', accs, v.to) : auto ? `<input type="hidden" name="cat" value="${h(v.cat)}"><div class="f"><span class="small muted">Статья</span><b>${h(FIN_AUTO[v.cat])}</b></div>` : `<label class="f"><span>Статья</span><select name="cat">${catOptions(kind, v.cat, initialScope)}</select></label>`}
+  ${kind === 'move' ? FS('to', 'Куда', accs, v.to) : auto ? `<input type="hidden" name="cat" value="${h(v.cat)}"><div class="f"><span class="small muted">Статья</span><b>${h(FIN_AUTO[v.cat])}</b></div>` : `<label class="f"><span>Статья</span><select name="cat">${catOptions(kind, v.cat)}</select></label>`}
   ${kind === 'out' ? `<label class="f" data-show="salary"><span>Тренер</span><select name="coach">${[['', '— выберите —'], ...S.coaches.filter(c => !c.to || c.to >= D.add(ix.today, -62) || c.id === v.coach).map(c => [c.id, c.name])].map(([k, l]) => opt(k, v.coach, l)).join('')}</select></label>
     <label class="f" data-show-period><span>За месяц</span><input type="month" name="period" value="${h(v.period || (o ? ymOf(v.date) : ''))}"></label>
     <label class="f" data-electricity-settlement hidden><span>Оплата счёта</span><select name="electricitySettlement">${opt('full', v.electricitySettlement || 'full', 'Полная')}${opt('partial', v.electricitySettlement, 'Частичная')}</select></label>` : ''}
@@ -8797,8 +8908,7 @@ function openOp(id, pre = {}) {
   modal(o ? T[kind] : 'Новая операция: ' + T[kind].toLowerCase(), body, {
     extraBtn: o ? `<button type="button" class="btn danger" data-act="op-del" data-id="${h(o.id)}">Удалить</button>` : '',
     async onSubmit(fd) {
-      const scope = !fixed && fd.budget === 'personal' ? 'personal' : 'club';
-      const electricity = scope === 'club' && kind === 'out' && fd.cat === 'el';
+      const electricity = kind === 'out' && fd.cat === 'el';
       const amount = ledgerCents(fd.amount) / 100;
       if (!fd.date) { notice('Укажите дату'); return false; }
       if (!(amount > 0)) { notice('Сумма должна быть больше нуля'); return false; }
@@ -8807,15 +8917,9 @@ function openOp(id, pre = {}) {
       if (S.start && fd.date < S.start && !await ask(`Дата раньше начала учёта денег (${D.ru(S.start)}): операция войдёт в отчёты, но не в остатки по счетам. Сохранить?`)) return false;
       const t = o || { id: uid('o') };
       Object.assign(t, { kind, date: fd.date, amount, acc: fd.acc, note: String(fd.note || '').trim() });
-      if (kind === 'move') {
-        t.to = fd.to; delete t.cat;
-        t.funding = Object.hasOwn(FUNDING_LABELS, fd.funding) ? fd.funding : '';
-      } else {
-        t.cat = fd.cat;
-        delete t.funding;
-      }
-      if (scope === 'personal' && !t.funding) t.scope = 'personal'; else delete t.scope;
-      if (kind === 'out' && scope === 'club' && !finCat(db, kind, fd.cat).nonop && fd.ownerPaid) t.ownerPaid = true;
+      if (kind === 'move') { t.to = fd.to; delete t.cat; }
+      else t.cat = fd.cat;
+      if (kind === 'out' && !finCat(db, kind, fd.cat).nonop && fd.ownerPaid) { t.ownerPaid = true; delete t.acc; }
       else delete t.ownerPaid;
       if (kind === 'out') { const ci = finCat(db, 'out', fd.cat); t.coach = fd.cat === 'salary' ? fd.coach : '';
         t.period = ci.nonop ? '' : fd.cat === 'salary' || fd.cat === 'tax' || t.rec || v.rec ? fd.period || ymOf(fd.date) : (fd.period && fd.period !== ymOf(fd.date) ? fd.period : ''); }   // 23.10.2026: месяц расхода, если не месяц оплаты
@@ -8823,7 +8927,6 @@ function openOp(id, pre = {}) {
       if (kind === 'in' && S.orgs) t.payer = fd.payer || '';
       if (kind === 'in' && S.checks !== false && 'check' in fd) t.check = fd.check ? (t.check || ix.today) : '';
       if (kind === 'in' && !auto) { t.noCheck = ['notax', 'separate'].includes(fd.noCheck) ? fd.noCheck : ''; if (t.noCheck) t.check = ''; }   // №37
-      if (scope === 'personal') { delete t.aid; delete t.payer; delete t.check; delete t.noCheck; delete t.coach; delete t.period; }
       if (!o && v.rec && kind === 'out' && fd.cat === rec?.cat) { t.rec = v.rec; t.period = fd.period || v.period; }
       if (plan) { t.cashPlan = plan.id; t.cashPlanFull = !!fd.cashPlanFull; }
       if (t.rec && fd.recSettlement && !(electricity && electricityReading(db, t.period || ymOf(fd.date)))) t.recSettlement = fd.recSettlement === 'full' ? 'full' : 'partial';
@@ -8835,22 +8938,22 @@ function openOp(id, pre = {}) {
       render.keepScroll = true; persist(o ? 'Операция сохранена' : kind === 'out' ? 'Расход записан' : kind === 'in' ? 'Доход записан' : 'Перевод записан');
     } });
   const d = document.getElementById('dlg'), cs = d.querySelector('select[name=cat]');
-  const budget = d.querySelector('[name=budget]'), funding = d.querySelector('[name=funding]');
-  const currentScope = () => budget?.value || initialScope;
-  const sync = () => { const c = cs ? cs.value : v.cat, ci = finCat(db, kind, c), club = currentScope() === 'club';
-    for (const key of ['aid', 'payer']) {
-      const field = d.querySelector('[name=' + key + ']')?.closest('label');
-      if (field) field.style.display = club ? '' : 'none';
-    }
+  const ownerPaid = d.querySelector('[name=ownerPaid]'), account = d.querySelector('[name=acc]');
+  const sync = () => { const c = cs ? cs.value : v.cat, ci = finCat(db, kind, c);
     const owner = d.querySelector('[data-fin-owner]');
-    if (owner) owner.style.display = club && !ci.nonop ? '' : 'none';
+    if (owner) owner.style.display = !ci.nonop ? '' : 'none';
+    if (account && ownerPaid) {
+      account.disabled = ownerPaid.checked && !ci.nonop;
+      account.closest('label').style.display = account.disabled ? 'none' : '';
+    }
     d.querySelectorAll('[data-show]').forEach(el => { el.style.display = el.dataset.show.split(' ').includes(c) ? '' : 'none'; });
-    d.querySelectorAll('[data-show-period]').forEach(el => { el.style.display = club && kind === 'out' && !ci.nonop ? '' : 'none'; });   // 23.10.2026: «За месяц» — у любого расхода (аренда заранее, счёт за прошлый месяц)
+    d.querySelectorAll('[data-show-period]').forEach(el => { el.style.display = kind === 'out' && !ci.nonop ? '' : 'none'; });   // 23.10.2026: «За месяц» — у любого расхода (аренда заранее, счёт за прошлый месяц)
     { const pe = d.querySelector('[name=period]'), dt = d.querySelector('[name=date]');
       if (pe && !pe.dataset.touched) pe.value = v.period && !pe.dataset.init ? v.period : (c === 'salary' || c === 'tax') && !o ? ymAdd(ymOf(dt.value || ix.today), -1) : (o && o.period) || ymOf(dt.value || ix.today);
       if (pe) pe.dataset.init = '1'; }
-    d.querySelectorAll('[data-show-tax]').forEach(el => { el.style.display = club && kind === 'in' && ci.tax && !ci.nonop ? '' : 'none'; });
+    d.querySelectorAll('[data-show-tax]').forEach(el => { el.style.display = kind === 'in' && ci.tax && !ci.nonop ? '' : 'none'; });
     const nc = d.querySelector('[name=noCheck]'); if (nc && nc.value) d.querySelectorAll('[data-need-check]').forEach(el => { el.style.display = 'none'; }); };
+  ownerPaid?.addEventListener('change', sync);
   if (cs) cs.addEventListener('change', sync); { const nc = d.querySelector('[name=noCheck]'); if (nc) nc.addEventListener('change', sync); } sync();
   const am = d.querySelector('[name=amount]'), co = d.querySelector('[name=coach]'), pe = d.querySelector('[name=period]');
   if (pe) { if (v.period) pe.dataset.touched = '1'; ['input', 'change'].forEach(ev => pe.addEventListener(ev, () => { pe.dataset.touched = '1'; })); }
@@ -8862,20 +8965,10 @@ function openOp(id, pre = {}) {
   [cs, co, pe].forEach(x => x && x.addEventListener('change', fillPay));
   const settlement = d.querySelector('[data-electricity-settlement]');
   const syncElectricity = () => {
-    const isElectricity = currentScope() === 'club' && kind === 'out' && cs?.value === 'el';
+    const isElectricity = kind === 'out' && cs?.value === 'el';
     if (settlement) settlement.hidden = !isElectricity || !electricityReading(db, pe.value);
   };
   for (const field of [cs, pe, d.querySelector('[name=date]')]) field?.addEventListener('change', syncElectricity);
-  if (budget) budget.addEventListener('change', () => {
-    if (cs) cs.innerHTML = catOptions(kind, cs.value, currentScope());
-    sync();
-    syncElectricity();
-  });
-  if (funding && budget) {
-    const syncFunding = () => { budget.closest('label').style.display = funding.value ? 'none' : ''; };
-    funding.addEventListener('change', syncFunding);
-    syncFunding();
-  }
   syncElectricity();
   if (pre.amount && am) am.dataset.touched = '1';
 }
@@ -8887,11 +8980,10 @@ function openExpenseCategory(id) {
   const sections = [...new Set([...cats.map(c => c.group).filter(Boolean), 'Прочее'])].sort((a, b) => a.localeCompare(b, 'ru'));
   const choices = [['', 'Без раздела'], ...sections.map((g, i) => [String(i), g]), ['new', 'Создать новый раздел…']];
   const choice = sections.indexOf(draft.group);
-  const canPlan = !draft.nonop && draft.id !== 'tax' && draft.scope !== 'personal';
+  const canPlan = !draft.nonop && draft.id !== 'tax';
   const recurring = settings.recur.filter(r => r.cat === draft.id && !r.off).reduce((sum, r) => sum + (+r.amount || 0), 0);
   const canDelete = current && !current.sys && !finItems().some(x => x.cat === id) && !settings.recur.some(r => r.cat === id);
   const base = `${F('name', 'Название статьи', draft.name, 'text', 'required')}
-    ${current ? '' : FS('catScope', 'Бюджет', MONEY_SCOPES.slice(0, 2), 'club')}
     ${FS('group', 'Раздел статьи расходов', choices, choice < 0 ? '' : String(choice))}
     <label class="f hidden" id="expense-new-group"><span>Название раздела</span><input name="newGroup" type="text" disabled required></label>
     ${canPlan ? F('plan', 'План в месяц, ₽', draft.plan || '', 'number', 'min="0" step="1" inputmode="numeric"' + (recurring ? ' placeholder="' + h(rubN(recurring) + ' по регулярным платежам') + '"' : '')) : ''}
@@ -8903,10 +8995,9 @@ function openExpenseCategory(id) {
       if (!name) { notice('Введите название статьи.'); return false; }
       if (fd.group === 'new' && !group) { notice('Введите название раздела.'); return false; }
       const category = current || { id: uid('k') };
-      if (!current && fd.catScope === 'personal') category.scope = 'personal';
       category.name = name;
       category.group = group;
-      if (canPlan && category.scope !== 'personal') { const plan = Math.max(0, ledgerCents(fd.plan) / 100); if (plan) category.plan = plan; else delete category.plan; }
+      if (canPlan) { const plan = Math.max(0, ledgerCents(fd.plan) / 100); if (plan) category.plan = plan; else delete category.plan; }
       if (!category.sys) { if (fd.off) category.off = 1; else delete category.off; }
       if (!current) cats.push(category);
       render.keepScroll = true;
@@ -8920,23 +9011,34 @@ function openExpenseCategory(id) {
     input.disabled = !custom;
   });
 }
+function usedMoneyAccounts(d, items = moneyItems(d)) {
+  const F = finS(d), ids = new Set(F.reconciliations.map(x => x.acc));
+  for (const x of [...F.recur, ...F.cashPlans, ...F.statementLines]) ids.add(x.acc);
+  for (const x of items) {
+    if (!x.ownerPaid) ids.add(x.acc);
+    ids.add(x.to);
+    for (const refund of moneyRefundPayments(x)) ids.add(refund.acc);
+  }
+  for (const a of d.athletes) for (const refund of [...(a.refundsPast || []), a.refund]) if (refund?.acc) ids.add(refund.acc);
+  return ids;
+}
 function vMoneySetup() {
-  const F = finS(db), used = new Set([...finItems().map(x => x.cat), ...F.recur.map(r => r.cat)]), accUsed = new Set(finItems().flatMap(x => [x.acc, x.to, x.refundAcc]).concat(F.reconciliations.map(x => x.acc)));
+  const F = finS(db), used = new Set([...finItems().map(x => x.cat), ...F.recur.map(r => r.cat)]), accUsed = usedMoneyAccounts(db, finItems());
   const inp = (path, val, type = 'text', extra = '') => `<input type="${type}" data-change="fin" data-path="${path}" value="${h(val ?? '')}" ${extra}>`;
   const L = (label, html) => `<label class="f"><span>${label}</span>${html}</label>`;
   const moveButtons = (list, i) => [[-1, 'Выше', '↑'], [1, 'Ниже', '↓']].map(([step, label, glyph]) => `<button class="btn sm ghost" data-act="fin-move" data-list="${list}" data-i="${i}" data-d="${step}" ${i + step < 0 || i + step >= F[list].length ? 'disabled' : ''} aria-label="${label}" title="${label}">${glyph}</button>`).join('');
   const incomeRow = (c, i) => `<tr><td style="white-space:nowrap">${moveButtons('inCats', i)}</td>
-    <td><input type="text" data-change="fincat" data-list="inCats" data-i="${i}" data-k="name" value="${h(c.name)}" style="min-width:160px">${c.scope === 'personal' ? '<small class="muted">Личное</small>' : ''}</td>
-    <td style="text-align:center">${c.scope === 'personal' ? '—' : c.nonop ? '<span class="small muted">не доход</span>' : `<input type="checkbox" data-change="fincat" data-list="inCats" data-i="${i}" data-k="tax" ${c.tax ? 'checked' : ''} style="width:20px;height:20px">`}</td>
+    <td><input type="text" data-change="fincat" data-list="inCats" data-i="${i}" data-k="name" value="${h(c.name)}" style="min-width:160px"></td>
+    <td style="text-align:center">${c.nonop ? '<span class="small muted">не доход</span>' : `<input type="checkbox" data-change="fincat" data-list="inCats" data-i="${i}" data-k="tax" ${c.tax ? 'checked' : ''} style="width:20px;height:20px">`}</td>
     <td style="text-align:center">${c.sys ? '<span class="small muted" title="Нужна программе">—</span>' : `<input type="checkbox" data-change="fincat" data-list="inCats" data-i="${i}" data-k="off" ${c.off ? 'checked' : ''} style="width:20px;height:20px">`}</td>
     <td>${c.sys || used.has(c.id) ? '' : `<button class="btn sm ghost" data-act="fincat-del" data-list="inCats" data-i="${i}" aria-label="Удалить">✕</button>`}</td></tr>`;
   const expenseRow = (c, i) => {
-    const hint = [c.scope === 'personal' ? 'Личное' : '', c.group || 'Без раздела', +c.plan > 0 ? 'План ' + rub(c.plan) : '', c.off ? 'Скрыта' : ''].filter(Boolean).join(' · ');
+    const hint = [c.group || 'Без раздела', +c.plan > 0 ? 'План ' + rub(c.plan) : '', c.off ? 'Скрыта' : ''].filter(Boolean).join(' · ');
     return `<li><button class="btn ghost expense-edit" data-act="expense-edit" data-id="${h(c.id)}"><b>${h(c.name)}</b><small>${h(hint)}</small></button><div class="expense-order">${moveButtons('outCats', i)}</div></li>`;
   };
   return `${!F.start ? finSetupCard() : `${moneyFold("setup-start", 'Учёт денег', false, "")}<div class="fgrid">${L('Учёт с (остатки на начало этого дня)', inp('start', F.start, 'date', 'data-noclr max="' + D.add(ix.today, 1) + '"'))}${F.accounts.map(A => L(h(A.name) + ' на начало, ₽', inp('open.' + A.id, (F.open || {})[A.id] || 0, 'number', 'step="0.01"'))).join('')}</div></div></details>`}
-  ${moneyFold("setup-accounts", 'Счета', false, "")}<p class="small muted">Где лежат деньги. Остатки видны вместе и по каждому счёту. «По умолчанию» подставляется в новые оплаты. «Наличные» — чек в «Мой налог» нужен сразу при оплате, по остальным — до 9-го числа следующего месяца. Удалить можно только счёт без операций и без остатка.</p>
-  <div class="scroll"><table class="t"><thead><tr><th>Название</th><th style="text-align:center" title="Чек в «Мой налог» — сразу при оплате">Наличные</th><th style="text-align:center">По умолчанию</th><th></th></tr></thead><tbody>${F.accounts.map((A, i) => `<tr><td><input type="text" data-change="finacc" data-i="${i}" value="${h(A.name)}"></td><td style="text-align:center"><input type="checkbox" data-change="finacccash" data-i="${i}" ${A.cash ? 'checked' : ''} style="width:20px;height:20px"></td><td style="text-align:center"><input type="radio" name="defacc" data-change="fin" data-path="defAcc" value="${h(A.id)}" ${F.defAcc === A.id ? 'checked' : ''} style="width:20px;height:20px"></td><td>${accUsed.has(A.id) || F.accounts.length < 2 || +(F.open || {})[A.id] || F.recur.some(r => r.acc === A.id) ? '' : `<button class="btn sm ghost" data-act="finacc-del" data-i="${i}" aria-label="Удалить">✕</button>`}</td></tr>`).join('')}</tbody></table>
+  ${moneyFold("setup-accounts", 'Счета', false, "")}<p class="small muted">Где лежат деньги. Остатки видны вместе и по каждому счёту. «По умолчанию» подставляется в новые оплаты. Включите «Чек при оплате» для наличных и электронных средств платежа, включая СБП. По иным безналичным расчётам срок — до 9-го числа следующего месяца. Удалить можно только счёт без операций и без остатка.</p>
+  <div class="scroll"><table class="t"><thead><tr><th>Название</th><th style="text-align:center" title="Чек в «Мой налог» нужен в момент оплаты">Чек при оплате</th><th style="text-align:center">По умолчанию</th><th></th></tr></thead><tbody>${F.accounts.map((A, i) => `<tr><td><input type="text" data-change="finacc" data-i="${i}" value="${h(A.name)}"></td><td style="text-align:center"><input type="checkbox" data-change="finacccash" data-i="${i}" ${A.cash ? 'checked' : ''} style="width:20px;height:20px"></td><td style="text-align:center"><input type="radio" name="defacc" data-change="fin" data-path="defAcc" value="${h(A.id)}" ${F.defAcc === A.id ? 'checked' : ''} style="width:20px;height:20px"></td><td>${accUsed.has(A.id) || F.accounts.length < 2 || +(F.open || {})[A.id] ? '' : `<button class="btn sm ghost" data-act="finacc-del" data-i="${i}" aria-label="Удалить">✕</button>`}</td></tr>`).join('')}</tbody></table>
   </div><button class="btn" data-act="finacc-add" style="margin-top:8px">Добавить счёт</button></div></details>
   ${moneyFold('setup-expense', 'Статьи расходов')}<p class="small muted">Расходы по статьям одного раздела суммируются в отчёте. Нажмите на название статьи, чтобы изменить раздел, план или видимость. Стрелки меняют порядок в списках и отчёте.</p>
   <button class="btn primary" data-act="expense-edit">Добавить статью расходов</button>
@@ -8944,7 +9046,7 @@ function vMoneySetup() {
   <p class="small muted" style="margin:8px 0 0">Если план не указан, для прогноза берутся регулярные платежи по статье. Если уже потратили больше плана, учитывается фактическая сумма.</p></div></details>
   ${moneyFold("setup-income", 'Статьи доходов', false, "")}<p class="small muted">Абонементы и разовые посещения считаются сами из оплат. «Налог» — доход облагается налогом на профессиональный доход и нужен чек.</p>
   <div class="scroll"><table class="t"><thead><tr><th title="Порядок в списках и отчётах">Порядок</th><th>Статья</th><th style="text-align:center">Налог</th><th style="text-align:center">Скрыть</th><th></th></tr></thead><tbody>${F.inCats.map(incomeRow).join('')}</tbody></table></div>
-  <button class="btn" data-act="fincat-add" data-list="inCats" style="margin-top:8px">Добавить статью доходов</button><button class="btn" data-act="fincat-add" data-scope="personal" style="margin-top:8px">Добавить личный доход</button></div></details>
+  <button class="btn" data-act="fincat-add" data-list="inCats" style="margin-top:8px">Добавить статью доходов</button></div></details>
   ${moneyFold("setup-recur", 'Регулярные платежи', false, "")}<p class="small muted">«Примерная сумма» подходит для счетов, которые меняются каждый месяц. Расход по той же статье за нужный месяц закрывает такой платёж. Если по статье несколько шаблонов, внесите расход кнопкой «Оплачено» у нужного платежа. «Заранее, за след. месяц» — если платите вперёд: аренда 30.10 за ноябрь — срок «до 30» считается в октябре, и платёж за ноябрь появится и войдёт в прогноз уже в октябре.</p>
   ${F.recur.length ? `<div class="scroll hide-m"><table class="t"><thead><tr><th>Порядок</th><th>Статья</th><th class="r">Сумма, ₽</th><th class="r">До числа</th><th>Счёт</th><th>Примечание</th><th style="text-align:center">Примерная<br>сумма</th><th style="text-align:center" title="Платится заранее — за следующий месяц (аренда 30.10 за ноябрь)">Заранее,<br>за след. месяц</th><th style="text-align:center">Пауза</th><th></th></tr></thead><tbody>${F.recur.map((r, i) => `<tr><td style="white-space:nowrap"><button class="btn sm ghost" data-act="fin-move" data-list="recur" data-i="${i}" data-d="-1" ${i ? '' : 'disabled'} aria-label="Выше" title="Выше">↑</button><button class="btn sm ghost" data-act="fin-move" data-list="recur" data-i="${i}" data-d="1" ${i < F.recur.length - 1 ? '' : 'disabled'} aria-label="Ниже" title="Ниже">↓</button></td><td><select data-change="finrec" data-i="${i}" data-k="cat" style="min-width:170px">${catOptions('out', r.cat)}</select></td><td><input type="number" data-change="finrec" data-i="${i}" data-k="amount" value="${h(r.amount)}" min="0" step="1" style="width:95px"></td><td><input type="number" data-change="finrec" data-i="${i}" data-k="day" value="${h(r.day)}" min="1" max="31" style="width:62px"></td><td><select data-change="finrec" data-i="${i}" data-k="acc" style="min-width:100px">${F.accounts.map(A => opt(A.id, r.acc, A.name)).join('')}</select></td><td><input type="text" data-change="finrec" data-i="${i}" data-k="note" value="${h(r.note || '')}" style="min-width:70px"></td><td style="text-align:center"><input type="checkbox" data-change="finrec" data-i="${i}" data-k="estimated" ${recurEstimated(r) ? 'checked' : ''} style="width:20px;height:20px" aria-label="Примерная сумма"></td><td style="text-align:center"><input type="checkbox" data-change="finrec" data-i="${i}" data-k="ahead" ${r.ahead ? 'checked' : ''} style="width:20px;height:20px" aria-label="Заранее, за следующий месяц"></td><td style="text-align:center"><input type="checkbox" data-change="finrec" data-i="${i}" data-k="off" ${r.off ? 'checked' : ''} style="width:20px;height:20px"></td><td><button class="btn sm ghost" data-act="finrec-del" data-i="${i}" aria-label="Удалить">✕</button></td></tr>`).join('')}</tbody></table></div>` : ''}
   ${F.recur.map((r, i) => `${moneyFold('recur:' + r.id, finCat(db, 'out', r.cat).name + ' · ' + (recurEstimated(r) ? 'около ' : '') + rub(r.amount), false, 'show-m')}
@@ -8965,9 +9067,9 @@ function vMoneySetup() {
 }
 async function moneyCSV(el) {
   if (pinOn() && !await ask('Файл не шифруется: в файле будут фамилии плательщиков. Продолжить?')) return;
-  const U = ui.money, rows = [['Дата', 'Вид', 'Статья', 'Описание', 'Счёт', 'Сумма', 'Возврат', 'Чек', 'Примечание', 'Бюджет']];
+  const U = ui.money, rows = [['Дата', 'Вид', 'Статья', 'Описание', 'Счёт', 'Сумма', 'Возврат', 'Чек', 'Примечание', 'Статус']];
   const txt = v => /^[=+\-@\t\r]/.test(String(v || '')) ? "'" + v : (v || '');            // текст не должен стать формулой в Excel
-  moneyFiltered(U).reverse().forEach(x => { const t = itemText(x); rows.push([D.ru(x.date), { in: 'доход', out: 'расход', move: 'перевод', refund: 'возврат', adj: 'корректировка' }[x.kind], txt(t.title), txt(itemWho(x)), txt(x.kind === 'move' ? accName(x.acc) + ' → ' + accName(x.to) : accName(x.acc)), x.kind === 'adj' ? x.amount : (sign(x) < 0 ? -1 : 1) * x.amount, x.refund || '', x.kind === 'in' ? (x.check ? 'да' : 'нет') : '', txt(x.note), FUNDING_LABELS[x.funding] || (moneyScopeOf(x) === 'personal' ? 'Личное' : 'Клуб')]); });
+  moneyFiltered(U).reverse().forEach(x => { const t = itemText(x); rows.push([D.ru(x.date), { in: 'доход', out: 'расход', move: 'перевод', refund: 'возврат', adj: 'корректировка' }[x.kind], txt(t.title), txt(itemWho(x)), txt(x.ownerPaid ? 'Владелец' : x.kind === 'move' ? accName(x.acc) + ' → ' + accName(x.to) : accName(x.acc)), x.kind === 'adj' ? x.amount : (sign(x) < 0 ? -1 : 1) * x.amount, x.refund || '', x.kind === 'in' && !x.noCheck && x.tax && x.date <= ix.today ? (x.check ? 'да' : 'нет') : '', txt(x.note), x.ownerPaid ? 'Оплачено владельцем' : x.date > ix.today ? 'Запланировано' : 'Проведено']); });
   saveRows('D23_деньги_' + U.from + '_' + U.to, rows, el, 'Операции');
 }
 function finAttention(out) {                        // пункты «Требует внимания» по деньгам
@@ -8980,7 +9082,7 @@ function finAttention(out) {                        // пункты «Требу
   }
   for (const m of taxAll(db, items, t)) {
     if (!m.closed || m.left <= 0 || m.ym < ymOf(F.start)) continue;
-    if (m.due >= t && t < m.due.slice(0, 8) + '12') continue;      // до 12-го числа ФНС ещё не прислала сумму
+    if (m.due >= t && t < ymAdd(m.ym, 1) + '-12') continue;      // до 12-го числа ФНС ещё не прислала сумму
     out.push({ tone: m.due < t ? 'bad' : 'warn', text: `Налог на профессиональный доход за ${ymRu(m.ym)}: около ${rubN(m.left)} ₽ — уплатить до ${D.ru(m.due)} (точная сумма — в «Мой налог»)`, go: '#money/tax' });
   }
   const un = uncheckedItems(db, items, t);
@@ -8990,11 +9092,15 @@ function finAttention(out) {                        // пункты «Требу
   if (noAcc) out.push({ tone: 'warn', text: `У ${noAcc} ${plural(noAcc, 'оплаты', 'оплат', 'оплат')} не указано, наличными или переводом — остатки по счетам неточные`, go: '#money/ops', accFix: true });
 }
 
-function openRefundAcc(aid) {                       // чем выплачен возврат при отказе (для остатков по счетам)
-  const a = ix.ath.get(aid), S = finS(db); if (!a || !a.refund) return;
+function refundRecord(athlete, index) {
+  if (!athlete) return null;
+  return index === undefined ? athlete.refund : [...(athlete.refundsPast || []), athlete.refund][Number(index)];
+}
+function openRefundAcc(aid, index) {                       // чем выплачен возврат при отказе (для остатков по счетам)
+  const a = ix.ath.get(aid), S = finS(db), refund = refundRecord(a, index); if (!refund) return;
   const sa = ((ix.subsByAth.get(a.id) || []).filter(q => q.acc).pop() || {}).acc;
-  modal('Возврат: ' + shortName(a), `<p>${rub(a.refund.sum)}${a.refund.paidAt ? ', выплачен ' + D.ru(a.refund.paidAt) : ', ещё не выплачен'}.</p>${FS('acc', 'Чем вернули', [...(a.refund.acc ? [] : [['', '— не указано —']]), ...S.accounts.map(A => [A.id, A.name])], a.refund.acc || sa || '')}
-    <div class="row" style="margin-top:8px"><a class="btn sm" href="#person/${h(a.id)}">Карточка</a></div>`, { onSubmit(fd) { a.refund.acc = fd.acc || ''; render.keepScroll = true; persist('Сохранено'); } });
+  modal('Возврат: ' + shortName(a), `<p>${rub(refund.sum)}${refund.paidAt ? ', выплачен ' + D.ru(refund.paidAt) : ', ещё не выплачен'}.</p>${FS('acc', 'Чем вернули', [...(refund.acc ? [] : [['', '— не указано —']]), ...S.accounts.map(A => [A.id, A.name])], refund.acc || sa || '')}
+    <div class="row" style="margin-top:8px"><a class="btn sm" href="#person/${h(a.id)}">Карточка</a></div>`, { onSubmit(fd) { refund.acc = fd.acc || ''; render.keepScroll = true; persist('Сохранено'); } });
 }
 
 /* ---------- ЗАЯВКИ ---------- */
@@ -9478,7 +9584,7 @@ async function exportData(newDir) {
 }
 /* 24.10.2026: «Поделиться копией» — системное меню телефона (Яндекс Диск, Telegram, почта…). Android отправляет только «простые» типы файлов,
    поэтому там копия уходит как «…json.txt» — внутри тот же JSON, программа её загружает так же */
-const APP_VER = '01.12.2026 (v241)';   // показывается в «Данные» и на экране PIN — чтобы видеть, обновилась ли программа
+const APP_VER = '02.12.2026 (v243)';   // показывается в «Данные» и на экране PIN — чтобы видеть, обновилась ли программа
 function canShareFiles() { try { return !!(navigator.share && navigator.canShare && navigator.canShare({ files: [new File(['{}'], 'x.txt', { type: 'text/plain' })] })); } catch (e) { return false; } }
 async function shareCopy() {
   const json = await exportPayload(), name = copyName(false), android = /Android/i.test(navigator.userAgent);
@@ -9562,7 +9668,7 @@ function validateDb(d) {                         // минимальная пр�
   { const S = d.settings || {};
     if (S.trips != null && (!Array.isArray(S.trips) || S.trips.some(x => !x || !['from', 'to', 'announced', 'ext'].every(k => okD(x[k]))))) return 'выезд на соревнования с неверной датой';
     if (S.holidays != null && (!Array.isArray(S.holidays) || S.holidays.some(x => !x || !iso.test(x.date || '')))) return 'нерабочий день с неверной датой'; }
-  if (d.ops != null && (!Array.isArray(d.ops) || d.ops.some(o => !o || !o.id || !iso.test(o.date || '') || !(o.kind === 'adj' ? isFinite(+o.amount) && +o.amount !== 0 : +o.amount >= 0)))) return 'операция с деньгами с неверными данными';
+  if (d.ops != null && (!Array.isArray(d.ops) || d.ops.some(o => !o || !o.id || !o.date || statementDate(o.date) !== o.date || !['in', 'out', 'move', 'adj'].includes(o.kind) || !Number.isFinite(+o.amount) || !(o.kind === 'adj' ? +o.amount !== 0 : +o.amount >= 0)))) return 'операция с деньгами с неверными данными';
   return '';
 }
 async function applyImport(text, fname) {
@@ -9936,14 +10042,21 @@ function printNoPublish() {
 /* возврат при отказе по каждому абонементу: subId → { sum, paid } (сумма, изменённая вручную, делится пропорционально расчёту) */
 function refundBySub() {
   if (refundBySub.ix === ix) return refundBySub.m;
-  const m = new Map(); for (const [k, v] of refundShares(db)) m.set(k, { ...v, paid: !!v.paidAt });
+  const m = new Map();
+  for (const [k, v] of refundShares(db)) {
+    const paidAmount = paidRefund({ refundPayments: v.payments }, ix.today);
+    m.set(k, { ...v, paid: paidAmount >= v.sum, paidAmount });
+  }
   refundBySub.ix = ix; refundBySub.m = m; return m;
 }
 const subNet = p => p.pending ? 0 : (+p.amount || 0) - ((refundBySub().get(p.id) || {}).sum || 0);
 function amountCell(p) {
   if (p.pending) return '<span class="small muted">не оплачен</span>';
   const f = refundBySub().get(p.id), amt = (+p.amount || 0).toLocaleString('ru');
-  return f ? `<b>${subNet(p).toLocaleString('ru')}</b><div class="small muted" style="white-space:nowrap" title="Сумма оплаты минус возврат при отказе от договора">${amt} − ${f.sum.toLocaleString('ru')} ${f.paid ? 'возврат' : 'к возврату'}</div>` : amt;
+  if (!f) return amt;
+  const returned = f.paidAmount ? 'возвращено ' + rub(f.paidAmount) : '';
+  const due = f.sum > f.paidAmount ? 'к возврату ' + rub((ledgerCents(f.sum) - ledgerCents(f.paidAmount)) / 100) : '';
+  return `<b>${subNet(p).toLocaleString('ru')}</b><div class="small muted" title="Сумма оплаты минус согласованный возврат">${amt} ₽ · ${[returned, due].filter(Boolean).join(' · ')}</div>`;
 }
 function refusePreview(a, date) {
   const d2 = JSON.parse(JSON.stringify(db)), a2 = d2.athletes.find(x => x.id === a.id);
@@ -10511,15 +10624,15 @@ function anonDb() {
   d.subs = db.subs.map(p => ({ ...pick(p, 'id athleteId payDate start waitFrom count amount pending pkg bonus bonusFrom carryWas carryMissed refundPrice acc check payer'),
     onlyGroup: group(p.onlyGroup), ...(p.absence ? { absence: pick(p.absence, 'from to') } : {}) }));
   d.freezes = rows(db.freezes, 'id athleteId subId from to returned certDate noCert');
-  d.ops = (db.ops || []).map(o => ({ ...pick(o, 'id aid kind cat amount date acc check coach period to anon refund refundAt refundAcc payer scope managementArchived'), group: group(o.group) }));
+  d.ops = (db.ops || []).map(o => ({ ...pick(o, 'id aid kind cat amount date acc check coach period to anon refund refundAt refundAcc payer ownerPaid noCheck rec recSettlement cashPlan cashPlanFull electricitySettlement managementArchived refundPayments refundKey'), group: group(o.group) }));
   const F = S.fin || {};
   const fin = d.settings.fin = pick(F, 'start defAcc checks orgs rate rateOrg deduct limit coachInit perMig aheadMig clubMonthlyPlans clubResultArchive clubResultRefunds');
   fin.before = pick(F.before, 'year amount');
-  fin.accounts = (F.accounts || []).map((x, i) => ({ ...pick(x, 'id cash'), name: 'Счёт ' + (i + 1) }));
+  fin.accounts = (F.accounts || []).map((x, i) => ({ ...pick(x, 'id cash hideFromBalance'), name: 'Счёт ' + (i + 1) }));
   fin.open = Object.fromEntries(fin.accounts.map(x => [x.id, Number(F.open?.[x.id]) || 0]));
   for (const k of ['inCats', 'outCats']) fin[k] = (F[k] || []).map((x, i) => ({ ...pick(x, 'id tax sys nonop scope plan'), name: 'Статья ' + (i + 1) }));
   fin.coaches = (F.coaches || []).map((x, i) => ({ ...pick(x, 'id fixed perSession pct from to'), groups: (x.groups || []).map(group), name: 'Тренер ' + (i + 1) }));
-  fin.recur = rows(F.recur, 'id cat amount day acc from to ahead');
+  fin.recur = rows(F.recur, 'id cat amount day acc from to ahead off estimated');
   return d;
 }
 
@@ -10618,11 +10731,8 @@ function stripPerson(d, id) {                   // удалить человек
   const oldEntries = new Set(d.subs.filter(p => p.athleteId === id).flatMap(p => ['sub:' + p.id, 'ref:ref-' + p.id]));
   oldEntries.add('ref:ref-' + id);
   for (const line of finS(d).statementLines || []) {
-    if (!line.slot) continue;
-    try {
-      const [src, operation] = JSON.parse(JSON.parse(line.slot)[0]);
-      if (oldEntries.has(src + ':' + operation)) line.slot = '';
-    } catch { line.slot = ''; }
+    const parts = statementSlotParts(line.slot);
+    if (!parts || oldEntries.has(parts[0] + ':' + parts[1]) || (parts[0] === 'ref' && String(parts[1]).startsWith('refund-group-' + id + ':'))) line.slot = '';
   }
   anonMoney(d, id, archiveClubResult(d, id, ix));                              // суммы оплат остаются в «Деньгах» без имени — нужны для налога и отчётов
   (d.leads || []).forEach(L => { if (L.aid !== id) return;     // этап фиксируем: после удаления спортсмена программа его уже не увидит
@@ -10759,8 +10869,6 @@ const ACT = {
     openOp(null, { kind: p.kind, cat: p.cat, amount: state.projected / 100, acc: p.acc,
       cashPlan: p.id, note: [p.name, p.note].filter(Boolean).join(' · ') });
   },
-  'personal-budget-edit': () => personalBudgetEdit(),
-  'personal-budget-detail': el => personalBudgetDetail(el.dataset.cat),
   'statement-page': el => { statementDraft().page += +el.dataset.delta; rerender(); },
   'statement-match': () => statementExactMatches(),
   'statement-bulk': () => statementBulk(),
@@ -10772,14 +10880,14 @@ const ACT = {
   'coach-skip': el => { const c = finS(db).coaches.find(x => x.id === el.dataset.id); if (!c) return; const ym = el.dataset.ym, L = new Set(c.skip || []); if (L.has(ym)) L.delete(ym); else L.add(ym); c.skip = [...L].sort(); render.keepScroll = true; persist(L.has(ym) ? c.name + ': за ' + ymRu(ym) + ' не начисляется' : c.name + ': за ' + ymRu(ym) + ' снова начисляется'); },
   'op-edit': el => { const o = db.ops.find(x => x.id === el.dataset.id); if (o && o.kind === 'adj') openAdj(o.id); else openOp(el.dataset.id); },
   'adj-new': el => openAdj(null, el.dataset.acc || ''),
-  'refund-acc': el => openRefundAcc(el.dataset.id),
+  'refund-acc': el => openRefundAcc(el.dataset.id, el.dataset.refIndex),
   'acc-bulk': async el => { const U = ui.money, L = moneyFiltered(U).filter(x => (x.kind === 'in' || x.kind === 'out') && x.src !== 'ref' && !x.acc);
     if (!L.length || !await ask(`Указать «${accName(el.dataset.acc)}» у ${L.length} ${plural(L.length, 'операции', 'операций', 'операций')} за ${D.ru(U.from)} — ${D.ru(U.to)}? Проверьте, что все они действительно так оплачены.`)) return;
     for (const x of L) { const t = x.src === 'sub' ? db.subs.find(p => p.id === x.id) : db.ops.find(o => o.id === x.id); if (t) t.acc = el.dataset.acc; }
     render.keepScroll = true; persist('Способ оплаты указан'); },
   'op-kind': el => { if (el.classList.contains('on')) return;                // тот же вид — ничего не сбрасывать
     const d = document.getElementById('dlg'), g = n => (d.querySelector(`[name=${n}]`) || {}).value || '';
-    openOp(null, { kind: el.dataset.k, amount: g('amount'), date: g('date'), scope: g('budget') || newOperationScope(), note: g('note') }); },
+    openOp(null, { kind: el.dataset.k, amount: g('amount'), date: g('date'), note: g('note') }); },
   'op-del': async el => { if (!await ask('Удалить операцию?')) return; db.ops = db.ops.filter(o => o.id !== el.dataset.id); closeModal(); render.keepScroll = true; persist('Операция удалена'); },
   'fin-setup': () => { const F = finS(db), st = ($('#fin-start') || {}).value; if (!st) { notice('Укажите дату'); return; }
     if (st > D.add(ix.today, 1)) { notice('Дата начала учёта — не позже завтрашней'); return; }
@@ -10858,11 +10966,11 @@ const ACT = {
     if (!await ask('Удалить тренера ' + c.name + '?')) return; F.coaches = F.coaches.filter(x => x !== c); closeModal(); render.keepScroll = true; persist('Тренер удалён'); },
   'finacc-add': () => { const F = finS(db); F.accounts.push({ id: uid('a'), name: 'Новый счёт' }); render.keepScroll = true; persist('Счёт добавлен — впишите название'); },
   'finacc-del': async el => { const F = finS(db), A = F.accounts[+el.dataset.i]; if (!A) return;
-    if (F.accounts.length < 2 || F.reconciliations.some(r => r.acc === A.id) || +(F.open || {})[A.id] || F.recur.some(r => r.acc === A.id) || finItems().some(x => [x.acc, x.to, x.refundAcc].includes(A.id))) { notice('Счёт используется (операции, остаток на начало или регулярный платёж) — удалить нельзя. Можно переименовать.'); return; }
+    if (F.accounts.length < 2 || +(F.open || {})[A.id] || usedMoneyAccounts(db, finItems()).has(A.id)) { notice('Счёт используется в учёте. Его можно переименовать.'); return; }
     if (!await ask('Удалить счёт «' + A.name + '»?')) return;
     F.accounts.splice(+el.dataset.i, 1); delete F.open[A.id]; if (F.defAcc === A.id) F.defAcc = F.accounts[0].id; render.keepScroll = true; persist('Счёт удалён'); },
   'expense-edit': el => openExpenseCategory(el.dataset.id),
-  'fincat-add': el => { finS(db).inCats.push(el.dataset.scope === 'personal' ? { id: uid('k'), name: 'Новый личный доход', scope: 'personal' } : { id: uid('k'), name: 'Новая статья', tax: 1 });
+  'fincat-add': el => { finS(db).inCats.push({ id: uid('k'), name: 'Новая статья', tax: 1 });
     render.keepScroll = true; persist('Статья добавлена — впишите название'); },
   'fincat-del': async el => { const F = finS(db), L = F[el.dataset.list], c = L[+el.dataset.i]; if (!c || c.sys) return;
     if (finItems().some(x => x.cat === c.id) || F.recur.some(r => r.cat === c.id)) { notice('Статья используется — её можно только скрыть.'); return; }
@@ -10878,10 +10986,10 @@ const ACT = {
   'export': () => exportData(false), 'export-new': () => exportData(true), 'export-share': () => shareCopy().catch(showError), 'import': () => importData(), 'import-latest': () => importLatest(),
   'print': () => printMain(),
   'refuse': el => openRefuse(el.dataset.id),
-  'refund-paid': el => { const a = db.athletes.find(x => x.id === el.dataset.id); if (!a || !a.refund) return;
+  'refund-paid': el => { const a = db.athletes.find(x => x.id === el.dataset.id), refund = refundRecord(a, el.dataset.refIndex); if (!refund || refund.paidAt) return;
     const FN = finS(db), sa = ((ix.subsByAth.get(a.id) || []).filter(q => q.acc).pop() || {}).acc;
-    modal('Возврат выплачен', `<p>${h(shortName(a))}: ${(+a.refund.sum).toLocaleString('ru')} ₽</p>${F('paidAt', 'Дата выплаты', ix.today, 'date', 'required max="' + ix.today + '"')}${FS('acc', 'Чем вернули', FN.accounts.map(A => [A.id, A.name]), a.refund.acc || sa || FN.defAcc)}<p class="small muted">После выплаты скорректируйте чек в «Мой налог»: аннулируйте чек об оплате, при частичном возврате сформируйте новый чек на оставшуюся сумму.</p>`, { submit: 'Отметить', onSubmit(fd) {
-      if (!fd.paidAt) return false; a.refund.paidAt = fd.paidAt; a.refund.acc = fd.acc || ''; render.keepScroll = true; persist('Возврат отмечен. Теперь скорректируйте чек в «Мой налог»'); } }); },
+    modal('Возврат выплачен', `<p>${h(shortName(a))}: ${rub(refund.sum)}</p>${F('paidAt', 'Дата выплаты', ix.today, 'date', 'required max="' + ix.today + '"')}${FS('acc', 'Чем вернули', FN.accounts.map(A => [A.id, A.name]), refund.acc || sa || FN.defAcc)}<p class="small muted">После выплаты скорректируйте чек в «Мой налог»: аннулируйте чек об оплате, при частичном возврате сформируйте новый чек на оставшуюся сумму.</p>`, { submit: 'Отметить', onSubmit(fd) {
+      if (!statementDate(fd.paidAt) || fd.paidAt > ix.today) return false; refund.paidAt = fd.paidAt; refund.acc = fd.acc || ''; render.keepScroll = true; persist('Возврат отмечен. Теперь скорректируйте чек в «Мой налог»'); } }); },
   'refund-check': async el => { const a = db.athletes.find(x => x.id === el.dataset.id); if (!a || !a.refund) return;
     if (!await ask('Чек об оплате аннулирован в «Мой налог» (при частичном возврате — сформирован новый на оставшуюся сумму)?')) return;
     a.refund.checkAt = ix.today; render.keepScroll = true; persist('Отмечено: чек скорректирован'); },
@@ -12244,17 +12352,8 @@ async function onChange(e) {
     rerender();
   }
   else if (k.startsWith('statement-')) statementChange(el, k, v);
-  else if (k === 'personal-budget-month') {
-    if (electricityMonthValid(v)) ui.money.personalMonth = v;
-    rerender();
-  }
   else if (k === 'club-result-month') {
     if (electricityMonthValid(v) && v <= ymOf(ix.today)) ui.money.clubResultMonth = v;
-    rerender();
-  }
-  else if (k === 'money-operation-scope') {
-    ui.money.operationScope = v;
-    ui.money.cats = null;
     rerender();
   }
   else if (k === 'money-report-accounts') {
