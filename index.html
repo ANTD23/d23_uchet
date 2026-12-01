@@ -2539,10 +2539,12 @@ function sberPdfTable(lines) {
     if (!category) continue;
     const amount = items.find(item => item.x > category.x && /^сумма(?:\s|$)/u.test(sberHeader(item.text)));
     if (!amount) continue;
+    const balance = items.find(item => item.x > amount.x && /^остаток(?:\s|$)/u.test(sberHeader(item.text)));
+    const amountEnd = balance ? balance.x - 5 : Infinity;
     const left = sberHeader(sberJoin(items.filter(item => item.x < category.x - 5)));
-    const right = sberHeader(sberJoin(items.filter(item => item.x >= amount.x - 5)));
+    const right = sberHeader(sberJoin(items.filter(item => item.x >= amount.x - 5 && item.x < amountEnd)));
     if (/дата(?: и время)? операции/u.test(left) && /сумма в валюте счета/u.test(right)) {
-      return { header, category: category.x - 5, amount: amount.x - 5 };
+      return { header, category: category.x - 5, amount: amount.x - 5, amountEnd };
     }
   }
   return null;
@@ -2597,7 +2599,7 @@ function sberPdfRows(pages) {
   for (const [pageIndex, lines] of pages.entries()) {
     const table = tables[pageIndex];
     if (!table) continue;
-    const { header, category, amount } = table;
+    const { header, category, amount, amountEnd } = table;
     const page = pageIndex + 1;
     let record = null;
     const flush = () => {
@@ -2620,7 +2622,7 @@ function sberPdfRows(pages) {
       const opening = sberOperationLine.exec(left);
       if (opening) {
         flush();
-        const right = sberJoin(line.items.filter(x => x.x >= amount));
+        const right = sberJoin(line.items.filter(x => x.x >= amount && x.x < amountEnd));
         const cents = statementCents(right);
         record = { operationDate: statementDate(opening[1]), date: '', cents: right.startsWith('+') ? cents : -Math.abs(cents), note: memo ? [memo] : [], y: line.y };
         continue;
@@ -9476,7 +9478,7 @@ async function exportData(newDir) {
 }
 /* 24.10.2026: «Поделиться копией» — системное меню телефона (Яндекс Диск, Telegram, почта…). Android отправляет только «простые» типы файлов,
    поэтому там копия уходит как «…json.txt» — внутри тот же JSON, программа её загружает так же */
-const APP_VER = '01.12.2026 (v240)';   // показывается в «Данные» и на экране PIN — чтобы видеть, обновилась ли программа
+const APP_VER = '01.12.2026 (v241)';   // показывается в «Данные» и на экране PIN — чтобы видеть, обновилась ли программа
 function canShareFiles() { try { return !!(navigator.share && navigator.canShare && navigator.canShare({ files: [new File(['{}'], 'x.txt', { type: 'text/plain' })] })); } catch (e) { return false; } }
 async function shareCopy() {
   const json = await exportPayload(), name = copyName(false), android = /Android/i.test(navigator.userAgent);
