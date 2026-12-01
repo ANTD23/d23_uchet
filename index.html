@@ -1101,6 +1101,8 @@ details.tdet[open] > summary::after{transform:rotate(-135deg)}
 .forecast-results .forecast-negative{color:var(--bad)}
 .forecast-results ~ .money-fold:first-of-type{margin-top:12px}
 .money-obligation-links{padding:8px 12px}
+.balance-account-choices input{width:20px;height:20px;flex:none}
+.balance-account-choices span{min-width:0;overflow-wrap:anywhere}
 .electricity-report-controls{align-items:flex-end;gap:12px}
 .electricity-report-dates{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;width:min(100%,352px);min-width:0}
 .electricity-report-dates label,.electricity-report-dates input{min-width:0}
@@ -6920,13 +6922,43 @@ function monthOverruns(ym, items) {
   return `<h3 style="margin:12px 0 4px">Расходы сверх плана</h3><ul class="list">${overdue.slice(0, 3).map(x =>
     `<li><div class="who"><b>${h(x.name)}</b><span class="small">План ${rub(x.plan)} · факт ${rub(x.amount)}</span></div><b class="num" style="color:var(--bad)">+${rub(x.extra)}</b></li>`).join('')}</ul>`;
 }
+function hiddenBalanceAccounts() {
+  return new Set(finS(db).accounts.filter(a => a.hideFromBalance === true).map(a => a.id));
+}
+function openBalanceAccounts() {
+  const accounts = finS(db).accounts, hidden = hiddenBalanceAccounts();
+  const rows = accounts.map(a => `<label>
+    <input type="checkbox" name="balanceAccount[]" value="${h(a.id)}"${hidden.has(a.id) ? '' : ' checked'}>
+    <span>${h(a.name)}</span></label>`).join('');
+  modal('Счета в расчёте', `<p class="small muted">Отметьте счета, которые входят в итог «Деньги сейчас».</p>
+    <div class="picklist balance-account-choices" role="group" aria-label="Счета">${rows}</div>`, {
+    submit: 'Применить',
+    onSubmit(fd) {
+      const included = new Set(fd.__multi['balanceAccount[]'] || []);
+      for (const account of accounts) {
+        if (included.has(account.id)) delete account.hideFromBalance;
+        else account.hideFromBalance = true;
+      }
+      render.keepScroll = true;
+      persist('Счета для итога сохранены');
+    }
+  });
+}
+function moneyReportAccountScope() {
+  return meta.moneyReportAccountScope === 'included' ? 'included' : 'all';
+}
+
 function vMoneyOverview() {
   const F = finS(db), t = ix.today, items = finItems(), ym = ymOf(t), [m1] = ymBounds(ym), [p1, p2] = ymBounds(ymAdd(ym, -1));
   const cur = finPeriod(db, m1, t, items), prev = finPeriod(db, p1, p2, items);
   const bal = F.start ? finBalances(db, D.max(t, F.start), items) : null;
+  const hidden = hiddenBalanceAccounts();
+  const includedBalances = Object.entries(bal || {}).filter(([id]) => !hidden.has(id));
+  const balanceTotal = includedBalances.reduce((sum, [, value]) => sum + value, 0);
+  const accountCount = hidden.size ? ' · ' + (F.accounts.length - hidden.size) + ' из ' + F.accounts.length : '';
   const stat = (v, l, col) => `<div class="stat"><b${col ? ` style="color:${col}"` : ''}>${rub(v)}</b><span class="small muted">${l}</span></div>`;
-  const balCard = !F.start ? finSetupCard() : `${moneyFold("balance", 'Деньги сейчас', true, "")}<div class="stats">${stat(Object.values(bal).reduce((n, v) => n + v, 0), 'всего')}${Object.entries(bal).map(([k, v]) => stat(v, k ? h(accName(k)) : '<span style="color:var(--bad)">способ оплаты не указан</span>', v < 0 ? 'var(--bad)' : '')).join('')}</div>
-    <p class="small muted" style="margin-top:8px">${F.start > t ? 'Учёт начнётся с ' + D.ru(F.start) + ': пока показаны остатки на начало этого дня.' : 'С ' + D.ru(F.start) + '.'} Если не сходится с кошельком или банком — проверьте, все ли расходы внесены, или внесите перевод между счетами; если разницу не найти — «Исправить сумму на счёте».${bal[''] ? ' У части оплат не указано, наличными или переводом: откройте их в «Операциях» (фильтр «Счёт: не указано»).' : ''}</p><div class="row no-print" style="margin-top:8px"><button class="btn sm" data-act="adj-new">Исправить сумму на счёте</button></div></div></details>`;
+  const balCard = !F.start ? finSetupCard() : `${moneyFold("balance", 'Деньги сейчас', true, "")}<div class="stats">${stat(balanceTotal, hidden.size ? 'всего по выбранным счетам' : 'всего')}${includedBalances.map(([k, v]) => stat(v, k ? h(accName(k)) : '<span style="color:var(--bad)">способ оплаты не указан</span>', v < 0 ? 'var(--bad)' : '')).join('')}</div>
+    <p class="small muted" style="margin-top:8px">${F.start > t ? 'Учёт начнётся с ' + D.ru(F.start) + ': пока показаны остатки на начало этого дня.' : 'С ' + D.ru(F.start) + '.'} Если не сходится с кошельком или банком — проверьте, все ли расходы внесены, или внесите перевод между счетами; если разницу не найти — «Исправить сумму на счёте».${bal[''] ? ' У части оплат не указано, наличными или переводом: откройте их в «Операциях» (фильтр «Счёт: не указано»).' : ''}</p><div class="row no-print" style="margin-top:8px"><button class="btn sm" data-act="balance-accounts">Счета в расчёте${accountCount}</button><button class="btn sm" data-act="adj-new">Исправить сумму на счёте</button></div></div></details>`;
   const available = F.start && F.start <= t ? Object.values(bal).reduce((sum, value) => sum + value, 0) : null;
   const pre = prepaidTotal(ix), U = ui.money, mEnd = ymBounds(ym)[1];
   if (!U.forecastTo || U.forecastTo < t) U.forecastTo = mEnd;
@@ -7026,7 +7058,7 @@ function vMoneyOps() {
   <div class="scroll hide-m"><table class="t"><thead><tr><th>Дата</th><th>Статья</th><th>Счёт</th><th class="r">Сумма, ₽</th><th></th></tr></thead><tbody>${rows.map(x => moneyRowHTML(x, false)).join('') || '<tr><td colspan="5" class="empty">Нет операций</td></tr>'}</tbody></table></div></div></details>`;
 }
 /* отчёт: разделы-таблицы, одинаковые на экране, в печати и в Word */
-function finReport(from0, to) {
+function finReport(from0, to, accountScope = moneyReportAccountScope()) {
   const ps = pStartOf(db), from = ps && from0 < ps ? D.min(ps, D.add(to, 1)) : from0;   // 23.10.2026: до начала учёта доходов результат не считаем
   const before = from > from0 ? finPeriod(db, from0, D.add(from, -1), finItems()) : null;
   const F = finS(db), items = finItems(), P = finPeriod(db, from, to, items), S = [], Ern = earnedPeriod(ix, from, to);
@@ -7070,11 +7102,20 @@ function finReport(from0, to) {
   if (groups.length) S.push({ title: 'Оплаты по группам', head: ['Группа', 'Оплаты, ₽', 'Посещений'], rows: groups.map(g => { const v = visits(g), m = P.group[g] || 0; return { c: [g, rubN(m), String(v)] }; }),
     note: 'Оплаты — абонементы и разовые, оплаченные в периоде, по группе абонемента (или основной группе человека). Посещения — с начала ведения программы.' });
   const fl = finFlow(db, from, to, items);
-  if (fl) { const keys = [...new Set([...F.accounts.map(A => A.id), ...Object.keys(fl.end || {})])];
-    const hasAdj = Object.values(fl.adj || {}).some(Boolean);   // 30.10.2026: корректировки — отдельным столбцом
+  if (fl) {
+    const filtered = accountScope === 'included';
+    const hidden = filtered ? hiddenBalanceAccounts() : new Set();
+    const columns = [fl.start, fl.inn, fl.out, fl.adj, fl.end];
+    const keys = [...new Set([...F.accounts.map(a => a.id), ...columns.flatMap(values => Object.keys(values))])]
+      .filter(id => !hidden.has(id));
+    const hasAdj = keys.some(id => fl.adj[id]);
+    const scopeNote = filtered ? 'В итог включены счета, выбранные в карточке «Деньги сейчас».' : 'В итог включены все счета.';
+    const transferNote = filtered && hidden.size
+      ? 'Переводы между включённым и скрытым счётом отражаются по включённому счёту.'
+      : 'Переводы между своими счетами отражаются по обеим сторонам и взаимно погашаются в разнице поступлений и выплат.';
     S.push({ title: 'Деньги на счетах', head: ['Счёт', 'На начало, ₽', 'Поступило, ₽', 'Выплачено, ₽', ...(hasAdj ? ['Корректировка, ₽'] : []), 'На конец, ₽'], rows: [...keys.map(k => ({ c: [k ? accName(k) : 'не указано', rubN((fl.start || {})[k]), rubN(fl.inn[k]), rubN(fl.out[k]), ...(hasAdj ? [fl.adj[k] ? (fl.adj[k] > 0 ? '+' : '−') + rubN(Math.abs(fl.adj[k])) : ''] : []), rubN((fl.end || {})[k])] })),
-      { c: ['Всего', ...[fl.start, fl.inn, fl.out, ...(hasAdj ? [fl.adj] : []), fl.end].map(o => rubN(Object.values(o || {}).reduce((n, v) => n + v, 0)))], b: 1 }],
-      note: fl.from > from ? 'Остатки считаются с начала учёта денег — ' + D.ru(fl.from) + '. Переводы между своими счетами входят в «поступило» и «выплачено» по каждому счёту, в итоге они взаимно погашаются.' : 'Переводы между своими счетами входят в «поступило» и «выплачено» по каждому счёту, в итоге они взаимно погашаются.' }); }
+      { c: ['Всего', ...[fl.start, fl.inn, fl.out, ...(hasAdj ? [fl.adj] : []), fl.end].map(o => rubN(keys.reduce((n, key) => n + (o[key] || 0), 0)))], b: 1 }],
+      note: scopeNote + ' ' + (fl.from > from ? 'Остатки считаются с начала учёта денег — ' + D.ru(fl.from) + '. ' : '') + transferNote }); }
   const payers = P.subPay.ids.size;
   S.push({ title: 'Клиенты', head: ['Показатель', 'Значение'], rows: [
     { c: ['Оплат абонементов', String(P.subs.n)] }, { c: ['Средний чек абонемента, ₽', P.subs.n ? rubN(P.subs.sum / P.subs.n) : ''] },
@@ -7104,7 +7145,7 @@ function finReportHTML(from, to, print) {
 }
 function vMoneyReport() {
   const U = ui.money; const head = moneyPeriod(U);
-  return `${moneyFold("report-period", 'Период и выгрузка', true, "no-print")}${head}<div class="row" style="margin-top:10px"><button class="btn" data-act="money-print">Печать</button><button class="btn" data-act="money-word">В Word</button><button class="btn" data-act="money-xlsx">В Excel</button></div></div></details>
+  return `${moneyFold("report-period", 'Период и выгрузка', true, "no-print")}${head}<div class="row" style="margin-top:10px;align-items:flex-end">${FS('accountScope', 'Итоги по счетам', [['all', 'Все счета'], ['included', 'Без скрытых']], moneyReportAccountScope(), 'data-change="money-report-accounts" aria-label="Итоги по счетам"')}<div class="row"><button class="btn" data-act="money-print">Печать</button><button class="btn" data-act="money-word">В Word</button><button class="btn" data-act="money-xlsx">В Excel</button></div></div></div></details>
   <div class="print-only"><b>${h(db.settings.club)}</b> — финансовый отчёт за ${D.ru(U.from)} — ${D.ru(U.to)}</div>${electricityReport()}${finReportHTML(U.from, U.to, false)}`;
 }
 function finReportDoc(from, to) {
@@ -7912,7 +7953,7 @@ async function exportData(newDir) {
 }
 /* 24.10.2026: «Поделиться копией» — системное меню телефона (Яндекс Диск, Telegram, почта…). Android отправляет только «простые» типы файлов,
    поэтому там копия уходит как «…json.txt» — внутри тот же JSON, программа её загружает так же */
-const APP_VER = '30.11.2026 (v233)';   // показывается в «Данные» и на экране PIN — чтобы видеть, обновилась ли программа
+const APP_VER = '01.12.2026 (v234)';   // показывается в «Данные» и на экране PIN — чтобы видеть, обновилась ли программа
 function canShareFiles() { try { return !!(navigator.share && navigator.canShare && navigator.canShare({ files: [new File(['{}'], 'x.txt', { type: 'text/plain' })] })); } catch (e) { return false; } }
 async function shareCopy() {
   const json = await exportPayload(), name = copyName(false), android = /Android/i.test(navigator.userAgent);
@@ -9216,6 +9257,7 @@ const ACT = {
     U.cats = k === 'all' ? null : k === 'none' ? [] : L.filter(c => k === 'in' ? c.side !== 'out' : c.side !== 'in').map(c => c.id); U.catOpen = true; rerender(); },
   'noacc-open': () => { const U = ui.money, [a, b] = ymBounds(ymOf(ix.today)); Object.assign(U, { from: a, to: b, per: 'month', kind: 'in', acc: '', cat: 'all', q: '' }); location.hash = '#money/ops'; },   // 23.10.2026: оплаты без способа оплаты
   'money-csv': el => moneyCSV(el),
+  'balance-accounts': () => openBalanceAccounts(),
   'money-print': () => openPrint('Финансовый отчёт', finReportDoc(ui.money.from, ui.money.to), 'h3{margin:12pt 0 3pt}'),
   'money-xlsx': () => { const U = ui.money;
     downloadBlob('D23_финансовый_отчёт_' + U.from + '_' + U.to + '.xlsx', xlsxBlob(htmlDocx(finReportDoc(U.from, U.to)), 'Финансовый отчёт')); toast('Финансовый отчёт сохранён в Excel (.xlsx)'); },
@@ -10613,6 +10655,11 @@ async function onChange(e) {
     if ((key === 'month' && v <= ymOf(ix.today)) || (key !== 'month' && v <= ix.today)) {
       electricityReportState()[key] = v;
     }
+    rerender();
+  }
+  else if (k === 'money-report-accounts') {
+    meta.moneyReportAccountScope = v === 'included' ? 'included' : 'all';
+    writeMeta();
     rerender();
   }
   else if (k === 'money-from' || k === 'money-to') { if (v) { ui.money[k === 'money-from' ? 'from' : 'to'] = v; ui.money.per = ''; rerender(); } }
