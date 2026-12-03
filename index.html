@@ -1078,7 +1078,8 @@ details.tdet[open] > summary::after{transform:rotate(-135deg)}
 .tg-a .today-groups{display:grid;gap:6px}
 .today-groups .today-group{min-height:var(--tap);justify-content:space-between;gap:6px 12px;padding:6px 12px;text-align:left;white-space:normal}
 .today-group > span:first-child{min-width:0;overflow-wrap:anywhere}
-.group-mark-status{flex:0 1 auto;max-inline-size:54%;border-radius:var(--r-pill);background:var(--surface-2);color:var(--ink-2);font-size:.78rem;font-weight:650;line-height:1.2;padding:4px 8px;text-align:center}
+.group-mark-status{display:grid;gap:2px;flex:0 1 auto;font-variant-numeric:tabular-nums;max-inline-size:54%;border-radius:var(--r-pill);background:var(--surface-2);color:var(--ink-2);font-size:.78rem;font-weight:650;line-height:1.2;padding:4px 8px;text-align:center}
+.group-mark-status small{font-size:.72rem;font-weight:550}
 .group-mark-status.need{background:var(--warn-bg);color:var(--warn)}
 .group-mark-status.complete{background:var(--ok-bg);color:var(--ok)}
 .today-groups .group-pick{min-height:var(--tap);padding:6px 12px;white-space:normal;color:var(--ink-2)}
@@ -3227,7 +3228,7 @@ function paymentCalendar(index, items, { today = index.today, days = 30, renewal
     const a = index.ath.get(p.athleteId);
     if (!isPendingCash(index, p)) continue;
     const line = { id: 'pending:' + p.id, kind: 'in', source: 'pending', sub: p.id, name: shortName(a),
-      date: p.expectedPayOn || '', amount: +p.amount || 0, estimated: !p.payDateFirm };
+      date: p.expectedPayOn || '', amount: +p.amount || 0, estimated: !p.payDateFirm, visitPlan: !!p.visitPlan };
     if (!line.date || !line.amount) undated.push({ ...line, date: '' });
     else if (line.date <= until) lines.push(line);
     else later.push(line);
@@ -3841,7 +3842,7 @@ const ABSENCE_TEMPLATES = [
     ];
 const VISIT_PLAN_TEMPLATE = {
   title: 'Разовые занятия до отъезда',
-  text: 'Здравствуйте.\n{фи}.\n{период_разовых} по расписанию — {количество_разовых}.\nДаты занятий — {даты_разовых}.\nК оплате — {сумма_разовых} до отъезда.\nПосле возвращения оплатите абонемент.'
+  text: 'Здравствуйте.\n{фи}.\n{период_разовых} по расписанию — {количество_разовых}.\nДаты занятий — {даты_разовых}.\nК оплате — {сумма_разовых}.\nСрок оплаты — {срок_оплаты_разовых}.\nПосле возвращения оплатите абонемент.'
 };
 const VISIT_MONTHS = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
 
@@ -3863,7 +3864,8 @@ function visitPlanWords(p, today) {
     период_разовых: (plan.includeDeparture ? 'По ' : 'До ') + visitDateList([plan.departure], year) + (plan.includeDeparture ? ' включительно' : ''),
     количество_разовых: n + ' ' + plural(n, 'занятие', 'занятия', 'занятий'),
     даты_разовых: visitDateList(plan.dates, year),
-    сумма_разовых: rub(p.amount)
+    сумма_разовых: rub(p.amount),
+    срок_оплаты_разовых: visitDateList([plan.dates[0]], year)
   };
 }
 
@@ -3939,7 +3941,7 @@ function openVisitPlan(aid = '', edit = '') {
       t.notified = { ...t.notified }; delete t.notified.visitPlan;
     }
     Object.assign(t, { athleteId: a.id, count: dates.length, start: dates[0], pending: true, pkg: true, amount,
-      payDate: '', expectedPayOn: q.through, payDateFirm: true, onlyGroup: '', acc: last?.acc || finS(db).defAcc,
+      payDate: '', expectedPayOn: dates[0], payDateFirm: true, onlyGroup: '', acc: last?.acc || finS(db).defAcc,
       note: t.note || '', visitPlan: plan });
     if (!p) { db.subs.push(t); p = t; }
     render.keepScroll = true;
@@ -3951,6 +3953,10 @@ function openVisitPlan(aid = '', edit = '') {
   function total() {
     const n = selected.size, amount = n * (quote.unit || 0) / 100;
     preview.querySelector('output').textContent = n ? `${n} ${plural(n, 'занятие', 'занятия', 'занятий')} × ${rub(quote.unit / 100)} = ${rub(amount)}` : 'Выберите занятия.';
+    const first = quote.dates.find(date => selected.has(date));
+    const deadline = preview.querySelector('[data-visit-pay-by]');
+    deadline.textContent = first ? 'Срок оплаты — ' + D.ru(first) + '.' : '';
+    deadline.hidden = !first;
   }
   function update() {
     quote = visitPlanQuote(ix, fields.athleteId.value, fields.from.value, fields.departure.value, fields.includeDeparture.checked, fields.group.value);
@@ -3962,7 +3968,7 @@ function openVisitPlan(aid = '', edit = '') {
     const excluded = new Set(Array.from(form.querySelectorAll('[data-visit-date]:not(:checked)'), x => x.value));
     selected = new Set(quote.dates.filter(date => !excluded.has(date) && (initialized || !prev.dates || prev.dates.includes(date))));
     initialized = true;
-    preview.innerHTML = `<fieldset><legend>Занятия</legend><div class="visit-plan-dates">${quote.dates.map(date => `<label class="row"><input type="checkbox" data-visit-date value="${h(date)}" ${selected.has(date) ? 'checked' : ''}> ${h(D.ru(date))}</label>`).join('')}</div></fieldset><output aria-live="polite"></output><p class="small muted">Срок оплаты — ${D.ru(quote.through)}.</p>`;
+    preview.innerHTML = `<fieldset><legend>Занятия</legend><div class="visit-plan-dates">${quote.dates.map(date => `<label class="row"><input type="checkbox" data-visit-date value="${h(date)}" ${selected.has(date) ? 'checked' : ''}> ${h(D.ru(date))}</label>`).join('')}</div></fieldset><output aria-live="polite"></output><p class="small muted" data-visit-pay-by aria-live="polite"></p>`;
     total();
   }
   form.addEventListener('change', e => {
@@ -4293,6 +4299,19 @@ function normalize(d) {
   if (d.settings.tplVersion === 19) {
     if (!d.settings.templates.some(t => t.title === VISIT_PLAN_TEMPLATE.title)) d.settings.templates.push({ ...VISIT_PLAN_TEMPLATE });
     d.settings.tplVersion = 20;
+  }
+  if (d.settings.tplVersion === 20) {
+    const template = d.settings.templates.find(t => t.title === VISIT_PLAN_TEMPLATE.title);
+    if (typeof template?.text === 'string') template.text = template.text.replace(
+      '{сумма_разовых} до отъезда.', '{сумма_разовых}.\nСрок оплаты — {срок_оплаты_разовых}.');
+    d.settings.tplVersion = 21;
+  }
+  for (const p of d.subs) {
+    const first = p.pending && p.visitPlan?.dates?.[0];
+    if (!first || statementDate(first) !== first) continue;
+    if (p.expectedPayOn !== first && p.notified?.visitPlan) delete p.notified.visitPlan;
+    p.expectedPayOn = first;
+    p.payDateFirm = true;
   }
   if (!d.settings.pvRazovo) {                          // 28.10.2026 (по просьбе тренера, один раз): в группе «Разово» — «Оплата разово» в карточке; на расчёт прошлого не влияет (проверено)
     const G = (d.settings.groups || []).find(g => g.name === 'Разово');
@@ -5063,7 +5082,7 @@ function attentionCalc() {
     if (c.pendingSub?.visitPlan) {
       const p = c.pendingSub, sent = p.notified?.visitPlan;
       out.push({ tone: p.expectedPayOn && p.expectedPayOn < t ? 'bad' : 'warn', a,
-        text: `${nm}: ждём оплату разовых до отъезда — ${rub(p.amount)}${p.expectedPayOn ? ' · срок ' + D.ru(p.expectedPayOn) : ''}${sent ? ' · сообщено ' + D.ru(sent.at) : ''}`,
+        text: `${nm}: ждём оплату пакета «Разовые занятия до отъезда» — ${rub(p.amount)}${p.expectedPayOn ? ' · срок оплаты ' + D.ru(p.expectedPayOn) : ''}${sent ? ' · сообщено ' + D.ru(sent.at) : ''}`,
         tpl: sent ? null : VISIT_PLAN_TEMPLATE.title, sub: p.id, paid: p.id });
     } else if (c.pendingSub) {
       const n = c.pendingCalc ? c.pendingCalc.charged : 0;
@@ -5391,17 +5410,24 @@ function vToday() {
   const groupsBtns = [...new Set([...planned.map(g => g.name), ...todaySessions.map(s => s.group)])].map(g => {
     const s = todaySessions.find(x => x.group === g);
     const name = g || 'Без группы';
-    let status = '', tone = '', label = 'Открыть занятие группы «' + name + '»';
+    const marks = Object.entries(s?.marks || {}).filter(([id, mark]) => mark && ix.ath.has(id));
+    let status = '', detail = '', tone = '', label = 'Открыть занятие группы «' + name + '»';
     if (s?.cancelCharge) {
       status = 'Отменено без продления';
-      label += '. ' + status;
+    } else if (marks.length && marks.every(([, mark]) => mark === 'о')) {
+      status = 'Занятие отменено';
     } else if (g !== 'Разово') {
       const { total, missing } = sessionProgress(s || { group: g, date: t, marks: {} });
-      status = missing.length ? 'Осталось ' + missing.length : total ? 'Все отмечены' : 'Нет обязательных отметок';
-      tone = missing.length ? 'need' : total ? 'complete' : '';
-      label += missing.length ? '. Осталось отметить ' + missing.length : '. ' + status;
+      const remaining = missing.length, marked = marks.length;
+      const outstanding = remaining ? 'Осталось ' + remaining : total ? 'Все отмечены' : '';
+      status = marked ? 'Отмечено ' + marked : outstanding || 'Нет обязательных отметок';
+      detail = marked ? outstanding : '';
+      tone = remaining ? 'need' : marked ? 'complete' : '';
     }
-    return `<button type="button" class="btn today-group" data-act="open-session" data-date="${t}" data-group="${h(g)}" aria-label="${h(label)}"><span>${h(name)}</span>${status ? `<span class="group-mark-status ${tone}">${status}</span>` : ''}</button>`;
+    if (status) label += '. ' + status;
+    if (detail) label += '. ' + detail;
+    const badge = status ? `<span class="group-mark-status ${tone}"><span>${status}</span>${detail ? `<small>${detail}</small>` : ''}</span>` : '';
+    return `<button type="button" class="btn today-group" data-act="open-session" data-date="${t}" data-group="${h(g)}" aria-label="${h(label)}"><span>${h(name)}</span>${badge}</button>`;
   }).join('');
   const doneMap = attnDoneMap();
   const al = all.filter(x => !doneMap[attnKey(x)]), doneAny = all.filter(x => doneMap[attnKey(x)]), done = doneAny.filter(x => doneMap[attnKey(x)] === t);   // 13.11.2026: в «Сделано» — только отмеченное сегодня; отмеченное раньше не показывается и не возвращается
@@ -7740,7 +7766,7 @@ function vSettings() {
   <div class="fgrid">${L('Первые дни в клубе, дн.', inp('newbie.days', S.newbie.days, 'number', 'min="7" max="60"'))}${L('…за них посещений не меньше', inp('newbie.minVisits', S.newbie.minVisits, 'number', 'min="1" max="10"'))}${L('Пропусков подряд — сигнал', inp('newbie.missRow', S.newbie.missRow, 'number', 'min="1" max="6"'))}${L('Сколько дней считать новичком', inp('newbie.watch', S.newbie.watch, 'number', 'min="14" max="120"'))}</div></details>
   ${settingsHeading('Шаблоны сообщений')}<p class="small muted">Подстановки: {имя}, {фи}, {фио}, {остаток}, {долг}, {занятий}, {дата_начала}, {дата_окончания}, {срок_оплаты}, {группа}, {окончание_нового} — окончание нового абонемента «ждём оплату» (в {дата_окончания} у него — окончание прежнего), {продление} — «Продлён на 1 занятие (соревнования 24.10), прежний срок — до …» (если продления не было — пусто).</p>
   <p class="small muted">{изменение_срока} — изменение относительно последней сообщённой даты. {справка_о_болезни} — запрос справки при оформленной заморозке. {срок_абонемента} — срок действия с учётом договорённости и фактического возвращения. {период_отсутствия} — пояснение к продлению при согласованном отсутствии. {условия_оплаты} — период, автоактивация или согласованное отсутствие; {период_ожидания} — период нового неоплаченного абонемента, если известен; {даты_долга} — даты неоплаченных посещений. Для переноса занятия используются {дата_занятия}, {прежнее_время}, {новая_дата} и {новое_время}.</p>
-  <p class="small muted">Для разовых до отъезда используются {период_разовых}, {количество_разовых}, {даты_разовых} и {сумма_разовых}.</p>
+  <p class="small muted">Для разовых до отъезда используются {период_разовых}, {количество_разовых}, {даты_разовых}, {сумма_разовых} и {срок_оплаты_разовых}.</p>
   ${S.templates.map((t, i) => `<fieldset><legend>${h(t.title)}</legend><input type="text" data-change="tpl" data-i="${i}" data-k="title" value="${h(t.title)}" style="margin-bottom:6px"><textarea data-change="tpl" data-i="${i}" data-k="text">${h(t.text)}</textarea><button class="btn sm danger" data-act="tpl-del" data-i="${i}" style="margin-top:6px">Удалить шаблон</button></fieldset>`).join('')}
   <button class="btn" data-act="tpl-add">Добавить шаблон</button></details>`;
 }
@@ -8109,6 +8135,7 @@ function calendarAction(line) {
   if (line.source === 'refund') return `<button class="btn sm" data-act="refund-paid" data-id="${h(line.aid)}" data-ref-index="${line.refundIndex}">Возврат выплачен</button>`;
   if (line.source === 'manual') return `<button class="btn sm" data-act="cash-plan-fact" data-id="${h(line.plan)}">Записать оплату</button>
     <button class="btn sm" data-act="cash-plan-edit" data-id="${h(line.plan)}">Открыть</button>`;
+  if (line.source === 'pending' && line.visitPlan) return `<button class="btn sm" data-act="sub-edit" data-id="${h(line.sub)}">Пакет разовых</button>`;
   if (line.source === 'pending') return `<button class="btn sm" data-act="cash-pending-date" data-id="${h(line.sub)}">${line.date ? 'Изменить дату' : 'Указать дату'}</button>
     <button class="btn sm" data-act="sub-edit" data-id="${h(line.sub)}">Абонемент</button>`;
   if (line.cat === 'salary' && !line.date) return `<button class="btn sm" data-act="coach-edit" data-id="${h(line.coach)}">Указать срок выплаты</button>`;
@@ -8241,6 +8268,7 @@ function linkCashPlan(id, unlink = false) {
 function cashPendingDate(id) {
   const p = db.subs.find(p => p.id === id && p.pending);
   if (!p) return;
+  if (p.visitPlan) { openSub(p.id); return; }
   modal('Ожидаемая дата оплаты', `${F('date', 'Дата', p.expectedPayOn || '', 'date')}
     <label class="row small"><input type="checkbox" name="firm"${p.payDateFirm ? ' checked' : ''}>Дата и сумма подтверждены</label>
     <p class="small muted">Для прогноза нужна сумма в абонементе. Поле даты можно очистить.</p>`, {
@@ -9773,7 +9801,7 @@ async function exportData(newDir) {
 }
 /* 24.10.2026: «Поделиться копией» — системное меню телефона (Яндекс Диск, Telegram, почта…). Android отправляет только «простые» типы файлов,
    поэтому там копия уходит как «…json.txt» — внутри тот же JSON, программа её загружает так же */
-const APP_VER = '04.12.2026 (v245)';   // показывается в «Данные» и на экране PIN — чтобы видеть, обновилась ли программа
+const APP_VER = '04.12.2026 (v247)';   // показывается в «Данные» и на экране PIN — чтобы видеть, обновилась ли программа
 function canShareFiles() { try { return !!(navigator.share && navigator.canShare && navigator.canShare({ files: [new File(['{}'], 'x.txt', { type: 'text/plain' })] })); } catch (e) { return false; } }
 async function shareCopy() {
   const json = await exportPayload(), name = copyName(false), android = /Android/i.test(navigator.userAgent);
