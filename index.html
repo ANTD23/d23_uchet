@@ -1052,6 +1052,15 @@ details.tdet[open] > summary::after{transform:rotate(-135deg)}
 .settings-section[open]{padding-bottom:14px}
 .result-list-toggle{width:100%;justify-content:flex-start;margin-bottom:8px}
 @media screen{.result-list-toggle[aria-expanded="false"] + :is(#people-results,#subs-results){display:none}}
+/* Разовые занятия до отъезда */
+.visit-plan-launch{margin-bottom:10px}
+.visit-plan-summary{margin:0 0 12px}
+.visit-plan-preview fieldset{margin:10px 0 0;border:1px solid var(--line-strong);border-radius:var(--r-s);padding:4px 10px}
+.visit-plan-dates{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(130px,100%),1fr));gap:2px 12px}
+.visit-plan-dates label{min-height:var(--tap);cursor:pointer;font-variant-numeric:tabular-nums}
+.visit-plan-dates input,.visit-plan-preview input[type="checkbox"]{inline-size:18px;block-size:18px;flex:none}
+.visit-plan-preview output{display:block;margin-top:8px;font-weight:750;color:var(--ink);font-variant-numeric:tabular-nums}
+#dlg:has(.visit-plan-preview) .dlg-f button[type="submit"]{white-space:normal}
 /* Основные вкладки */
 .page-head{align-items:center;gap:10px 16px;padding-bottom:12px;border-bottom:1px solid var(--line)}
 .page-head h1{margin:0;font-size:clamp(1.375rem, 3vw, 1.75rem)}
@@ -1517,6 +1526,7 @@ function withBlankCells(ix, aid, list) {
 /* 20.10.2026: пакет разовых — оплата сразу за несколько занятий у человека с «Оплата разово».
    Списывается только за посещение («+»), без срока по расписанию и без автоактивации; в журнале — «3/10». Отдельного поля нет: признак — число занятий больше 1 и «оплата разово» на дату оплаты */
 function isPkg(ix, p) {
+  if (p?.visitPlan) return true;
   if (!p || p.pending || (+p.count || 0) <= 1) return false;
   if (p.pkg === true) return true; if (p.pkg === false) return false;                 // 21.10.2026: явная отметка в окне оплаты
   const a = ix.ath.get(p.athleteId); if (perVisitOn(a, p.payDate || p.start || '')) return true;
@@ -2144,6 +2154,7 @@ function fillTemplate(text, ix, a, extra = {}, subId = null) {
       return t1 + t2; })(),   // 25.10.2026
     ...extra,
   };
+  Object.assign(map, visitPlanWords(p, ix.today));
   const EMPTY_OK = new Set(['справка_о_болезни', 'продление', 'период_отсутствия', 'период_ожидания', 'условия_оплаты', 'даты_долга']);              // пусто — просто убрать
   if (text.includes('{долг}') || text.includes('{даты_долга}')) {
     const debt = owedAll(a.id);
@@ -3828,7 +3839,142 @@ const ABSENCE_TEMPLATES = [
       { title: 'Оплата с периодом отсутствия', text: 'Здравствуйте! Абонемент оплачен. Согласованный период отсутствия: {согласованное_отсутствие}. {прогноз_абонемента} При более раннем возвращении пересчитаю срок.' },
       { title: 'Срок после досрочного возвращения', text: 'Здравствуйте! Вы вернулись к занятиям {дата_возврата}. С учётом фактического перерыва последнее оплаченное занятие по расписанию — {дата_окончания}.' }
     ];
+const VISIT_PLAN_TEMPLATE = {
+  title: 'Разовые занятия до отъезда',
+  text: 'Здравствуйте.\n{фи}.\n{период_разовых} по расписанию — {количество_разовых}.\nДаты занятий — {даты_разовых}.\nК оплате — {сумма_разовых} до отъезда.\nПосле возвращения оплатите абонемент.'
+};
+const VISIT_MONTHS = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
+
+function visitDateList(dates, year) {
+  const months = new Map();
+  for (const date of dates) {
+    const ym = date.slice(0, 7);
+    if (!months.has(ym)) months.set(ym, []);
+    months.get(ym).push(+date.slice(8));
+  }
+  return [...months].map(([ym, days]) => days.join(', ') + ' ' + VISIT_MONTHS[+ym.slice(5) - 1] + (ym.slice(0, 4) === year ? '' : ' ' + ym.slice(0, 4))).join(' · ');
+}
+
+function visitPlanWords(p, today) {
+  const plan = p?.visitPlan;
+  if (!plan?.dates?.length) return {};
+  const year = today.slice(0, 4), n = plan.dates.length;
+  return {
+    период_разовых: (plan.includeDeparture ? 'По ' : 'До ') + visitDateList([plan.departure], year) + (plan.includeDeparture ? ' включительно' : ''),
+    количество_разовых: n + ' ' + plural(n, 'занятие', 'занятия', 'занятий'),
+    даты_разовых: visitDateList(plan.dates, year),
+    сумма_разовых: rub(p.amount)
+  };
+}
+
+function visitPlanQuote(index, aid, from, departure, includeDeparture, group) {
+  const a = index.ath.get(aid);
+  if (!a) return { error: 'Выберите спортсмена.' };
+  if (a.status === 'ушёл' || a.noSub) return { error: 'Для спортсмена с таким статусом оплата за посещения недоступна.' };
+  if (!from || statementDate(from) !== from || !departure || statementDate(departure) !== departure) return { error: 'Укажите начало периода и дату отъезда.' };
+  const through = includeDeparture ? departure : D.add(departure, -1);
+  if (from > through) return { error: 'Начало периода должно быть раньше отъезда либо в тот же день, если он включён.' };
+  const unit = ledgerCents(tariffFor(index.db, a, 1, index.today)?.price);
+  if (!Number.isSafeInteger(unit) || unit <= 0) return { error: 'Укажите цену разового занятия в настройках тарифов.' };
+  const journal = new Map(index.sessionsSorted.filter(s => s.date >= from && s.date <= through).map(s => [JSON.stringify([s.date, s.group]), s]));
+  const dates = [];
+  for (let day = from; day <= through; day = D.add(day, 1)) {
+    const g = group || groupOn(a, day), s = journal.get(JSON.stringify([day, g]));
+    const marks = Object.values(s?.marks || {}).filter(Boolean);
+    if (s?.cancelCharge || (marks.length && marks.every(m => m === 'о' || m === 'с'))) continue;
+    const attended = s?.marks?.[aid] === '+' && !trialIsFree(index.db.settings, s.trial?.[aid], day);
+    if (attended || (day >= index.today && !s?.marks?.[aid] && (!a.addedAt || day >= a.addedAt) && !pausedOn(a, day) && !index.holiday.has(day) &&
+      (daysOn(index.group.get(g), day)[D.dow(day)] || marks.some(m => m === '+' || m === 'н' || m === 'б')))) dates.push(day);
+  }
+  return { from, departure, includeDeparture, group, through, unit, dates };
+}
+
+function visitPlanConflict(index, aid, first, through, exclude) {
+  return (index.subsByAth.get(aid) || []).find(p => {
+    if (p === exclude) return false;
+    const r = index.subCalc.get(p.id);
+    if (!r || r.terminated) return false;
+    if (p.pending) return true;
+    if (p.visitPlan && p.visitPlan.from <= through && p.visitPlan.through >= first) return true;
+    if (r.notActive) return (r.expectedFirst || r.from || p.payDate || '') <= through;
+    return r.first <= through && (r.end && r.end >= first || r.remaining > 0 && !r.end);
+  });
+}
+
+function visitPlanSummary(p) {
+  const plan = p?.visitPlan;
+  if (!plan?.dates?.length) return '';
+  return `<div class="pay-res visit-plan-summary"><b>${h(VISIT_PLAN_TEMPLATE.title)} · ${h(rub(p.amount))}</b>
+    <span>${h(visitDateList(plan.dates, ix.today.slice(0, 4)))} · ${h(rub(plan.unit / 100))} за занятие</span>
+    ${p.pending && p.expectedPayOn ? `<span>Срок оплаты — ${D.ru(p.expectedPayOn)}</span>` : ''}
+    ${p.pending && p.notified?.visitPlan ? `<span>Сообщено ${D.ru(p.notified.visitPlan.at)}</span>` : ''}</div>`;
+}
+
+function openVisitPlan(aid = '', edit = '') {
+  let p = edit && db.subs.find(q => q.id === edit && q.pending && q.visitPlan);
+  if (edit && !p) return;
+  const prev = p?.visitPlan || {}, id = p?.athleteId || aid;
+  const body = `<div class="fgrid">${p ? `<div class="wide"><b>${h(fullName(ix.ath.get(id)))}</b><input type="hidden" name="athleteId" value="${h(id)}"></div>` :
+    FS('athleteId', 'Спортсмен', [['', '— выберите —'], ...athleteOptions(id)], id, 'required class="wide"')}
+    ${F('from', 'Начало периода', prev.from || ix.today, 'date', 'required')}
+    ${F('departure', 'Дата отъезда', prev.departure || '', 'date', 'required')}
+    <label class="row wide"><input type="checkbox" name="includeDeparture" ${prev.includeDeparture ? 'checked' : ''}> Учесть занятие в день отъезда</label>
+    ${FS('group', 'Группа для расчёта', [['', 'Основная по расписанию'], ...db.settings.groups.map(g => g.name)], prev.group || '', 'class="wide"')}
+    </div><div id="visit-plan-preview" class="visit-plan-preview"></div>
+    <p class="small muted">Выберите занятия, на которые планирует прийти спортсмен. Пакет будет списываться по фактическим посещениям. Оплаченный остаток сохраняется после отъезда.</p>`;
+  let quote, selected = new Set(), initialized = false;
+  modal(VISIT_PLAN_TEMPLATE.title, body, { submit: 'Сохранить и подготовить сообщение', async onSubmit(fd) {
+    if (staleTab || readRev() !== revMark) { notice('Данные обновлены в другом окне. Обновите программу перед сохранением.'); return false; }
+    const q = visitPlanQuote(ix, fd.athleteId, fd.from, fd.departure, !!fd.includeDeparture, fd.group);
+    if (q.error) { notice(q.error); return false; }
+    const dates = q.dates.filter(date => selected.has(date));
+    if (!dates.length) { notice('Выберите хотя бы одно занятие.'); return false; }
+    const conflict = visitPlanConflict(ix, fd.athleteId, dates[0], q.through, p);
+    if (conflict) { notice(conflict.pending ? 'У спортсмена уже есть ожидаемая оплата. Проверьте её в карточке спортсмена.' : 'Выбранный период пересекается с другой оплатой. Проверьте абонементы спортсмена.'); return false; }
+    const t = p || { id: uid('p') }, a = ix.ath.get(fd.athleteId);
+    const last = [...(ix.subsByAth.get(a.id) || [])].reverse().find(x => x.acc);
+    const amount = q.unit * dates.length / 100;
+    const plan = { ...q, dates };
+    if (p?.notified?.visitPlan && (p.amount !== amount || p.visitPlan.departure !== plan.departure || p.visitPlan.includeDeparture !== plan.includeDeparture || p.visitPlan.dates.join() !== plan.dates.join())) {
+      t.notified = { ...t.notified }; delete t.notified.visitPlan;
+    }
+    Object.assign(t, { athleteId: a.id, count: dates.length, start: dates[0], pending: true, pkg: true, amount,
+      payDate: '', expectedPayOn: q.through, payDateFirm: true, onlyGroup: '', acc: last?.acc || finS(db).defAcc,
+      note: t.note || '', visitPlan: plan });
+    if (!p) { db.subs.push(t); p = t; }
+    render.keepScroll = true;
+    await persist('Ожидаемая оплата разовых сохранена');
+    if (saveFailed || staleTab) return false;
+    setTimeout(() => openMsg(a.id, VISIT_PLAN_TEMPLATE.title, {}, t.id), 50);
+  } });
+  const form = $('#dlg-form'), fields = form.elements, preview = $('#visit-plan-preview');
+  function total() {
+    const n = selected.size, amount = n * (quote.unit || 0) / 100;
+    preview.querySelector('output').textContent = n ? `${n} ${plural(n, 'занятие', 'занятия', 'занятий')} × ${rub(quote.unit / 100)} = ${rub(amount)}` : 'Выберите занятия.';
+  }
+  function update() {
+    quote = visitPlanQuote(ix, fields.athleteId.value, fields.from.value, fields.departure.value, fields.includeDeparture.checked, fields.group.value);
+    if (quote.error || !quote.dates.length) {
+      selected = new Set();
+      preview.innerHTML = `<p class="small muted" role="status">${h(quote.error || 'В этом периоде занятий по расписанию нет.')}</p>`;
+      return;
+    }
+    const excluded = new Set(Array.from(form.querySelectorAll('[data-visit-date]:not(:checked)'), x => x.value));
+    selected = new Set(quote.dates.filter(date => !excluded.has(date) && (initialized || !prev.dates || prev.dates.includes(date))));
+    initialized = true;
+    preview.innerHTML = `<fieldset><legend>Занятия</legend><div class="visit-plan-dates">${quote.dates.map(date => `<label class="row"><input type="checkbox" data-visit-date value="${h(date)}" ${selected.has(date) ? 'checked' : ''}> ${h(D.ru(date))}</label>`).join('')}</div></fieldset><output aria-live="polite"></output><p class="small muted">Срок оплаты — ${D.ru(quote.through)}.</p>`;
+    total();
+  }
+  form.addEventListener('change', e => {
+    if (!e.target.matches('[data-visit-date]')) { update(); return; }
+    if (e.target.checked) selected.add(e.target.value); else selected.delete(e.target.value);
+    total();
+  });
+  update();
+}
+
 const MESSAGE_TEMPLATES = [
+  VISIT_PLAN_TEMPLATE,
   {
     "title": "Абонемент заканчивается",
     "text": "Здравствуйте.\n{фи}.\nОстаток занятий — {остаток}.\n❌ Действие текущего абонемента заканчивается {дата_окончания}.\n✔️ Следующий абонемент необходимо оплатить до {срок_оплаты}."
@@ -4143,6 +4289,10 @@ function normalize(d) {
   if (d.settings.tplVersion === 18) {
     updateMessageTone(d.settings.templates);
     d.settings.tplVersion = 19;
+  }
+  if (d.settings.tplVersion === 19) {
+    if (!d.settings.templates.some(t => t.title === VISIT_PLAN_TEMPLATE.title)) d.settings.templates.push({ ...VISIT_PLAN_TEMPLATE });
+    d.settings.tplVersion = 20;
   }
   if (!d.settings.pvRazovo) {                          // 28.10.2026 (по просьбе тренера, один раз): в группе «Разово» — «Оплата разово» в карточке; на расчёт прошлого не влияет (проверено)
     const G = (d.settings.groups || []).find(g => g.name === 'Разово');
@@ -4910,7 +5060,12 @@ function attentionCalc() {
     if (a.status === 'кандидат') { candAttn(a, out, t); continue; }   // 19.11.2026
     if (a.status !== 'занимается') continue;
     const c = ix.athCalc.get(a.id), s = c.subCalc, nm = shortName(a);
-    if (c.pendingSub) {
+    if (c.pendingSub?.visitPlan) {
+      const p = c.pendingSub, sent = p.notified?.visitPlan;
+      out.push({ tone: p.expectedPayOn && p.expectedPayOn < t ? 'bad' : 'warn', a,
+        text: `${nm}: ждём оплату разовых до отъезда — ${rub(p.amount)}${p.expectedPayOn ? ' · срок ' + D.ru(p.expectedPayOn) : ''}${sent ? ' · сообщено ' + D.ru(sent.at) : ''}`,
+        tpl: sent ? null : VISIT_PLAN_TEMPLATE.title, sub: p.id, paid: p.id });
+    } else if (c.pendingSub) {
       const n = c.pendingCalc ? c.pendingCalc.charged : 0;
       const isNew = !(ix.marks.get(a.id) || []).some(m => m.mark === '+' && m.date < c.pendingSub.waitFrom);   // 12.11.2026: вернувшийся (ходил раньше) — не новичок, 21 дня нет
       const nb = c.pendingSub.waitFrom && isNew && c.pendingCalc && c.pendingCalc.first ? D.add(c.pendingCalc.first, 21) : '';   // №12 (О12, К2): новичок — 21 день с первого посещения
@@ -6501,6 +6656,7 @@ function athleteSearch(sel) {                     // 20.10.2026: одно пол
     if (e.key === 'Enter') { e.preventDefault(); if (found[cur]) pick(found[cur]); }
     else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && found.length) { e.preventDefault(); cur = (cur + (e.key === 'ArrowDown' ? 1 : -1) + Math.min(12, found.length)) % Math.min(12, found.length); show(); }
     else if (e.key === 'Escape' && found.length) { e.preventDefault(); e.stopPropagation(); found = []; list.innerHTML = ''; } });
+  list.addEventListener('mousedown', e => { if (e.target.closest('.ap-it')) e.preventDefault(); });
   list.addEventListener('click', e => { const b = e.target.closest('.ap-it'); if (b) pick(found[+b.dataset.i]); });
   x.addEventListener('click', () => { inp.value = ''; search(); inp.focus(); });
   return inp;
@@ -6911,7 +7067,7 @@ function vSubs(forPrint = false) {
   <button type="button" class="btn result-list-toggle no-print" data-act="result-list-toggle" aria-controls="subs-results" aria-expanded="${!!ui.subsListOpen}"><span aria-hidden="true">${ui.subsListOpen ? '▾' : '▸'}</span> Список абонементов · ${rows.length}</button>
   <div id="subs-results">${ui.subsListOpen || forPrint === true ? subsResultRows(rows, U, subHl, th) : ''}</div>`;
 }
-function openSub(id, athleteId) {
+function openSub(id, athleteId, recordPayment = false) {
   const p = id ? db.subs.find(x => x.id === id) : null;
   const aid = p ? p.athleteId : athleteId || '';
   const last = aid ? [...(ix.subsByAth.get(aid) || [])].pop() : null;
@@ -6920,20 +7076,23 @@ function openSub(id, athleteId) {
   const retNoSub = !p && aid && !last && (ix.marks.get(aid) || []).some(m => m.mark === '+' && m.date < D.add(up[0] || ix.today, -21));   // 12.11.2026: вернувшийся без абонементов в программе — обычный абонемент, не разовые
   const v = p || { acc: lastAcc || FN.defAcc, athleteId: aid, payDate: ix.today, start: up.length ? up[0] : '', count: aid && ix.ath.get(aid).payPerVisit ? (up.length || 1) : last ? (+last.count || db.settings.defaultCount || 12) : retNoSub ? (db.settings.defaultCount || 12) : (up.length || db.settings.defaultCount || 12), amount: last ? last.amount : '', onlyGroup: '', note: '' };
   const r = p ? ix.subCalc.get(p.id) : null;
+  const planned = !!p?.visitPlan, waiting = v.pending && !recordPayment;
   const body = `<section class="payment-section"><h3>Спортсмен</h3>
   <div class="fgrid">${aid && p ? `<input type="hidden" name="athleteId" value="${h(aid)}"><div class="wide"><b>${h(fullName(ix.ath.get(aid)))}</b></div>` : FS('athleteId', 'Имя или фамилия', [['', '— выберите —'], ...athleteOptions(aid)], aid, 'required class="wide"')}
   <p class="small wide" id="unpaid-note" style="margin:-4px 0 0;${up.length ? '' : 'display:none'}"><b>Есть неоплаченные посещения: ${up.map(d => D.short(d)).join(', ')}.</b> Дата активации поставлена на первое из них, чтобы оплата их покрыла.</p>
   </div></section>
-  <section class="payment-section"><h3>За что платят</h3><div class="fgrid">
+  <section class="payment-section"><h3>За что платят</h3>
+  ${p ? visitPlanSummary(p) : '<button type="button" class="btn sm visit-plan-launch" data-act="visit-plan-new">Разовые занятия до отъезда</button>'}
+  <div class="fgrid">
   <div class="f"><span>Количество занятий</span><div class="stepper"><button type="button" data-step="-1" aria-label="Меньше занятий">−</button><input type="number" name="count" value="${h(v.count)}" min="1" inputmode="numeric" required aria-label="Количество занятий"><button type="button" data-step="1" aria-label="Больше занятий">+</button></div></div>
   <label class="row wide" id="pkg-wrap" style="gap:8px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--sunk)"><input type="checkbox" name="pkg" ${p ? (isPkg(ix, p) ? 'checked' : '') : ''} style="width:20px;height:20px"><span><b>Пакет разовых посещений</b> (п. 8.8 оферты): занятие списывается только когда человек пришёл, пропуски не списываются, срока и автоактивации нет.</span></label>
   <p class="small wide" id="tariff-note" style="margin:-4px 0 0"></p></div></section>
   <section class="payment-section"><h3>Оплата</h3>
   <div class="pay-mode" role="radiogroup" aria-label="Статус оплаты">
-    <label><input type="radio" name="paymentState" value="paid" ${v.pending ? '' : 'checked'}>Оплачено</label>
-    <label><input type="radio" name="paymentState" value="pending" ${v.pending ? 'checked' : ''}>Ждём оплату</label>
+    <label><input type="radio" name="paymentState" value="paid" ${waiting ? '' : 'checked'}>Оплачено</label>
+    <label><input type="radio" name="paymentState" value="pending" ${waiting ? 'checked' : ''}>Ждём оплату</label>
   </div><div class="fgrid">
-  ${F('amount', 'Сумма, ₽', v.amount, 'number', 'inputmode="numeric"')}
+  ${F('amount', 'Сумма, ₽', v.amount, 'number', 'inputmode="decimal" step="0.01"')}
   <div class="pay-received">  ${F('payDate', 'Дата оплаты', v.payDate || (v.pending ? ix.today : ''), 'date', 'max="' + ix.today + '"')}
   ${(FN.accounts || []).length && FN.accounts.length <= 4 ? `<div class="f wide"><span>Как оплачено</span><div class="choice" role="group" aria-label="Как оплачено">${FN.accounts.map(A => `<button type="button" data-acc="${h(A.id)}" aria-pressed="${(v.acc || '') === A.id}">${h(A.name)}</button>`).join('')}</div><input type="hidden" name="acc" value="${h(v.acc || '')}">${v.acc && !FN.accounts.some(A => A.id === v.acc) ? '<p class="small muted" style="margin:4px 0 0">Прежний счёт удалён — выберите способ оплаты.</p>' : ''}</div>` : `${FS('acc', 'Как оплачено', [...(v.acc ? [] : [['', '— не указано —']]), ...FN.accounts.map(A => [A.id, A.name]), ...(v.acc && !FN.accounts.some(A => A.id === v.acc) ? [[v.acc, 'счёт удалён']] : [])], v.acc || '')}`}
   ${FN.orgs ? FS('payer', 'Плательщик', [['', 'физическое лицо'], ['org', 'организация или ИП']], v.payer || '') : ''}
@@ -6963,12 +7122,14 @@ function openSub(id, athleteId) {
   <div class="small" style="margin-top:8px">${activationText(p, r)}</div>
   <div class="small" style="margin-top:4px">${r.pkg ? 'Пакет разовых: списывается только за посещение, без срока; использовано ' + Math.max(0, subTotal(p) - r.remaining) + ' из ' + subTotal(p) + '. ' : ''}${r.end ? (r.endKind === 'fact' ? 'Последнее списанное занятие: ' : r.endKind === 'terminated' ? 'Договор прекращён: ' : 'Окончание по расписанию: ') + D.ru(r.end) : ''}${r.notifyBy ? ' · сообщить об окончании не позднее ' + D.ru(r.notifyBy) : ''}</div>${refundInfo(ix, p) && (+p.count || 0) > 1 && !r.terminated ? `<div class="small" style="margin-top:4px">При отказе от договора на сегодня — к возврату <b>${refundInfo(ix, p).sum.toLocaleString('ru')} ₽</b>${refundInfo(ix, p).price ? ' (' + refundInfo(ix, p).left + ' × ' + refundInfo(ix, p).price.toLocaleString('ru') + ' ₽' + (refundInfo(ix, p).own ? ', своя цена' : '') + ')' : ' (абонемент не активирован — вся сумма)'}, п. 10.4${ix.ath.get(p.athleteId) && ix.ath.get(p.athleteId).status === 'ушёл' ? ', договор прекращён ' + D.ru(ix.ath.get(p.athleteId).endedAt) : ''}</div>` : ''}</div>` : ''}`;
   modal(p ? 'Абонемент' : 'Новая оплата', body, {
-    extraBtn: p ? `<button type="button" class="btn danger" data-act="sub-del" data-id="${p.id}">Удалить</button>${p.pending ? `<button type="button" class="btn primary" data-act="sub-paid" data-id="${p.id}">Оплачено сегодня</button>` : ''}<button type="button" class="btn" data-act="msg" data-id="${aid}" data-sub="${p.id}" data-tpl="${p.pending ? 'Новый абонемент — ждём оплату' : r?.earlyReturn ? 'Срок после досрочного возвращения' : r?.pkg ? 'Пакет разовых оплачен' : 'Оплата получена'}">Сообщение</button>` : '',
+    extraBtn: p ? `<button type="button" class="btn danger" data-act="sub-del" data-id="${p.id}">Удалить</button>${p.pending && !recordPayment ? `<button type="button" class="btn primary" data-act="sub-paid" data-id="${p.id}">${planned ? 'Внести оплату' : 'Оплачено сегодня'}</button>` : ''}<button type="button" class="btn" data-act="msg" data-id="${aid}" data-sub="${p.id}" data-tpl="${p.pending ? (planned ? VISIT_PLAN_TEMPLATE.title : 'Новый абонемент — ждём оплату') : r?.earlyReturn ? 'Срок после досрочного возвращения' : r?.pkg ? 'Пакет разовых оплачен' : 'Оплата получена'}">Сообщение</button>${planned && p.pending ? `<button type="button" class="btn" data-act="visit-plan-edit" data-id="${h(p.id)}">Изменить расчёт</button>` : ''}` : '',
     async onSubmit(fd) {
       fd.pending = fd.paymentState === 'pending';
       if (!fd.athleteId) { notice('Выберите спортсмена'); return false; }
       if (!fd.pending && (!statementDate(fd.payDate) || fd.payDate > ix.today)) { notice('Укажите фактическую дату оплаты, не позже сегодняшней.'); return false; }
       if (fd.pending) { fd.payDate = ''; fd.pkg = false; fd.check = false; }
+      if (planned) Object.assign(fd, { count: p.count, amount: p.amount, pkg: true, start: p.start, onlyGroup: p.onlyGroup,
+        awayFrom: '', awayTo: '', bonus: '', bonusNote: '', refundPrice: p.refundPrice });
       if (!(+fd.count >= 1)) { notice('Количество занятий должно быть не меньше 1'); return false; }
       if (+fd.amount < 0) { notice('Сумма не может быть отрицательной'); return false; }
       { const own = +fd.refundPrice || 0, auto = refundAuto({ amount: fd.amount, count: fd.count });
@@ -6994,13 +7155,13 @@ function openSub(id, athleteId) {
         const pr = prev && ix.subCalc.get(prev.id);
         if (pr && pr.remaining > 0 && !await ask(`Предыдущий абонемент (с ${D.ru(pr.first)}) ещё не истёк: осталось ${pr.remaining} зан. Если новый начнётся ${D.ru(fd.start)}, период предыдущего оборвётся (п. 9.3.2).\n\nОставьте дату активации пустой — новый начнётся сам после окончания текущего.\n\nВсё равно сохранить с этой датой?`)) return false;
       }
-      if (!fd.pending && (!p || +fd.amount !== +p.amount || +fd.count !== +p.count || fd.payDate !== p.payDate)) {   // №14 (О6): сумма не по тарифу — спросить
+      if (!planned && !fd.pending && (!p || +fd.amount !== +p.amount || +fd.count !== +p.count || fd.payDate !== p.payDate)) {   // №14 (О6): сумма не по тарифу — спросить
         const tf = tariffFor(db, ix.ath.get(fd.athleteId), fd.count, fd.payDate || ix.today, +fd.count > 1 ? !!fd.pkg : undefined);
         if (tf && tf.price && +fd.amount !== tf.price && !await ask(`Сумма ${(+fd.amount || 0).toLocaleString('ru')} ₽ не по тарифу: ${tf.kind} — ${tf.price.toLocaleString('ru')} ₽ за ${+fd.count} ${plural(+fd.count, 'занятие', 'занятия', 'занятий')}.\n\nСохранить с этой суммой (индивидуальная цена)?`)) return false;
       }
       let tgt = p;                                   // №31: оплата кнопкой «Оплата», а у человека есть «ждём оплату» — оплатить его, а не заводить второй
       if (!p && !fd.pending) { const pw = pendingSub(ix, fd.athleteId), pr = pw && ix.subCalc.get(pw.id);
-        if (pw && !(pr && pr.terminated) && await ask(`${shortName(ix.ath.get(fd.athleteId))}: уже записан абонемент «ждём оплату» (${pw.count} зан.${pr && pr.charged ? ', в долг ' + pr.charged + ' зан.' : ''}). Эта оплата — за него?\n\n«Да» — «ждём оплату» станет оплаченным (одна запись).\n«Отмена» — записать отдельный, ещё один абонемент.`)) {
+        if (pw && !pw.visitPlan && !(pr && pr.terminated) && await ask(`${shortName(ix.ath.get(fd.athleteId))}: уже записан абонемент «ждём оплату» (${pw.count} зан.${pr && pr.charged ? ', в долг ' + pr.charged + ' зан.' : ''}). Эта оплата — за него?\n\n«Да» — «ждём оплату» станет оплаченным (одна запись).\n«Отмена» — записать отдельный, ещё один абонемент.`)) {
           tgt = pw; if (!fd.start) fd.start = pw.start || (pr && pr.first) || ''; } }
       const t = tgt || { id: uid('p') };
       if (+fd.bonus < 0 || (fd.bonus !== '' && fd.bonus != null && !Number.isInteger(+fd.bonus))) { notice('Добавить занятий — целое число не меньше 0'); return false; }
@@ -7009,7 +7170,7 @@ function openSub(id, athleteId) {
       const changedAbsence = fd.awayFrom && (fd.awayFrom !== tgt?.absence?.from || fd.awayTo !== tgt?.absence?.to);
       Object.assign(t, { athleteId: fd.athleteId, payDate: fd.pending ? '' : fd.payDate, start: fd.start, count: +fd.count || 0, bonus: +fd.bonus > 0 ? +fd.bonus : '', bonusNote: +fd.bonus > 0 ? String(fd.bonusNote || '').trim() : '', bonusFrom: +fd.bonus > 0 ? (v.bonusFrom || '') : '', amount: +fd.amount || 0, refundPrice: +fd.refundPrice > 0 ? +fd.refundPrice : '', onlyGroup: fd.onlyGroup, note: fd.note.trim(), pending: !!fd.pending, acc: fd.acc || '' });
       if (fd.awayFrom) t.absence = { from: fd.awayFrom, to: fd.awayTo }; else delete t.absence;
-      if (+t.count > 1 && !t.pending) t.pkg = !!fd.pkg; else delete t.pkg;   // 21.10.2026: пакет разовых — явной отметкой
+      if (planned || +t.count > 1 && !t.pending) t.pkg = !!fd.pkg; else delete t.pkg;   // 21.10.2026: пакет разовых — явной отметкой
       if (wasPend && !fd.pending && t.notified && t.notified.end) { t.notified = { ...t.notified }; delete t.notified.end; }   /* №30-Б: оплата «ждём оплату» через форму */
       if (FN.orgs) t.payer = fd.payer || '';
       if (FN.checks !== false) t.check = fd.check ? (t.check || ix.today) : '';
@@ -7017,12 +7178,21 @@ function openSub(id, athleteId) {
       if (!tgt) db.subs.push(t);
       persist(p ? 'Абонемент сохранён' : t.pending ? 'Записан абонемент «ждём оплату»' : tgt ? 'Оплата записана — «ждём оплату» оплачен' : 'Оплата записана');
       const term = () => { const rr = ix.subCalc.get(t.id); if (!rr) return ''; if (rr.pkg) return 'пакет разовых, без срока: использовано ' + Math.max(0, subTotal(t) - rr.remaining) + ' из ' + subTotal(t); return rr.notActive ? 'не активирован — начнётся с первого посещения' + (rr.autoDate ? ', не позднее ' + D.ru(rr.autoDate) : '') : (rr.first ? 'действует с ' + D.ru(rr.first) : '') + (rr.end ? ' по ' + D.ru(rr.end) : ''); };   // показ нового срока, расчёт прежний
-      if ((!p || wasPend || changedAbsence) && !t.pending && t.count > 1) setTimeout(() => { const rr = ix.subCalc.get(t.id); openMsg(t.athleteId, t.absence && rr?.earlyReturn ? 'Срок после досрочного возвращения' : rr?.pkg ? 'Пакет разовых оплачен' : 'Оплата получена', {}, t.id);   // пакет — без дат активации и окончания
+      if ((!p || wasPend || changedAbsence) && !t.pending && (t.count > 1 || planned)) setTimeout(() => { const rr = ix.subCalc.get(t.id); openMsg(t.athleteId, t.absence && rr?.earlyReturn ? 'Срок после досрочного возвращения' : rr?.pkg ? 'Пакет разовых оплачен' : 'Оплата получена', {}, t.id);   // пакет — без дат активации и окончания
         const bx = document.querySelector('#dlg .dlg-b'); if (bx) bx.insertAdjacentHTML('afterbegin', `<div class="pay-res"><b>✓ Оплата записана: ${t.count} ${plural(t.count, 'занятие', 'занятия', 'занятий')}</b><span>${h(term())}</span></div>`); }, 50);
       else if (!p && !t.pending) { const ts = document.querySelector('.toast'); if (ts && ts.firstChild && ts.firstChild.nodeType === 3 && term()) ts.firstChild.nodeValue = 'Оплата записана · ' + term(); }
     },
   });
   bindPaymentForm(p);
+  if (planned) {
+    const form = $('#dlg-form');
+    for (const name of ['count', 'amount', 'start', 'refundPrice', 'bonus', 'bonusNote']) form.elements[name].readOnly = true;
+    form.elements.onlyGroup.disabled = true;
+    form.querySelectorAll('[data-step], [name=pkg], [name=bonusTo]').forEach(el => { el.disabled = true; });
+    form.elements.start.closest('label').querySelector('.dt-clr')?.remove();
+    form.querySelector('[data-pay-summary="extension"]').closest('details').hidden = true;
+    if (!p.pending) form.querySelector('[value=pending]').disabled = true;
+  }
   document.querySelectorAll('#dlg [data-acc]').forEach(b => b.onclick = () => { document.querySelector('#dlg [name=acc]').value = b.dataset.acc; document.querySelectorAll('#dlg [data-acc]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); });
   document.querySelectorAll('#dlg [data-step]').forEach(b => b.onclick = () => { const i = document.querySelector('#dlg [name=count]'); i.value = Math.max(1, (+i.value || 0) + +b.dataset.step); i.dispatchEvent(new Event('input', { bubbles: true })); i.dispatchEvent(new Event('change', { bubbles: true })); });
   const bt = document.querySelector('#dlg [name=bonusTo]');
@@ -7127,10 +7297,11 @@ const NOTIFY_TPL = { 'Абонемент активирован': 'period', 'О�
   'Оплата с периодом отсутствия': 'period', 'Срок после досрочного возвращения': 'period',
   'Новый абонемент оплачен': 'period', 'Абонемент продлён': 'period', 'Оплата принята': 'period',
   'Пакет разовых заканчивается': 'end', 'Пакет разовых использован': 'finished', 'Новый абонемент — ждём оплату': 'end' };   // пакет разовых: срока нет — только «об окончании»
-const NOTIFY_TXT = { finished: 'Отметить в карточке: об окончании сообщено', end: 'Отметить в карточке: предупреждён об окончании абонемента', period: 'Отметить в карточке: срок действия абонемента сообщён' };
+const NOTIFY_TXT = { visitPlan: 'Отметить, что расчёт отправлен', finished: 'Отметить в карточке: об окончании сообщено', end: 'Отметить в карточке: предупреждён об окончании абонемента', period: 'Отметить в карточке: срок действия абонемента сообщён' };
 let msgCtx = null;
 function notifySub(aid, type, subId) {            // к какому абонементу относится сообщение
   const c = ix.athCalc.get(aid); if (!c) return null;
+  if (type === 'visitPlan') return db.subs.find(p => p.id === subId && p.athleteId === aid && p.pending && p.visitPlan) || null;
   if (type === 'end' || type === 'finished') return (subId && db.subs.find(p => p.id === subId && p.athleteId === aid)) || c.sub || null;
   const p = subId ? db.subs.find(x => x.id === subId) : null;
   return p && !p.pending ? p : (c.nextSub || c.sub || null);
@@ -7217,6 +7388,7 @@ function notifyBadges(p, r) {
 }
 function mobileUA() { return /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent); }   // MAX принимает готовый текст только в приложении на телефоне
 function messageMarkType(title) {
+  if (title === VISIT_PLAN_TEMPLATE.title) return notifySub(msgCtx.aid, 'visitPlan', msgCtx.subId) ? 'visitPlan' : null;
   if (title === 'Оплата получена') {
     const p = notifySub(msgCtx.aid, 'period', msgCtx.subId), r = p && ix.subCalc.get(p.id);
     if (!r?.first || !r.end || r.notActive || r.pkg) return null;
@@ -7236,16 +7408,18 @@ function readyMessage(text) {
 function msgSent() {                              // отправлено из «Требует внимания» — отметить пункт сделанным
   const rc = $('#msg-rec'), tp = $('#msg-tpl');
   if (rc && rc.checked && msgCtx && tp) {
-    const tt = db.settings.templates[+tp.value], ty = tt && messageMarkType(tt.title), p = ty && notifySub(msgCtx.aid, ty, msgCtx.subId);
+    const tt = msgCtx.templates[+tp.value], ty = tt && messageMarkType(tt.title), p = ty && notifySub(msgCtx.aid, ty, msgCtx.subId);
     if (p) { const prev = notifyState(p, ty); if (!prev || prev.at !== ix.today || prev.stale) { markNotified(p, ty); setTimeout(() => { render.keepScroll = true; persist(); }, 0); } }
   }
   const cb = $('#msg-done');
-  if (msgAttnKey && cb && cb.checked && !(db.attnDone || {})[msgAttnKey]) { const k = msgAttnKey; msgAttnKey = ''; setTimeout(() => attnMark(k, true), 0); }
+  if (msgAttnKey && cb && cb.checked && msgCtx?.templates[+tp?.value]?.title !== VISIT_PLAN_TEMPLATE.title && !(db.attnDone || {})[msgAttnKey]) { const k = msgAttnKey; msgAttnKey = ''; setTimeout(() => attnMark(k, true), 0); }
 }
 function openMsg(aid, tplTitle, extra = {}, subId = null, attnK = '') {
   msgAttnKey = attnK; msgCtx = { aid, subId };
   const a = ix.ath.get(aid), c = ix.athCalc.get(aid);
-  const T = db.settings.templates;
+  const T = db.settings.templates.some(t => t.title === VISIT_PLAN_TEMPLATE.title) || tplTitle !== VISIT_PLAN_TEMPLATE.title ?
+    db.settings.templates : [...db.settings.templates, VISIT_PLAN_TEMPLATE];
+  msgCtx.templates = T;
   const idx = T.findIndex(t => t.title === tplTitle);
   const phone = cleanPhone(c.contact);
   const subject = title => subId || (title === 'Новый абонемент — ждём оплату' ? c.pendingSub?.id : c.sub?.id);
@@ -7261,7 +7435,7 @@ function openMsg(aid, tplTitle, extra = {}, subId = null, attnK = '') {
   ${mobileUA() ? '' : '<p class="small muted" style="margin:6px 0 0">MAX на компьютере не принимает готовый текст — нажмите «Скопировать» и вставьте в чат MAX.</p>'}
   <div class="row" style="gap:8px;flex-wrap:wrap;margin:10px 0"><button type="button" class="btn${mobileUA() ? '' : ' primary'}" data-act="msg-copy">Скопировать</button><button type="button" class="btn" data-act="msg-confirm">Отправлено</button>${navigator.share ? '<button type="button" class="btn" data-act="msg-share">Поделиться…</button>' : ''}</div>
   <label class="row small" id="msg-rec-l" style="gap:8px;margin-top:8px"><input type="checkbox" id="msg-rec" checked style="width:20px;height:20px"> <span id="msg-rec-t"></span></label>
-  ${attnK ? '<label class="row small" style="gap:8px;margin-top:8px"><input type="checkbox" id="msg-done" checked style="width:20px;height:20px"> При нажатии «Отправлено» закрыть задачу в «Требует внимания»</label>' : ''}
+  ${attnK && tplTitle !== VISIT_PLAN_TEMPLATE.title ? '<label class="row small" style="gap:8px;margin-top:8px"><input type="checkbox" id="msg-done" checked style="width:20px;height:20px"> При нажатии «Отправлено» закрыть задачу в «Требует внимания»</label>' : ''}
   <p class="small muted">Переписку сохраняйте — она подтверждает, что клиент уведомлён. Шаблоны меняются в настройках.</p>`;
   modal('Сообщение', body);
   const upd = () => { const t = $('#msg-text').value, e = encodeURIComponent(t), set = (id, u) => { const x = $(id); if (x) { if (messageProblem(t)) x.removeAttribute('href'); else x.href = u; } };   // 28.10.2026: MAX, Telegram, WhatsApp — текст уже вставлен
@@ -7566,6 +7740,7 @@ function vSettings() {
   <div class="fgrid">${L('Первые дни в клубе, дн.', inp('newbie.days', S.newbie.days, 'number', 'min="7" max="60"'))}${L('…за них посещений не меньше', inp('newbie.minVisits', S.newbie.minVisits, 'number', 'min="1" max="10"'))}${L('Пропусков подряд — сигнал', inp('newbie.missRow', S.newbie.missRow, 'number', 'min="1" max="6"'))}${L('Сколько дней считать новичком', inp('newbie.watch', S.newbie.watch, 'number', 'min="14" max="120"'))}</div></details>
   ${settingsHeading('Шаблоны сообщений')}<p class="small muted">Подстановки: {имя}, {фи}, {фио}, {остаток}, {долг}, {занятий}, {дата_начала}, {дата_окончания}, {срок_оплаты}, {группа}, {окончание_нового} — окончание нового абонемента «ждём оплату» (в {дата_окончания} у него — окончание прежнего), {продление} — «Продлён на 1 занятие (соревнования 24.10), прежний срок — до …» (если продления не было — пусто).</p>
   <p class="small muted">{изменение_срока} — изменение относительно последней сообщённой даты. {справка_о_болезни} — запрос справки при оформленной заморозке. {срок_абонемента} — срок действия с учётом договорённости и фактического возвращения. {период_отсутствия} — пояснение к продлению при согласованном отсутствии. {условия_оплаты} — период, автоактивация или согласованное отсутствие; {период_ожидания} — период нового неоплаченного абонемента, если известен; {даты_долга} — даты неоплаченных посещений. Для переноса занятия используются {дата_занятия}, {прежнее_время}, {новая_дата} и {новое_время}.</p>
+  <p class="small muted">Для разовых до отъезда используются {период_разовых}, {количество_разовых}, {даты_разовых} и {сумма_разовых}.</p>
   ${S.templates.map((t, i) => `<fieldset><legend>${h(t.title)}</legend><input type="text" data-change="tpl" data-i="${i}" data-k="title" value="${h(t.title)}" style="margin-bottom:6px"><textarea data-change="tpl" data-i="${i}" data-k="text">${h(t.text)}</textarea><button class="btn sm danger" data-act="tpl-del" data-i="${i}" style="margin-top:6px">Удалить шаблон</button></fieldset>`).join('')}
   <button class="btn" data-act="tpl-add">Добавить шаблон</button></details>`;
 }
@@ -9453,7 +9628,7 @@ function bindPaymentForm(p) {
     const waiting = pending(), n = +cn.value;
     d.querySelector('.pay-received').hidden = waiting;
     am.closest('label').querySelector('span').textContent = waiting ? 'Ожидаемая сумма, ₽' : 'Сумма, ₽';
-    pkw.hidden = waiting || n <= 1;
+    pkw.hidden = !!p?.visitPlan || waiting || n <= 1;
     const away = d.querySelector('#pay-away');
     away.hidden = waiting || n <= 1 || pk.checked;
     const terms = [fields.start.value && 'с ' + D.ru(fields.start.value), fields.onlyGroup.value,
@@ -9473,7 +9648,7 @@ function bindPaymentForm(p) {
     pkAuto(a);
     updateSections();
     if (!a) { note.textContent = ''; return; }
-    const date = (pd && pd.value) || ix.today, tf = tariffFor(db, a, cn.value, date, +cn.value > 1 ? !pending() && pk.checked : undefined);
+    const date = (pd && pd.value) || ix.today, tf = tariffFor(db, a, cn.value, date, +cn.value > 1 ? (!!p?.visitPlan || !pending() && pk.checked) : undefined);
     if (!tf) { note.innerHTML = `<span class="muted">Число занятий не из тарифа (${db.settings.prices.count} или 1) — сумму укажите сами.</span>`
       + (!pending() && (+cn.value || 0) > 1 ? ' <b style="color:var(--warn)">Если это несколько разовых посещений вперёд — отметьте «Пакет разовых посещений»: иначе это абонемент со сроком по расписанию.</b>' : ''); return; }
     if (tf.price == null) { note.innerHTML = '<b style="color:var(--warn)">Нет даты рождения — тариф (детский или базовый) не определить.</b> Укажите её в карточке.'; return; }
@@ -9598,7 +9773,7 @@ async function exportData(newDir) {
 }
 /* 24.10.2026: «Поделиться копией» — системное меню телефона (Яндекс Диск, Telegram, почта…). Android отправляет только «простые» типы файлов,
    поэтому там копия уходит как «…json.txt» — внутри тот же JSON, программа её загружает так же */
-const APP_VER = '02.12.2026 (v244)';   // показывается в «Данные» и на экране PIN — чтобы видеть, обновилась ли программа
+const APP_VER = '04.12.2026 (v245)';   // показывается в «Данные» и на экране PIN — чтобы видеть, обновилась ли программа
 function canShareFiles() { try { return !!(navigator.share && navigator.canShare && navigator.canShare({ files: [new File(['{}'], 'x.txt', { type: 'text/plain' })] })); } catch (e) { return false; } }
 async function shareCopy() {
   const json = await exportPayload(), name = copyName(false), android = /Android/i.test(navigator.userAgent);
@@ -11139,6 +11314,8 @@ const ACT = {
   'destroy-prune': async () => { const old = (db.destroyLog || []).filter(x => keepUntil(x.date) <= ix.today);
     if (!old.length || !await ask(`Удалить из журнала ${old.length} ${plural(old.length, 'запись', 'записи', 'записей')} старше 3 лет? Распечатанные акты храните отдельно.`)) return;
     db.destroyLog = db.destroyLog.filter(x => !old.includes(x)); render.keepScroll = true; persist('Старые записи журнала удалены'); },
+  'visit-plan-new': () => { const aid = $('#dlg-form').elements.athleteId.value; closeModal(); openVisitPlan(aid); },
+  'visit-plan-edit': el => { closeModal(); openVisitPlan('', el.dataset.id); },
   'sub-new': el => openSub(null, el.dataset.id), 'sub-edit': el => openSub(el.dataset.id),
   'sub-del': async el => { const nf = db.freezes.filter(f => f.subId === el.dataset.id).length; if (!await ask('Удалить абонемент?' + (nf ? `\n\nК нему привязана заморозка (${nf}) — её нужно будет привязать к другому абонементу.` : ''))) return; db.subs = db.subs.filter(p => p.id !== el.dataset.id); closeModal(); persist('Абонемент удалён'); },
   'no-sub': el => { const a = db.athletes.find(x => x.id === el.dataset.id); a.noSub = true; render.keepScroll = true; persist('Статус «без абонемента»: ' + shortName(a)); },
@@ -11153,6 +11330,7 @@ const ACT = {
     a.payPerVisit = true; a.payPerVisitFrom = el.dataset.date; persist(shortName(a) + ': оплата разово с ' + D.ru(el.dataset.date));
     if (await uiDialog(`${shortName(a)}: оплата разово с ${D.ru(el.dataset.date)}. Занятие ${D.ru(el.dataset.date)} оплачено сейчас?`, { ok: 'Да, внести оплату', cancelText: 'Нет, в долг' })) openSub(null, a.id); },
   'sub-paid': el => { const p = db.subs.find(x => x.id === el.dataset.id); if (!p) return;
+    if (p.visitPlan && p.pending) { closeModal(); openSub(p.id, '', true); return; }
     closeModal(); const rr = ix.subCalc.get(p.id); if (!p.start && rr && rr.first) p.start = rr.first; p.pending = false; p.payDate = ix.today; if (p.notified && p.notified.end) { p.notified = { ...p.notified }; delete p.notified.end; }   /* №30-Б */ if (!p.acc) p.acc = ((ix.subsByAth.get(p.athleteId) || []).filter(q => q.acc).pop() || {}).acc || finS(db).defAcc;
     persist('Оплата отмечена'); setTimeout(() => openSub(p.id), 50); },
   'print-blank': () => openBlank(),
