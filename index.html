@@ -626,6 +626,8 @@ body.jfs .card.flat.scroll.mscroll{max-height:calc(100vh - 48px)!important;max-h
 .it-h b{font-size:1.0625rem}
 .it-h .ph{font-size:.9375rem;color:var(--ink-2)}
 .it-t{margin:4px 0 10px;line-height:1.45}
+.attn-visit-dates{margin:6px 0 2px;color:var(--ink);line-height:1.35;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.it.compact:not(.open)>.attn-visit-dates{display:none}
 .it-a{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .notice-status{display:inline-flex;align-items:center;vertical-align:middle}
 .it.fresh,.pl.fresh{background:var(--fresh);border-color:var(--fresh-line)} .it-new{font-size:.72rem;font-weight:700;letter-spacing:.02em;color:var(--fresh-ink);border:1px solid var(--fresh-line);border-radius:var(--r-pill);padding:0 7px;margin-left:6px;vertical-align:1px;white-space:nowrap} @media print{.it.fresh,.pl.fresh{background:none}.it-new{border-color:#000;color:#000}}
@@ -5083,7 +5085,7 @@ function attentionCalc() {
       const p = c.pendingSub, sent = p.notified?.visitPlan;
       out.push({ tone: p.expectedPayOn && p.expectedPayOn < t ? 'bad' : 'warn', a,
         text: `${nm}: ждём оплату пакета «Разовые занятия до отъезда» — ${rub(p.amount)}${p.expectedPayOn ? ' · срок оплаты ' + D.ru(p.expectedPayOn) : ''}${sent ? ' · сообщено ' + D.ru(sent.at) : ''}`,
-        tpl: sent ? null : VISIT_PLAN_TEMPLATE.title, sub: p.id, paid: p.id });
+        tpl: sent ? null : VISIT_PLAN_TEMPLATE.title, sub: p.id, paid: p.id, visitDetails: visitPlanWords(p, t) });
     } else if (c.pendingSub) {
       const n = c.pendingCalc ? c.pendingCalc.charged : 0;
       const isNew = !(ix.marks.get(a.id) || []).some(m => m.mark === '+' && m.date < c.pendingSub.waitFrom);   // 12.11.2026: вернувшийся (ходил раньше) — не новичок, 21 дня нет
@@ -5350,6 +5352,10 @@ function quietSave() {                               // записать слу�
 function mergeSeen(a, b) { const o = { ...(a || {}) }; for (const [k, d] of Object.entries(b || {})) if (!o[k] || d < o[k]) o[k] = d; return o; }
 function attnFresh(x) { if (/ — предупреждён \d/.test(x.text)) return false;   // уже написали клиенту — не «новое»
   const d = db.attnSeen && db.attnSeen[attnKey(x)]; return !!d && d >= D.add(ix.today, -1); }
+function attnVisitDates(details) {
+  if (!details?.даты_разовых) return '';
+  return `<p class="attn-visit-dates small"><b>${h(details.количество_разовых)}</b> · ${h(details.даты_разовых)}</p>`;
+}
 function attnItem(x, compact) {
   const aid = x.a && x.a.id, c = aid ? ix.athCalc.get(aid) || {} : {}, [title, body] = attnSplit(x);
   const B = (act, label, extra = '') => `<button class="btn sm" data-act="${act}"${extra}>${label}</button>`;
@@ -5378,6 +5384,7 @@ function attnItem(x, compact) {
     x.unpaid ? B('no-sub', 'Без абонемента', ` data-id="${aid}" title="Занимается бесплатно — больше не напоминать"`) : '',
     aid && !x.freeze && !x.nosub ? `<a class="btn sm ghost" href="#person/${aid}">Карточка</a>` : '',   // №34: «Отметить» и «Не был» — обе на виду
   ];
+  const visitDates = attnVisitDates(x.visitDetails);
   const undo = x.noticeType ? notifyUndoButton(x.sub, x.noticeType) : '';
   const done = x.endSent ? '' : x.taskRef ? `<button class="done-cb" data-act="attn-done" data-key="${h(attnKey(x))}" aria-label="Задача выполнена" title="Выполнено — отметить задачу">✓</button>`
     : `<button class="done-cb" data-act="attn-done" data-key="${h(attnKey(x))}" aria-label="Сделано — убрать из списка" title="Сделано — убрать из списка, пока ситуация не изменится">✓</button>`;
@@ -5393,10 +5400,10 @@ function attnItem(x, compact) {
       ${x.endDate ? `<time datetime="${h(x.endDate)}" title="Дата окончания абонемента">${D.ru(x.endDate)}</time>` : ''}
       ${x.endNotifiedAt ? `<span class="warned">✉ предупреждён ${D.short(x.endNotifiedAt)}</span>` : ''}
       </div></div>` : '';
-    return `<article class="it compact ${x.tone}${x.taskRef ? ' is-task' : ''}${x.ended ? ' is-ended' : ''}${/ — предупреждён \d/.test(x.text) ? ' is-warned' : ''}${open ? ' open' : ''}${fr ? ' fresh' : ''}" data-it="${h(k)}"><div class="it-c"><div class="it-cm" role="button" tabindex="0" aria-expanded="${open}" title="Показать телефон и действия"><div class="it-h">${heading}<span class="it-more" aria-hidden="true">▾</span></div>${endSummary}<p class="it-t${endSummary ? ' it-end-details' : ''}">${attnTxt(body)}</p></div>${done}${balance ? `<div class="it-sent-side">${balance}${undo}</div>` : undo}</div>${actsHTML(acts)}</article>`;
+    return `<article class="it compact ${x.tone}${x.taskRef ? ' is-task' : ''}${x.ended ? ' is-ended' : ''}${/ — предупреждён \d/.test(x.text) ? ' is-warned' : ''}${open ? ' open' : ''}${fr ? ' fresh' : ''}" data-it="${h(k)}"><div class="it-c"><div class="it-cm" role="button" tabindex="0" aria-expanded="${open}" title="Показать телефон и действия"><div class="it-h">${heading}<span class="it-more" aria-hidden="true">▾</span></div>${endSummary}<p class="it-t${endSummary ? ' it-end-details' : ''}">${attnTxt(body)}</p></div>${done}${balance ? `<div class="it-sent-side">${balance}${undo}</div>` : undo}</div>${visitDates}${actsHTML(acts)}</article>`;
   }
   const head = `<div class="it-h">${heading}</div>`;
-  return `<article class="it ${x.tone}${x.taskRef ? ' is-task' : ''}${x.ended ? ' is-ended' : ''}${/ — предупреждён \d/.test(x.text) ? ' is-warned' : ''}${fr ? ' fresh' : ''}">${balance ? `<div class="it-sent-head">${head}${balance}</div>` : head}<p class="it-t">${attnTxt(body, undo)}</p>${actsHTML(acts, done)}</article>`;
+  return `<article class="it ${x.tone}${x.taskRef ? ' is-task' : ''}${x.ended ? ' is-ended' : ''}${/ — предупреждён \d/.test(x.text) ? ' is-warned' : ''}${fr ? ' fresh' : ''}">${balance ? `<div class="it-sent-head">${head}${balance}</div>` : head}<p class="it-t">${attnTxt(body, undo)}</p>${visitDates}${actsHTML(acts, done)}</article>`;
 }
 function vToday() {
   const t = ix.today, dw = D.dow(t);
@@ -5582,7 +5589,7 @@ function planRow(it) {
     aid ? `<a class="btn sm ghost" href="#person/${h(aid)}">Карточка</a>` : '',
   ]);
   return `<li class="pl t-${it.tone || 'warn'}${it.done ? ' done' : ''}${fresh ? ' fresh' : ''}${x.taskRef ? ' is-task' : ''}${x.ended ? ' is-ended' : ''}">${cb}<div class="pl-b"><div class="pl-h">${name ? `<b>${h(name)}</b>` : ''}${fresh ? '<span class="it-new">новое</span>' : ''}${w.phone ? ` ${telLink(w.phone)}${w.rel ? ' <span class="small muted">' + h(w.rel) + '</span>' : ''}` : ''}${it.tone === 'bad' && !it.done ? ' <span class="chip bad">срочно</span>' : ''}</div>
-    <div class="pl-t">${attnTxt(text)}</div>${it.done || !btns ? '' : `<div class="pl-a">${btns}</div>`}</div></li>`;
+    <div class="pl-t">${attnTxt(text)}</div>${attnVisitDates(x.visitDetails)}${it.done || !btns ? '' : `<div class="pl-a">${btns}</div>`}</div></li>`;
 }
 function vPlan() { meta.todayMode = 'plan'; writeMeta(); return vToday(); }   // адрес #plan — «Сегодня» с открытым планом
 function planBody(P) {                                    // «План на день» внутри карточки «Требует внимания»
@@ -9801,7 +9808,7 @@ async function exportData(newDir) {
 }
 /* 24.10.2026: «Поделиться копией» — системное меню телефона (Яндекс Диск, Telegram, почта…). Android отправляет только «простые» типы файлов,
    поэтому там копия уходит как «…json.txt» — внутри тот же JSON, программа её загружает так же */
-const APP_VER = '04.12.2026 (v247)';   // показывается в «Данные» и на экране PIN — чтобы видеть, обновилась ли программа
+const APP_VER = '04.12.2026 (v248)';   // показывается в «Данные» и на экране PIN — чтобы видеть, обновилась ли программа
 function canShareFiles() { try { return !!(navigator.share && navigator.canShare && navigator.canShare({ files: [new File(['{}'], 'x.txt', { type: 'text/plain' })] })); } catch (e) { return false; } }
 async function shareCopy() {
   const json = await exportPayload(), name = copyName(false), android = /Android/i.test(navigator.userAgent);
