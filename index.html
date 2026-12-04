@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="ru"><head><meta charset="utf-8">
-<meta name="d23-release" content="260">
+<meta name="d23-release" content="261">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="theme-color" content="#1C1F23">
 <meta name="color-scheme" content="light dark">
@@ -8468,6 +8468,10 @@ const MERCH_MARKUPS = [
   ['', 'Без наценки'], ['unitValue', 'Сумма на штуку, ₽'], ['unitPercent', 'Процент на штуку'],
   ['batchValue', 'Сумма на партию, ₽'], ['batchPercent', 'Процент на партию']
 ];
+const MERCH_GOALS = [
+  ['', 'Задать наценку вручную'], ['breakEven', 'Выйти в ноль'],
+  ['profitValue', 'Получить прибыль в рублях'], ['profitPercent', 'Получить прибыль в процентах']
+];
 function merchEligible(d, o) {
   return !!o && ['in', 'out'].includes(o.kind) && o.scope !== 'personal' &&
     !o.refundKey && !Object.hasOwn(FIN_AUTO, o.cat) &&
@@ -8515,19 +8519,46 @@ function merchIssueStats(p) {
   return [['Выдано', issued + ' шт.'], ['Осталось в партии', p.units ? (p.units - issued) + ' шт.' : 'Тираж не указан']];
 }
 function merchPlan(party, invested) {
-  const { units, gifts, markup, value } = party;
+  const { units, gifts, markup, value, goal, goalValue } = party;
   const paid = units - gifts;
   if (!(units > 0 && paid > 0 && invested > 0)) return null;
   const unitCost = invested / units;
   const factor = 1 + value / 100;
   let target;
-  if (markup === 'unitValue') target = Math.round(unitCost + ledgerCents(value)) * paid;
+  if (goal) {
+    if (!Number.isSafeInteger(invested)) return null;
+    let profit = 0;
+    if (goal === 'profitValue') profit = ledgerCents(goalValue);
+    if (goal === 'profitPercent') {
+      const basisPoints = BigInt(ledgerCents(goalValue));
+      profit = Number((BigInt(invested) * basisPoints + 5000n) / 10000n);
+    }
+    target = invested + profit;
+  } else if (markup === 'unitValue') target = Math.round(unitCost + ledgerCents(value)) * paid;
   else if (markup === 'unitPercent') target = Math.round(unitCost * factor) * paid;
   else if (markup === 'batchValue') target = invested + ledgerCents(value);
   else if (markup === 'batchPercent') target = Math.round(invested * factor);
   else target = invested;
+  if (!Number.isSafeInteger(target)) return null;
   return { paid, unitCost, target, price: Math.floor(target / paid),
     extraUnits: target % paid, result: target - invested };
+}
+function merchPriceText(plan) {
+  return plan.extraUnits
+    ? `${plan.paid - plan.extraUnits} шт. по ${rub(plan.price / 100)}, ${plan.extraUnits} шт. по ${rub((plan.price + 1) / 100)}`
+    : rub(plan.price / 100);
+}
+function merchGoalMarkup(party, plan, invested) {
+  const { markup } = party, byUnit = markup.startsWith('unit'), percent = markup.endsWith('Percent');
+  const cost = byUnit ? plan.unitCost : invested;
+  const markupCents = byUnit ? plan.target / plan.paid - cost : plan.result;
+  const amount = percent ? markupCents / cost * 100 : markupCents / 100;
+  const rounded = Math.round(amount * 10000) / 10000;
+  const approximate = Math.abs(amount - rounded) > 1e-9;
+  const number = !rounded && approximate ? '<0,0001' :
+    (approximate ? '≈ ' : '') + rounded.toLocaleString('ru', { maximumFractionDigits: 4 });
+  const basis = byUnit ? (plan.extraUnits ? 'в среднем на штуку' : 'на штуку') : 'на партию';
+  return number + (percent ? '% ' : ' ₽ ') + basis;
 }
 function merchStats(a) {
   return [
@@ -8541,13 +8572,14 @@ function merchPlanSummary(party, invested) {
     ['Планируем продать', (party.units - party.gifts) + ' шт.']];
   const p = merchPlan(party, invested);
   if (!p) return quantity;
-  const price = p.extraUnits
-    ? `${p.paid - p.extraUnits} шт. по ${rub(p.price / 100)}, ${p.extraUnits} шт. по ${rub((p.price + 1) / 100)}`
-    : rub(p.price / 100);
   const markupName = MERCH_MARKUPS.find(([key]) => key === party.markup)?.[1] || 'Без наценки';
+  const aim = party.goal === 'breakEven' ? 'Выйти в ноль' : party.goal === 'profitPercent'
+    ? rubN(party.goalValue) + '% прибыли от вложений' : rub(party.goalValue) + ' прибыли';
+  const markupRows = party.goal
+    ? [['Цель', aim], ['Расчётная наценка', merchGoalMarkup(party, p, invested)]]
+    : [['Наценка', party.markup ? markupName + ' — ' + (party.markup.endsWith('Percent') ? rubN(party.value) + '%' : rub(party.value)) : markupName]];
   return [...quantity, ['Себестоимость штуки', rub(Math.round(p.unitCost) / 100)],
-    ['Наценка', party.markup ? markupName + ' — ' + (party.markup.endsWith('Percent') ? rubN(party.value) + '%' : rub(party.value)) : markupName],
-    ['Цена', price], ['Плановый сбор', rub(p.target / 100)],
+    ...markupRows, ['Цена', merchPriceText(p)], ['Плановый сбор', rub(p.target / 100)],
     [p.result > 0 ? 'Плановая прибыль' : 'Плановый результат', rub(p.result / 100)]];
 }
 function merchEntries(ops) {
@@ -8625,34 +8657,45 @@ function vMoneyMerch() {
       <div class="card"><h3>Расходы</h3><ul class="list">${entries.filter(x => x.kind === 'out').map(entryHTML).join('') || '<li class="empty">Расходов пока нет</li>'}</ul></div>
     </div></section>`;
 }
-function readMerchPlan({ units, gifts, markup, value }) {
+function readMerchPlan({ units, gifts, markup, value, goal = '', goalValue }) {
   const quantity = Number(units || 0), giftQuantity = Number(gifts || 0);
   if (!Number.isSafeInteger(quantity) || !Number.isSafeInteger(giftQuantity) ||
       quantity < 0 || quantity > 1000000 || giftQuantity < 0 || giftQuantity > quantity) return null;
+  if (!MERCH_GOALS.some(([key]) => key === goal) || !MERCH_MARKUPS.some(([key]) => key === markup) ||
+      goal && !markup || markup && !quantity) return null;
+  if (goal) {
+    const desired = goal === 'breakEven' ? 0 : Number(goalValue);
+    if (goal !== 'breakEven' && (goalValue == null || goalValue === '' || !Number.isFinite(desired) ||
+        desired < 0 || desired > (goal === 'profitPercent' ? 10000 : 100000000))) return null;
+    return { units: quantity, gifts: giftQuantity, markup, value: 0, goal, goalValue: ledgerCents(desired) / 100 };
+  }
   const rate = Number(value);
-  if (!MERCH_MARKUPS.some(([key]) => key === markup) ||
-      markup && (!quantity || value === '' || !Number.isFinite(rate) || rate < 0 ||
+  if (markup && (value === '' || !Number.isFinite(rate) || rate < 0 ||
       rate > (markup.endsWith('Percent') ? 10000 : 100000000))) return null;
-  return { units: quantity, gifts: giftQuantity, markup, value: markup ? ledgerCents(rate) / 100 : 0 };
+  return { units: quantity, gifts: giftQuantity, markup, value: markup ? ledgerCents(rate) / 100 : 0, goal: '', goalValue: 0 };
 }
 function openMerchParty(id) {
   const current = id && db.merch.find(p => p.id === id);
   if (id && !current) return;
   const v = current || { name: '', description: '', units: '', gifts: '', markup: '', value: '' };
   const canDelete = current && !current.issues?.length && !db.ops.some(o => o.merchId === id);
+  const invested = current ? merchActual(db.ops.filter(o => o.merchId === id && merchEligible(db, o)), ix.today).invested : 0;
   modal(current ? 'Изменить партию' : 'Новая партия мерча', `<div class="fgrid">
     ${F('name', 'Название партии', v.name, 'text', 'required maxlength="120"')}
     <label class="f wide"><span>Краткое описание</span><textarea name="description" maxlength="600" rows="2">${h(v.description)}</textarea></label>
     ${F('units', 'Изготовили, шт.', v.units || '', 'number', 'min="1" max="1000000" step="1" inputmode="numeric"')}
     ${F('gifts', 'В подарок, шт.', v.gifts || '', 'number', 'min="0" max="1000000" step="1" inputmode="numeric"')}
-    ${FS('markup', 'Наценка', MERCH_MARKUPS, v.markup)}
+    ${FS('goal', 'Цель расчёта', MERCH_GOALS, v.goal || '')}
+    ${F('goalValue', 'Желаемая прибыль', v.goalValue ?? '', 'number', 'min="0" step="0.01" inputmode="decimal"')}
+    ${FS('markup', 'Способ наценки', MERCH_MARKUPS, v.markup)}
     ${F('value', 'Значение наценки', v.markup ? v.value : '', 'number', 'min="0" step="0.01" inputmode="decimal"')}
+    <p class="small wide" id="merch-goal-preview" role="status" hidden></p>
     </div>`, {
     extraBtn: canDelete ? `<button type="button" class="btn danger" data-act="merch-delete" data-id="${h(id)}">Удалить партию</button>` : '',
     onSubmit(fd) {
       const name = fd.name.trim(), plan = readMerchPlan(fd);
       if (!name) { notice('Укажите название партии.'); return false; }
-      if (!plan) { notice('Проверьте тираж, количество подарков и наценку.'); return false; }
+      if (!plan) { notice('Проверьте тираж, количество подарков, способ наценки и цель.'); return false; }
       if (plan.units && plan.units < merchIssued(current)) {
         notice('Тираж меньше уже выданного количества. Сначала проверьте записи о выдаче.'); return false;
       }
@@ -8665,15 +8708,31 @@ function openMerchParty(id) {
       return persist('Партия сохранена').then(() => {});
     }
   });
-  const markup = $('#dlg [name=markup]'), value = $('#dlg [name=value]');
+  const form = $('#dlg form'), { goal, goalValue, markup, value } = form.elements;
+  const preview = $('#merch-goal-preview');
   const sync = () => {
-    value.disabled = !markup.value;
+    if (goal.value && !markup.value) markup.value = 'batchValue';
+    markup.options[0].disabled = !!goal.value;
+    goalValue.disabled = !['profitValue', 'profitPercent'].includes(goal.value);
+    goalValue.required = !goalValue.disabled;
+    goalValue.max = goal.value === 'profitPercent' ? '10000' : '100000000';
+    goalValue.closest('label').style.display = goalValue.disabled ? 'none' : '';
+    goalValue.previousElementSibling.textContent = goal.value === 'profitPercent' ? 'Прибыль, % от вложений' : 'Прибыль, ₽';
+    value.disabled = !markup.value || !!goal.value;
     value.required = !value.disabled;
     value.max = markup.value.endsWith('Percent') ? '10000' : '100000000';
     value.closest('label').style.display = value.disabled ? 'none' : '';
     value.previousElementSibling.textContent = markup.value.endsWith('Percent') ? 'Наценка, %' : 'Наценка, ₽';
+    preview.hidden = !goal.value;
+    if (!goal.value) return;
+    const draft = readMerchPlan(Object.fromEntries(new FormData(form)));
+    const plan = draft && merchPlan(draft, invested);
+    preview.textContent = plan
+      ? `Наценка ${merchGoalMarkup(draft, plan, invested)}. Цена ${merchPriceText(plan)}. Плановый сбор ${rub(plan.target / 100)}.`
+      : draft ? 'Для расчёта цены нужны оплаченные расходы и хотя бы одна платная штука.' : 'Укажите тираж, подарки и параметры цели.';
   };
-  markup.addEventListener('change', sync);
+  form.addEventListener('input', sync);
+  form.addEventListener('change', sync);
   sync();
 }
 function openMerchLink(id) {
@@ -8785,7 +8844,7 @@ function printMerchParty(id) {
   const issues = (p.issues || []).slice().sort((x, y) => x.date.localeCompare(y.date));
   const summary = [...merchStats(a).map(([label, value]) => [label, rub(value / 100)]),
     ['Количество поступлений', a.payments], ['Поступило до возвратов', rub(a.gross / 100)], ['Возвращено', rub(a.refunded / 100)]];
-  const dataTable = rows => `<table><tbody>${rows.map(([label, value]) => `<tr><th scope="row">${h(label)}</th><td>${h(value)}</td></tr>`).join('')}</tbody></table>`;
+  const dataTable = rows => `<table class="merch-print-stats"><tbody>${rows.map(([label, value]) => `<tr><th scope="row">${h(label)}</th><td>${h(value)}</td></tr>`).join('')}</tbody></table>`;
   const register = (title, rows) => `<h3>${title}</h3><table class="merch-register"><thead><tr><th>Дата</th><th>Запись</th><th>Счёт</th><th>Сумма, ₽</th></tr></thead>
     <tbody>${rows.map(e => `<tr><td>${D.ru(e.date)}</td><td>${h([e.name, e.label, e.note].filter(Boolean).join(' · '))}</td>
       <td>${h(e.account)}</td><td>${e.kind === 'in' ? '+' : '−'}${rubN(e.amount / 100)}</td></tr>`).join('') || '<tr><td colspan="4">Нет записей</td></tr>'}</tbody></table>`;
@@ -8803,7 +8862,7 @@ function printMerchParty(id) {
     <tbody>${issues.map(x => `<tr><td>${D.ru(x.date)}</td><td>${h(x.recipient || 'Без имени')}</td><td>${x.quantity}</td></tr>`).join('')}</tbody></table>` : ''}`,
     `h2,td,th,.merch-description{overflow-wrap:anywhere}
     .merch-description{white-space:pre-wrap}
-    .merch-print-summary{break-inside:avoid}
+    .merch-print-summary,.merch-print-stats{break-inside:avoid}
     .merch-print-summary.with-plan{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
     h3{break-after:avoid}thead{display:table-header-group}
     .merch-register :is(th,td):first-child{width:7.4em;white-space:nowrap}
@@ -10869,7 +10928,7 @@ async function exportData(newDir) {
 }
 /* 24.10.2026: «Поделиться копией» — системное меню телефона (Яндекс Диск, Telegram, почта…). Android отправляет только «простые» типы файлов,
    поэтому там копия уходит как «…json.txt» — внутри тот же JSON, программа её загружает так же */
-const APP_VER = '04.12.2026 (v260)';   // показывается в «Данные» и на экране PIN — чтобы видеть, обновилась ли программа
+const APP_VER = '04.12.2026 (v261)';   // показывается в «Данные» и на экране PIN — чтобы видеть, обновилась ли программа
 function canShareFiles() { try { return !!(navigator.share && navigator.canShare && navigator.canShare({ files: [new File(['{}'], 'x.txt', { type: 'text/plain' })] })); } catch (e) { return false; } }
 async function shareCopy() {
   const json = await exportPayload(), name = copyName(false), android = /Android/i.test(navigator.userAgent);
@@ -10923,7 +10982,7 @@ function importData() {
   inp.onchange = () => { const f = inp.files[0]; if (!f) return; const r = new FileReader(); r.onload = () => applyImport(r.result, f.name); r.readAsText(f); };
   extMark(); inp.click();
 }
-const DATA_VERSION = 3;                          // версия формата данных; повышать при изменении структуры
+const DATA_VERSION = 4;                          // версия формата данных; повышать при изменении структуры
 function backupRecord(value) { return !!value && typeof value === 'object' && !Array.isArray(value); }
 function backupDate(value) {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
@@ -11033,7 +11092,7 @@ function validateDb(d) {
     const plan = readMerchPlan(p), place = 'Партия мерча «' + backupValue(p.id) + '»';
     if (typeof p.name !== 'string' || !p.name.trim() || p.name.length > 120 ||
         typeof p.description !== 'string' || p.description.length > 600 || !plan)
-      return place + ' · проверьте название, описание, тираж и наценку';
+      return place + ' · проверьте название, описание, тираж, наценку и цель';
     const issueError = backupList(p.issues, place + ' · выдача');
     if (issueError) return issueError;
     if ((p.issues || []).some(x => typeof x.id !== 'string' || !backupDate(x.date) || !Number.isSafeInteger(x.quantity) || x.quantity < 1 ||
@@ -12107,7 +12166,7 @@ function anonDb() {
     ...(p.visitPlan ? { visitPlan: { ...pick(p.visitPlan, 'from departure through includeDeparture unit dates parentId updated'),
       group: group(p.visitPlan.group), slots: visitSlots(p.visitPlan).map(slot) } } : {}) }));
   d.freezes = rows(db.freezes, 'id athleteId subId from to returned certDate noCert');
-  d.merch = (db.merch || []).map((p, i) => ({ ...pick(p, 'id units gifts markup value'), name: 'Партия ' + (i + 1), description: '',
+  d.merch = (db.merch || []).map((p, i) => ({ ...pick(p, 'id units gifts markup value goal goalValue'), name: 'Партия ' + (i + 1), description: '',
     ...(p.issues?.length ? { issues: rows(p.issues, 'id date quantity') } : {}) }));
   d.ops = (db.ops || []).map(o => ({ ...pick(o, 'id aid kind cat amount date acc check paymentMethod coach period to anon refund refundAt refundAcc payer ownerPaid noCheck rec recSettlement cashPlan cashPlanFull electricitySettlement managementArchived refundPayments refundKey merchId'), group: group(o.group) }));
   const F = S.fin || {};
