@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="ru"><head><meta charset="utf-8">
-<meta name="d23-release" content="254">
+<meta name="d23-release" content="255">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="theme-color" content="#1C1F23">
 <meta name="color-scheme" content="light dark">
@@ -6671,7 +6671,13 @@ function monthView(tabs, groups) {
   const lastOf = subRings;
   let anyWait = false;
   const nextCell = (a, L, s) => { const q = L.next.get(s.id) || L.next.get(s.date); if (!q || !inGroupOn(a, s.group, s.date)) return '';
-    if (q.pending) { anyWait = true; return ` next-paid wait" title="Новый абонемент на ${subTotal(q)} зан. — ждём оплату; первое занятие по нему`; }
+    if (q.pending) {
+      anyWait = true;
+      const tip = q.visitPlan || q.pkg === true
+        ? `Новый пакет разовых на ${subTotal(q)} зан. - ждём оплату; первое занятие по пакету`
+        : `Новый абонемент на ${subTotal(q)} зан. — ждём оплату; первое занятие по нему`;
+      return ` next-paid wait" title="${h(tip)}`;
+    }
     return ` next-paid" title="${L.first && L.first.has(q.id) ? 'Абонемент' : 'Следующий абонемент'} оплачен${q.payDate ? ' ' + D.ru(q.payDate) : ''} (${subTotal(q)} зан.) — первое занятие по нему`; };
   let anyCert = false, anyProv = false, anyPv = false, anyRef = false;
   const lastCell = (a, L, s) => { const fact = L.fact.get(s.id) || L.fact.get(s.date + '|' + s.group);
@@ -10347,7 +10353,7 @@ async function exportData(newDir) {
 }
 /* 24.10.2026: «Поделиться копией» — системное меню телефона (Яндекс Диск, Telegram, почта…). Android отправляет только «простые» типы файлов,
    поэтому там копия уходит как «…json.txt» — внутри тот же JSON, программа её загружает так же */
-const APP_VER = '04.12.2026 (v254)';   // показывается в «Данные» и на экране PIN — чтобы видеть, обновилась ли программа
+const APP_VER = '04.12.2026 (v255)';   // показывается в «Данные» и на экране PIN — чтобы видеть, обновилась ли программа
 function canShareFiles() { try { return !!(navigator.share && navigator.canShare && navigator.canShare({ files: [new File(['{}'], 'x.txt', { type: 'text/plain' })] })); } catch (e) { return false; } }
 async function shareCopy() {
   const json = await exportPayload(), name = copyName(false), android = /Android/i.test(navigator.userAgent);
