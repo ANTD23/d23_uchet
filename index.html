@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="ru"><head><meta charset="utf-8">
-<meta name="d23-release" content="261">
+<meta name="d23-release" content="263">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="theme-color" content="#1C1F23">
 <meta name="color-scheme" content="light dark">
@@ -1707,7 +1707,8 @@ function calcChain(ix, aid, og, list, shared, paidState, paidOnly) {
       if (!charged) { if (used < cap) { if (mk === 'б') r.sick++; else if (mk === 'с') r.comp++; else if (mk === 'о') r.cancel++; if (mk === 'б' || mk === 'с' || mk === 'о') (r.extDates = r.extDates || []).push({ d: m.date, k: mk }); } continue; }   // 25.10.2026: даты, сдвинувшие срок
       if (used >= cap) break;
       m.used = true; used++; if (m.auto) { r.blank = (r.blank || 0) + 1; (r.autoSessions ||= []).push([m.sid, mk]); }
-      (r.chargedDates ||= []).push(m.date);   // «отработано» — по датам списанных занятий
+      (r.chargedDates ||= []).push(m.date);
+      if (mk === 'н' && !m.auto) (r.chargedMisses ||= []).push(m.date);   // «отработано» — по датам списанных занятий
       if (!r.firstSid && m.date === r.first) r.firstSid = m.sid;
       if (mk === CANCEL_CHARGED) {
         r.cancelCharged = (r.cancelCharged || 0) + 1;
@@ -2170,7 +2171,7 @@ function holidayPeriodText(index, p, end) {
   const allHeld = change.sessions.every(s => index.holidayTraining.has(s.id));
   const reason = allHeld && change.sessions.length === 1 ? 'после тренировки в нерабочий день ' + dates : 'по записям в журнале за нерабочие даты (' + dates + ')';
   const original = lastCommunicatedPeriod(p)?.end || change.from;
-  return `Срок абонемента пересчитан ${reason}.\nПрежняя дата окончания — ${D.ru(original)}.\nНовая дата окончания — ${D.ru(end)}.`;
+  return `Срок абонемента пересчитан ${reason}.\nНовая дата окончания абонемента — ${D.ru(end)}.\n(Прежняя дата окончания — ${D.ru(original)})`;
 }
 function extraVisitKey(visit) { return JSON.stringify([visit.id, visit.date, visit.group]); }
 function periodChangeText(p, sc, endDate) {
@@ -2204,7 +2205,7 @@ function periodChangeText(p, sc, endDate) {
     const added = last.bonus != null ? bonus - last.bonus : p.bonusFrom > last.at ? bonus : 0;
     if (added > 0) lines.push('Клуб добавил ' + added + ' ' + plural(added, 'занятие', 'занятия', 'занятий') + (p.bonusNote ? ' (' + p.bonusNote + ')' : '') + '.');
   }
-  lines.push('Прежняя дата окончания — ' + D.ru(last.end) + '.', 'Новая дата окончания — ' + endDate + '.');
+  lines.push('Новая дата окончания абонемента — ' + endDate + '.', '(Прежняя дата окончания — ' + D.ru(last.end) + ')');
   return lines.join('\n');
 }
 function fillTemplate(text, ix, a, extra = {}, subId = null) {
@@ -2221,13 +2222,25 @@ function fillTemplate(text, ix, a, extra = {}, subId = null) {
   const agreement = away ? `По договорённости срок его действия продлён на период отсутствия с ${D.ru(away.from)} по ${D.ru(away.to)} включительно.` : '';
   const returnNotice = away && !sc.earlyReturn && ix.today <= away.to
     ? '\nПри досрочном возвращении к занятиям мы пересчитаем срок действия абонемента и сообщим новую дату окончания.' : '';
-  const firstDate = D.ru(sc.first) || '{дата_начала}', endDate = D.ru(end) || '{дата_окончания}';
+  const firstDate = D.ru(sc.first) || '{дата_начала}', endDate = D.ru(p?.pending ? sc.end : end) || '{дата_окончания}';
+  const nextAfterCurrent = p && c.nextSub === p && c.sub && c.sub !== p;
+  const activationVerb = sc.actKind === 'auto' ? 'активирован автоматически' : 'активирован';
+  const completedFreeze = (ix.freezesByAth.get(a.id) || []).find(f => f.subId === p?.id && (!extra.freezeId || f.id === extra.freezeId));
   const returnedPeriod = sc.earlyReturn
     ? `Занятия возобновлены ${D.ru(sc.earlyReturn)}. Срок действия абонемента пересчитан. Новая дата окончания — ${endDate}.` : '';
   const activePeriod = returnedPeriod || (away
     ? `Абонемент действует с ${firstDate}. ${agreement}\nС учётом продления последнее занятие по расписанию — ${endDate}.${returnNotice}`
     : `Абонемент активирован ${firstDate}. Последнее занятие по расписанию — ${endDate}.`);
   const map = {
+    'ожидание_оплаты': p?.pending ? sc.first && sc.end
+      ? `Срок действия нового абонемента — с ${D.ru(sc.first)} по ${D.ru(sc.end)}.\nОплата пока не поступила`
+      : 'Оплата за новый абонемент, на данный момент, не поступила' : '',
+    'сообщение_об_активации': !p?.pending && p?.payDate && sc.first && sc.end && !sc.notActive
+      ? `Абонемент ${activationVerb} ${firstDate}. Последнее занятие по расписанию — ${endDate}.\nАбонемент оплачен.` : '',
+    'подтверждение_заморозки': completedFreeze?.certDate
+      ? 'Заморозка абонемента подтверждена. Занятия за согласованный период болезни не списываются.'
+      : completedFreeze && !completedFreeze.noCert ? 'Заморозка абонемента оформлена предварительно. Для её подтверждения, пожалуйста, предоставьте справку с указанием периода болезни.' : '',
+    'строка_дат_долга': '',
     'изменение_срока': periodChangeText(p, sc, endDate),
     'изменение_срока_после_нерабочего_дня': holidayPeriodText(ix, p, end),
     'справка_о_болезни': (ix.freezesByAth.get(a.id) || []).some(f => f.subId === p?.id && !f.certDate && !f.noCert)
@@ -2238,6 +2251,7 @@ function fillTemplate(text, ix, a, extra = {}, subId = null) {
       away ? `Согласованный период отсутствия — с ${D.ru(away.from)} по ${D.ru(away.to)} включительно.` +
         (sc.expectedFirst && sc.expectedEnd ? ` Если первое занятие состоится ${D.ru(sc.expectedFirst)}, последнее занятие по расписанию — ${D.ru(sc.expectedEnd)}.` : '') + returnNotice :
       sc.first && sc.end && !sc.notActive ? 'Период действия абонемента — с ' + D.ru(sc.first) + ' по ' + D.ru(sc.end) + '.' :
+      nextAfterCurrent ? 'Новый абонемент начнёт действовать с первого посещения после окончания текущего.' :
       sc.autoDate ? 'Дата автоматической активации — ' + D.ru(sc.autoDate) + '. При более ранней активации по посещению срок действия будет рассчитан с даты активации.' : '',
     'период_ожидания': p?.pending && sc.first && sc.end ? 'Новый абонемент действует с ' + D.ru(sc.first) + ' по ' + D.ru(sc.end) + '.\n' : '',
     'даты_долга': '',
@@ -2262,11 +2276,14 @@ function fillTemplate(text, ix, a, extra = {}, subId = null) {
     ...extra,
   };
   Object.assign(map, visitPlanWords(p, ix.today, ix));
-  const EMPTY_OK = new Set(['справка_о_болезни', 'продление', 'период_отсутствия', 'период_ожидания', 'условия_оплаты', 'даты_долга']);              // пусто — просто убрать
-  if (text.includes('{долг}') || text.includes('{даты_долга}')) {
+  const EMPTY_OK = new Set(['справка_о_болезни', 'продление', 'период_отсутствия', 'период_ожидания', 'условия_оплаты', 'даты_долга', 'строка_дат_долга', 'остаток_разовых_текст']);              // пусто — просто убрать
+  if (text.includes('{долг}') || text.includes('{даты_долга}') || text.includes('{строка_дат_долга}')) {
     const debt = owedAll(a.id);
     if (extra.долг == null && debt.n) map.долг = String(debt.n);
-    if (debt.dates.length) map.даты_долга = ' Даты посещений — ' + debt.dates.map(D.ru).join(', ') + '.';
+    if (debt.dates.length) {
+      map.даты_долга = ' Даты посещений — ' + debt.dates.map(D.ru).join(', ') + '.';
+      map.строка_дат_долга = '\n' + map.даты_долга.trimStart();
+    }
   }
   return text.replace(/\{([а-яё_]+)\}/gi, (m, k) => { k = k.toLowerCase(); return k in map && (map[k] !== '' || EMPTY_OK.has(k)) ? map[k] : m; });
 }
@@ -4039,14 +4056,14 @@ const VISIT_PLAN_PAID = {
 };
 const VISIT_MONTHS = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
 
-function visitDateList(dates, year) {
+function visitDateList(dates, year, conjunction = false) {
   const months = new Map();
   for (const date of dates) {
     const ym = date.slice(0, 7);
     if (!months.has(ym)) months.set(ym, []);
     months.get(ym).push(+date.slice(8));
   }
-  return [...months].map(([ym, days]) => days.join(', ') + ' ' + VISIT_MONTHS[+ym.slice(5) - 1] + (ym.slice(0, 4) === year ? '' : ' ' + ym.slice(0, 4))).join(' · ');
+  return [...months].map(([ym, days]) => (conjunction && days.length > 1 ? days.slice(0, -1).join(', ') + ' и ' + days.at(-1) : days.join(', ')) + ' ' + VISIT_MONTHS[+ym.slice(5) - 1] + (ym.slice(0, 4) === year ? '' : ' ' + ym.slice(0, 4))).join(' · ');
 }
 
 function visitSlots(plan) {
@@ -4062,9 +4079,9 @@ function slotCompare(index, a, b) {
     (index.sessionOrder.get(a.sid) ?? -1) - (index.sessionOrder.get(b.sid) ?? -1);
 }
 function slotKey(s) { return s.sid || s.date; }
-function visitSlotDates(slots, year) {
+function visitSlotDates(slots, year, conjunction = false) {
   const dates = slots.map(s => s.date);
-  if (new Set(dates).size === dates.length) return visitDateList(dates, year);
+  if (new Set(dates).size === dates.length) return visitDateList(dates, year, conjunction);
   const repeated = new Map();
   return slots.map(s => {
     const n = (repeated.get(s.date) || 0) + 1; repeated.set(s.date, n);
@@ -4090,10 +4107,11 @@ function visitPlanWords(p, today, index = ix) {
   return {
     период_разовых: (base.includeDeparture ? 'По ' : 'До ') + visitDateList([base.departure], year) + (base.includeDeparture ? ' включительно' : ''),
     количество_разовых: n + ' ' + plural(n, 'занятие', 'занятия', 'занятий'),
-    даты_разовых: visitSlotDates(slots, year),
+    даты_разовых: visitSlotDates(slots, year, true),
     сумма_разовых: rub((paid + due) / 100),
     оплачено_разовых: rub(paid / 100),
     доплата_разовых: rub(due / 100),
+    остаток_разовых_текст: due > 0 ? ' Осталось к оплате — ' + rub(due / 100) + '.' : '',
     срок_оплаты_разовых: visitDateList([deadline], year)
   };
 }
@@ -4357,6 +4375,194 @@ const MESSAGE_TEMPLATES = [
     "text": "Здравствуйте.\n{фи}.\nЗаморозка абонемента по болезни оформлена.{справка_о_болезни}"
   }
 ];
+const REVIEWED_MESSAGE_TEMPLATES = [
+  {
+    "title": "Новый абонемент — ждём оплату",
+    "text": "Здравствуйте.\n{фи}\n{ожидание_оплаты}"
+  },
+  {
+    "title": "Оплата получена",
+    "text": "Здравствуйте.\n{фи}.\nОплата получена. Количество занятий — {занятий}.\n{условия_оплаты}"
+  },
+  {
+    "title": "Абонемент активирован",
+    "text": "Здравствуйте.\n{фи}.\n{сообщение_об_активации}"
+  },
+  {
+    "title": "Автоактивация абонемента",
+    "text": "Здравствуйте.\n{фи}.\nЕсли до {дата_автоактивации} спортсмен не посетит тренировку, абонемент начнёт действовать автоматически {дата_автоактивации}"
+  },
+  {
+    "title": "Абонемент заканчивается",
+    "text": "Здравствуйте.\n{фи}.\nОстаток занятий — {остаток}.\n❌ Действие текущего абонемента заканчивается {дата_окончания}.\n✔️ Следующий абонемент необходимо оплатить до {срок_оплаты}."
+  },
+  {
+    "title": "Осталось одно занятие",
+    "text": "Здравствуйте.\n{фи}.\nОстаток занятий — 1.\n❌ Действие текущего абонемента заканчивается {дата_окончания}.\n✔️ Следующий абонемент необходимо оплатить до {срок_оплаты}."
+  },
+  {
+    "title": "Абонемент закончился",
+    "text": "Здравствуйте.\n{фи}.\nДействие абонемента завершилось {дата_окончания}.\nДля продолжения занятий необходимо оплатить следующий абонемент."
+  },
+  {
+    "title": "Абонемент продлён",
+    "text": "Здравствуйте.\n{фи}.\n{изменение_срока}{период_отсутствия}"
+  },
+  {
+    "title": "Долг по занятиям",
+    "text": "Здравствуйте.\n{фи}.\nКоличество неоплаченных занятий — {долг}.{строка_дат_долга}\nНапоминаем об оплате."
+  },
+  {
+    "title": "Долг по занятию. Разово.",
+    "text": "Здравствуйте.\n{фи}.\nОплата за разовое занятие {дата_разового_долга} не поступила.\nНапоминаем об оплате."
+  },
+  {
+    "title": "Пакет разовых оплачен",
+    "text": "Здравствуйте.\n{фи}.\nОплачен пакет разовых посещений.\nКоличество посещений — {занятий}.\nСрок использования не ограничен."
+  },
+  {
+    "title": "Пакет разовых заканчивается",
+    "text": "Здравствуйте.\n{фи}.\nВ оплаченном пакете, из {занятий} занятий, осталось одно посещение."
+  },
+  {
+    "title": "Пакет разовых использован",
+    "text": "Здравствуйте.\n{фи}.\nПакет разовых занятий использован полностью.\nСледующее посещение оплачивается отдельно либо в составе нового пакета."
+  },
+  {
+    "title": "Разовые занятия до отъезда",
+    "text": "Здравствуйте.\n{фи}.\n{период_разовых} по расписанию — {количество_разовых}.\nДаты занятий — {даты_разовых}.\nК оплате — {сумма_разовых}.\nСрок оплаты — {срок_оплаты_разовых}."
+  },
+  {
+    "title": "Пакет до отъезда изменён",
+    "text": "Здравствуйте.\n{фи}.\nСостав пакета разовых обновлён — {количество_разовых}.\nДаты занятий — {даты_разовых}.\nНовая сумма — {сумма_разовых}. Уже оплачено — {оплачено_разовых}.\nК оплате с учётом внесённых денег — {доплата_разовых}."
+  },
+  {
+    "title": "Оплата за занятия до отъезда получена",
+    "text": "Здравствуйте.\n{фи}.\nОплата получена. В пакете — {количество_разовых}.\nДаты занятий — {даты_разовых}.\nОплачено — {оплачено_разовых}.{остаток_разовых_текст}"
+  },
+  {
+    "title": "Возврат при отказе от договора",
+    "text": "Здравствуйте.\n{фи}.\nЗаявление об отказе от договора получено {дата_отказа}.\nСумма к возврату — {сумма_возврата} ₽.\nРасчёт — {расчёт}.\nСрок возврата — {срок_возврата}."
+  },
+  {
+    "title": "Пропуск без предупреждения",
+    "text": "Здравствуйте.\n{фи}.\nТренировка {дата_списанного_пропуска} пропущена. Занятие списано по абонементу.\nЕсли причина пропуска — болезнь, пожалуйста, сообщите об этом и предоставьте справку для оформления заморозки."
+  },
+  {
+    "title": "Заморозка оформлена",
+    "text": "Здравствуйте.\n{фи}.\n{подтверждение_заморозки}"
+  },
+  {
+    "title": "Справка для заморозки",
+    "text": "Здравствуйте.\n{фи}.\nДля оформления заморозки абонемента предоставьте справку с указанием периода болезни или травмы."
+  },
+  {
+    "title": "Возвращение к занятиям",
+    "text": "Здравствуйте.\n{фи}.\nПодскажите, пожалуйста, когда планируете вернуться к занятиям?"
+  },
+  {
+    "title": "Срок после досрочного возвращения",
+    "text": "Здравствуйте.\n{фи}.\nЗанятия возобновлены {дата_возврата}.\nСрок действия абонемента пересчитан.\nНовая дата окончания — {дата_окончания}."
+  },
+  {
+    "title": "Срок после тренировки в нерабочий день",
+    "text": "Здравствуйте.\n{фи}.\n{изменение_срока_после_нерабочего_дня}"
+  },
+  {
+    "title": "Занятие отменено",
+    "text": "Здравствуйте.\n{фи}.\nЗанятие группы «{группа}» {дата_занятия} отменено."
+  },
+  {
+    "title": "Перенос занятия",
+    "text": "Здравствуйте.\n{фи}.\nЗанятие группы «{группа}» переносится с {дата_занятия} в {прежнее_время} на {новая_дата} в {новое_время}."
+  },
+  {
+    "title": "После пробного занятия",
+    "text": "Здравствуйте.\n{фи}.\nВы посетили пробное занятие в Клубе D23.\nПодскажите, пожалуйста, планируете ли продолжить занятия?"
+  },
+  {
+    "title": "С днём рождения",
+    "text": "Здравствуйте.\n{фи}\nПоздравляем с днём рождения!"
+  }
+];
+const PRE_REVIEW_MESSAGE_TEXT = {
+  "Новый абонемент — ждём оплату": [
+    "Здравствуйте.\n{фи}.\n{срок_абонемента}\n{период_ожидания}\nОплата за новый абонемент не поступила.",
+    "Здравствуйте.\n{фи}.\n{период_ожидания}Оплата за новый абонемент не поступила."
+  ],
+  "Абонемент активирован": [
+    "Здравствуйте.\n{фи}.\n{срок_абонемента}"
+  ],
+  "Автоактивация абонемента": [
+    "Здравствуйте.\n{фи}.\nЕсли до {дата_автоактивации} абонемент не будет активирован посещением, в эту дату он активируется автоматически."
+  ],
+  "Осталось одно занятие": [
+    "Здравствуйте!\nПо абонементу осталось одно занятие. Дальше нужно продление."
+  ],
+  "Абонемент закончился": [
+    "Здравствуйте.\n{фи}.\nДействие абонемента завершилось {дата_окончания}. Для продолжения занятий необходимо оплатить следующий абонемент."
+  ],
+  "Долг по занятиям": [
+    "Здравствуйте.\n{фи}.\nКоличество неоплаченных занятий — {долг}.{даты_долга}"
+  ],
+  "Долг по занятию. Разово.": [
+    "Здравствуйте!\n{фи}\nОплата за тренировку {дата_окончания} не поступила. \nПроверьте пожалуйста."
+  ],
+  "Пакет разовых оплачен": [
+    "Здравствуйте.\n{фи}.\nОплачен пакет разовых посещений. Количество посещений — {занятий}. Срок использования не ограничен."
+  ],
+  "Пакет разовых заканчивается": [
+    "Здравствуйте.\n{фи}.\nВ оплаченном пакете осталось одно посещение."
+  ],
+  "Пакет разовых использован": [
+    "Здравствуйте.\n{фи}.\nПакет использован полностью. Следующее посещение оплачивается отдельно либо в составе нового пакета."
+  ],
+  "Разовые занятия до отъезда": [
+    "Здравствуйте.\n{фи}.\n{период_разовых} по расписанию — {количество_разовых}.\nДаты занятий — {даты_разовых}.\nК оплате — {сумма_разовых}.\nСрок оплаты — {срок_оплаты_разовых}.\nПосле возвращения оплатите абонемент."
+  ],
+  "Пакет до отъезда изменён": [
+    "Здравствуйте.\n{фи}.\nСостав пакета разовых обновлён — {количество_разовых}.\nДаты занятий — {даты_разовых}.\nНовая сумма — {сумма_разовых}. Уже оплачено — {оплачено_разовых}.\nК оплате с учётом внесённых денег — {доплата_разовых}. Срок оплаты — {срок_оплаты_разовых}."
+  ],
+  "Оплата за занятия до отъезда получена": [
+    "Здравствуйте.\n{фи}.\nОплата получена. В пакете — {количество_разовых}.\nДаты занятий — {даты_разовых}.\nОплачено — {оплачено_разовых}. Осталось к оплате — {доплата_разовых}."
+  ],
+  "Возврат при отказе от договора": [
+    "Здравствуйте.\n{фи}.\nЗаявление об отказе от договора получено {дата_отказа}. Сумма к возврату — {сумма_возврата} ₽.\nРасчёт — {расчёт}. Срок возврата — {срок_возврата}."
+  ],
+  "Пропуск без предупреждения": [
+    "Здравствуйте! Сегодня не был на тренировке. Занятие списано — пропуск без оформленной заморозки списывается. Если заболел, предупредите сразу и принесите справку, тогда заморозим."
+  ],
+  "Заморозка оформлена": [
+    "Здравствуйте.\nЗаморозку оформили, занятия за период болезни не списываются. Не забудьте справку — без неё продление не сохранится.",
+    "Здравствуйте.\n{фи}.\nЗаморозка абонемента по болезни оформлена.{справка_о_болезни}"
+  ],
+  "Возвращение к занятиям": [
+    "Здравствуйте.\n{фи}.\nПросим сообщить предполагаемую дату возвращения к занятиям группы «{группа}»."
+  ],
+  "Срок после досрочного возвращения": [
+    "Здравствуйте.\n{фи}.\nЗанятия возобновлены {дата_возврата}. Срок действия абонемента пересчитан. Новая дата окончания — {дата_окончания}."
+  ],
+  "Перенос занятия": [
+    "Здравствуйте.\n{фи}.\nЗанятие группы «{группа}» перенесено с {дата_занятия} в {прежнее_время} на {новая_дата} в {новое_время}."
+  ],
+  "После пробного занятия": [
+    "Здравствуйте.\n{фи}.\nПробное занятие в группе «{группа}» состоялось. Просим сообщить, продолжит ли спортсмен занятия."
+  ],
+  "С днём рождения": [
+    "Здравствуйте.\n{фи}.\nКлуб D23 поздравляет с днём рождения."
+  ]
+};
+function applyReviewedMessageTemplates(settings) {
+  const templates = settings.templates;
+  for (const next of REVIEWED_MESSAGE_TEMPLATES) {
+    const own = templates.find(t => t.title?.trim() === next.title);
+    if (!own) { templates.push({ ...next }); continue; }
+    const previous = PRE_REVIEW_MESSAGE_TEXT[next.title] || [];
+    if (previous.some(text => text.replace(/\r\n/g, '\n').trim() === own.text?.replace(/\r\n/g, '\n').trim())) {
+      Object.assign(own, next);
+    }
+  }
+}
 const LS_DB = 'd23crm.db', LS_META = 'd23crm.meta', LS_SNAP = 'd23crm.snaps';
 const STANDALONE = location.protocol === 'file:';     // автономная версия: файл открыт с диска, без сайта
 const STORAGE_OK = (() => { try { localStorage.setItem('d23crm.test', '1'); localStorage.removeItem('d23crm.test'); return true; } catch (e) { return false; } })();
@@ -4607,6 +4813,10 @@ function normalize(d) {
     if (typeof template?.text === 'string') template.text = template.text.replace(
       '{сумма_разовых} до отъезда.', '{сумма_разовых}.\nСрок оплаты — {срок_оплаты_разовых}.');
     d.settings.tplVersion = 21;
+  }
+  if (d.settings.tplVersion === 21) {
+    applyReviewedMessageTemplates(d.settings);
+    d.settings.tplVersion = 22;
   }
   for (const p of d.subs) {
     const first = p.pending && p.visitPlan?.dates?.[0];
@@ -7068,12 +7278,19 @@ function vPerson(id) {
   const freezes = (ix.freezesByAth.get(id) || []);
   const adm = calcAdmission(ix, a);
   const RG = subRings(a), pLbl = p => `абонемента на ${subTotal(p)} зан.`, qLbl = q => q.pending ? `новый абонемент на ${subTotal(q)} зан. — ждём оплату; первое занятие по нему` : `следующий абонемент оплачен${q.payDate ? ' ' + D.ru(q.payDate) : ''} (${subTotal(q)} зан.) — первое занятие по нему`;
-  const ringOf = m => { const p = RG.fact.get(m.date + '|' + (m.group || '')); if (p) return ['ring-last', 'последнее занятие ' + pLbl(p) + extTip(p)];   // кольца, как в «Месяце»
-    const q = RG.next.get(m.date); return q && m.mark === '+' ? ['ring-next' + (q.pending ? ' wait' : ''), qLbl(q)] : null; };
-  const ahead = [...[...RG.plan].filter(([d]) => d >= ix.today).map(([d, p]) => [d, 'ring-last', 'последнее занятие ' + pLbl(p) + ' (по прогнозу)' + extTip(p)]),
-    ...[...RG.cert].filter(([d]) => d >= ix.today).map(([d, p]) => [d, 'ring-cert', 'если принесёт справку: последнее занятие ' + pLbl(p)]),
-    ...[...RG.next].filter(([d]) => d >= ix.today && !(ix.marks.get(a.id) || []).some(m => m.date === d)).map(([d, q]) => [d, 'ring-next', qLbl(q) + ' (по расписанию)'])].sort((x, y) => x[0].localeCompare(y[0]));
-  const ringsAhead = ahead.length ? `<div class="small muted" style="margin-top:10px">Впереди</div><div class="row" style="gap:6px 4px;margin-top:4px;flex-wrap:wrap">${ahead.map(([d, cl, t]) => `<button type="button" class="mlast" data-act="mark-info" data-txt="${h(D.ru(d) + ', ' + DOW_FULL[D.dow(d)] + ' — ' + t)}" title="${h(t)}"><span class="cell-m m-none ${cl}"></span><small>${D.short(d)}</small></button>`).join('')}</div>` : '';
+  const ringOf = m => { const p = RG.fact.get(m.sid) || RG.fact.get(m.date + '|' + (m.group || '')); if (p) return ['ring-last', 'последнее занятие ' + pLbl(p) + extTip(p)];   // кольца, как в «Месяце»
+    const q = RG.next.get(m.sid) || RG.next.get(m.date); return q && m.mark === '+' ? ['ring-next' + (q.pending ? ' wait' : ''), qLbl(q)] : null; };
+  const nextAhead = [...RG.next].flatMap(([key, q]) => {
+    const session = ix.sessionsSorted[ix.sessionOrder.get(key)];
+    const date = session?.date ?? key;
+    if (marks.some(m => session ? m.sid === key : m.date === date)) return [];
+    return [[date, 'ring-next', qLbl(q) + ' (по расписанию)', session?.time || '']];
+  });
+  const ahead = [...[...RG.plan].map(([d, p]) => [d, 'ring-last', 'последнее занятие ' + pLbl(p) + ' (по прогнозу)' + extTip(p), '']),
+    ...[...RG.cert].map(([d, p]) => [d, 'ring-cert', 'если принесёт справку: последнее занятие ' + pLbl(p), '']),
+    ...nextAhead].filter(([date]) => backupDate(date) && date >= ix.today)
+    .sort((x, y) => x[0].localeCompare(y[0]) || x[3].localeCompare(y[3]));
+  const ringsAhead = ahead.length ? `<div class="small muted" style="margin-top:10px">Впереди</div><div class="row" style="gap:6px 4px;margin-top:4px;flex-wrap:wrap">${ahead.map(([d, cl, t, time]) => `<button type="button" class="mlast" data-act="mark-info" data-txt="${h(D.ru(d) + ', ' + DOW_FULL[D.dow(d)] + (time ? ' · ' + time : '') + ' — ' + t)}" title="${h(t)}"><span class="cell-m m-none ${cl}"></span><small>${D.short(d)}</small></button>`).join('')}</div>` : '';
   const cnt = k => marks.filter(m => m.mark === k && m.date >= D.add(ix.today, -90)).length;
   const kv = (k, v) => v ? `<dt>${k}</dt><dd>${v}</dd>` : '';
   const R = a.refund, dk = a.docs || {}, minor = c.age != null && c.age < 18;
@@ -7963,9 +8180,10 @@ let msgCtx = null;
 function notifySub(aid, type, subId) {            // к какому абонементу относится сообщение
   const c = ix.athCalc.get(aid); if (!c) return null;
   if (type === 'visitPlan') return db.subs.find(p => p.id === subId && p.athleteId === aid && p.pending && p.visitPlan) || null;
-  if (type === 'end' || type === 'finished') return (subId && db.subs.find(p => p.id === subId && p.athleteId === aid)) || c.sub || null;
-  const p = subId ? db.subs.find(x => x.id === subId) : null;
-  return p && !p.pending ? p : (c.nextSub || c.sub || null);
+  if (type === 'end' || type === 'finished') return subId
+    ? db.subs.find(p => p.id === subId && p.athleteId === aid) || null : c.sub || null;
+  const p = subId ? db.subs.find(x => x.id === subId && x.athleteId === aid) : (c.nextSub || c.sub);
+  return p && !p.pending ? p : null;
 }
 function markNotified(p, type) {
   const r = ix.subCalc.get(p.id);
@@ -8091,18 +8309,27 @@ function openMsg(aid, tplTitle, extra = {}, subId = null, attnK = '') {
   msgAttnKey = attnK; msgCtx = { aid, subId };
   const a = ix.ath.get(aid), c = ix.athCalc.get(aid);
   const settings = db.settings.templates;
-  const T = [...settings, ...[VISIT_PLAN_TEMPLATE, VISIT_PLAN_UPDATE, VISIT_PLAN_PAID, HOLIDAY_PERIOD_TEMPLATE].filter(t => t.title === tplTitle && !settings.some(q => q.title === t.title))];
+  const T = [...settings, ...REVIEWED_MESSAGE_TEMPLATES.filter(t => t.title === tplTitle && !settings.some(q => q.title === t.title))];
   msgCtx.templates = T;
   const idx = T.findIndex(t => t.title === tplTitle);
   const phone = cleanPhone(c.contact);
-  const subject = title => subId || (title === 'Новый абонемент — ждём оплату' ? c.pendingSub?.id : c.sub?.id);
+  const subject = title => subId || (title === 'Новый абонемент — ждём оплату' ? c.pendingSub?.id :
+    title === 'Оплата получена' ? (c.nextSub || c.sub)?.id : c.sub?.id);
+  const debts = owedAll(aid).dates.filter(date => perVisitOn(a, date) || c.sub?.count === 1);
+  const misses = [...new Set((ix.subsByAth.get(aid) || []).flatMap(p => ix.subCalc.get(p.id)?.chargedMisses || []))].sort();
+  const dateOptions = text => text?.includes('{дата_разового_долга}') ? debts :
+    text?.includes('{дата_списанного_пропуска}') ? misses : null;
+  let chosenLesson = '';
   const fill = i => {
-    const t = T[i];
+    const t = T[i], dates = dateOptions(t?.text);
+    const date = dates?.includes(chosenLesson) ? chosenLesson : dates?.length === 1 ? dates[0] : '';
     msgCtx.subId = subject(t?.title);
-    return t ? fillTemplate(t.text, ix, a, extra, msgCtx.subId).trim() : '';
+    const values = dates ? { ...extra, дата_разового_долга:D.ru(date), дата_списанного_пропуска:D.ru(date) } : extra;
+    return t ? fillTemplate(t.text, ix, a, values, msgCtx.subId).trim() : '';
   };
   const body = `<p><b>${h(fullName(a))}</b>${phone ? ' · ' + telLink(c.contact) + ' (' + c.contactWho + ')' : ' · <span class="chip bad">нет телефона</span>'}</p>
   <label class="f"><span>Шаблон</span><select id="msg-tpl">${opt(-1, idx, "— Выберите шаблон —")}${T.map((t, i) => opt(i, idx, t.title)).join('')}</select></label>
+  <label class="f" id="msg-lesson-field" style="display:none"><span>Занятие</span><select id="msg-lesson"></select></label>
   <label class="f" style="margin-top:10px"><span>Текст</span><textarea id="msg-text" style="min-height:150px">${h(fill(idx))}</textarea></label>
   <p id="msg-problem" class="small muted" aria-live="polite"></p><div class="row msg-send" style="gap:8px;margin-top:10px;flex-wrap:wrap;align-items:center"><span class="small muted">Отправить:</span>${mobileUA() ? '<a class="btn primary" id="msg-max" target="_blank" rel="noopener" title="Откроется MAX: выберите чат родителя — текст уже вставлен">MAX</a>' : ''}${phone ? '<a class="btn" id="msg-sms">SMS</a>' : ''}</div>
   ${mobileUA() ? '' : '<p class="small muted" style="margin:6px 0 0">MAX на компьютере не принимает готовый текст — нажмите «Скопировать» и вставьте в чат MAX.</p>'}
@@ -8116,7 +8343,14 @@ function openMsg(aid, tplTitle, extra = {}, subId = null, attnK = '') {
     $('#msg-problem').textContent = messageProblem(t);
     set('#msg-sms', 'sms:+7' + phone + '?body=' + e); set('#msg-max', 'https://max.ru/:share?text=' + e); };   // Telegram и WhatsApp — нет: серверы за рубежом, а Политика (п. 7.4) трансграничную передачу исключает
   const recUpd = () => { const tt = T[+$('#msg-tpl').value], ty = tt && messageMarkType(tt.title); $('#msg-rec-l').style.display = ty ? '' : 'none'; if (ty) $('#msg-rec-t').textContent = (tt.title === 'Новый абонемент — ждём оплату' ? 'Отметить в карточке: сообщение о новом сроке и об оплате отправлено' : NOTIFY_TXT[ty]) + ''; };
-  $('#msg-tpl').onchange = e => { $('#msg-text').value = fill(+e.target.value); upd(); recUpd(); }; recUpd();
+  const drawLesson = () => {
+    const dates = dateOptions(T[+$('#msg-tpl').value]?.text);
+    $('#msg-lesson-field').style.display = dates ? '' : 'none';
+    if (dates) $('#msg-lesson').innerHTML = opt('', dates.length > 1 ? '' : null, dates.length ? 'Выберите занятие' : 'Подходящих занятий нет') +
+      dates.slice().reverse().map(d => opt(d, dates.length === 1 ? d : chosenLesson, D.ru(d))).join('');
+  };
+  $('#msg-tpl').onchange = e => { chosenLesson = ''; drawLesson(); $('#msg-text').value = fill(+e.target.value); upd(); recUpd(); }; recUpd(); drawLesson();
+  $('#msg-lesson').onchange = e => { chosenLesson = e.target.value; $('#msg-text').value = fill(+$('#msg-tpl').value); upd(); };
   $('#msg-text').oninput = upd; upd();
   for (const id of ['#msg-sms', '#msg-max']) { const x = $(id); if (x) x.addEventListener('click', e => { if (!readyMessage($('#msg-text').value)) { e.preventDefault(); return; } extMark(); }); }
 }
@@ -10928,7 +11162,7 @@ async function exportData(newDir) {
 }
 /* 24.10.2026: «Поделиться копией» — системное меню телефона (Яндекс Диск, Telegram, почта…). Android отправляет только «простые» типы файлов,
    поэтому там копия уходит как «…json.txt» — внутри тот же JSON, программа её загружает так же */
-const APP_VER = '04.12.2026 (v261)';   // показывается в «Данные» и на экране PIN — чтобы видеть, обновилась ли программа
+const APP_VER = '06.12.2026 (v263)';   // показывается в «Данные» и на экране PIN — чтобы видеть, обновилась ли программа
 function canShareFiles() { try { return !!(navigator.share && navigator.canShare && navigator.canShare({ files: [new File(['{}'], 'x.txt', { type: 'text/plain' })] })); } catch (e) { return false; } }
 async function shareCopy() {
   const json = await exportPayload(), name = copyName(false), android = /Android/i.test(navigator.userAgent);
