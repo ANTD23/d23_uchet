@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="ru"><head><meta charset="utf-8">
-<meta name="d23-release" content="263">
+<meta name="d23-release" content="264">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="theme-color" content="#1C1F23">
 <meta name="color-scheme" content="light dark">
@@ -2208,6 +2208,7 @@ function periodChangeText(p, sc, endDate) {
   lines.push('Новая дата окончания абонемента — ' + endDate + '.', '(Прежняя дата окончания — ' + D.ru(last.end) + ')');
   return lines.join('\n');
 }
+const PAYMENT_RECEIPT_TEXT = "Здравствуйте.\n{фи}.\nОплата получена. Количество занятий — {занятий}.\n{условия_оплаты}";
 function fillTemplate(text, ix, a, extra = {}, subId = null) {
   const c = ix.athCalc.get(a.id) || {};
   const p = (subId && ix.db.subs.find(x => x.id === subId)) || c.sub || null;
@@ -2223,7 +2224,15 @@ function fillTemplate(text, ix, a, extra = {}, subId = null) {
   const returnNotice = away && !sc.earlyReturn && ix.today <= away.to
     ? '\nПри досрочном возвращении к занятиям мы пересчитаем срок действия абонемента и сообщим новую дату окончания.' : '';
   const firstDate = D.ru(sc.first) || '{дата_начала}', endDate = D.ru(p?.pending ? sc.end : end) || '{дата_окончания}';
-  const nextAfterCurrent = p && c.nextSub === p && c.sub && c.sub !== p;
+  const waitingForFirstVisit = p?.payDate && !p.pending && +p.count > 1 && sc.notActive && !sc.pkg && !sc.terminated;
+  const chain = ix.subsByAth.get(a.id) || [];
+  const previous = waitingForFirstVisit ? chain.slice(0, chain.indexOf(p)).findLast(q =>
+    q.payDate && !q.pending && +q.count > 1 && !q.visitPlan && !q.visitSession &&
+    !isPkg(ix, q) && (q.onlyGroup || '') === (p.onlyGroup || '')) : null;
+  const previousCalc = previous ? ix.subCalc.get(previous.id) : null;
+  const previousEnded = previousCalc?.endKind === 'fact' && previousCalc.end <= ix.today;
+  const nextAfterCurrent = previousCalc?.first && previousCalc.first <= ix.today && !previousCalc.terminated && !previousEnded;
+  if (!away && (previousEnded || nextAfterCurrent) && text === PAYMENT_RECEIPT_TEXT) text = text.replace('{фи}.', '{фи}');
   const activationVerb = sc.actKind === 'auto' ? 'активирован автоматически' : 'активирован';
   const completedFreeze = (ix.freezesByAth.get(a.id) || []).find(f => f.subId === p?.id && (!extra.freezeId || f.id === extra.freezeId));
   const returnedPeriod = sc.earlyReturn
@@ -2251,6 +2260,7 @@ function fillTemplate(text, ix, a, extra = {}, subId = null) {
       away ? `Согласованный период отсутствия — с ${D.ru(away.from)} по ${D.ru(away.to)} включительно.` +
         (sc.expectedFirst && sc.expectedEnd ? ` Если первое занятие состоится ${D.ru(sc.expectedFirst)}, последнее занятие по расписанию — ${D.ru(sc.expectedEnd)}.` : '') + returnNotice :
       sc.first && sc.end && !sc.notActive ? 'Период действия абонемента — с ' + D.ru(sc.first) + ' по ' + D.ru(sc.end) + '.' :
+      previousEnded ? 'Предыдущий абонемент закончился. Новый абонемент начнёт действовать с первого посещения.' :
       nextAfterCurrent ? 'Новый абонемент начнёт действовать с первого посещения после окончания текущего.' :
       sc.autoDate ? 'Дата автоматической активации — ' + D.ru(sc.autoDate) + '. При более ранней активации по посещению срок действия будет рассчитан с даты активации.' : '',
     'период_ожидания': p?.pending && sc.first && sc.end ? 'Новый абонемент действует с ' + D.ru(sc.first) + ' по ' + D.ru(sc.end) + '.\n' : '',
@@ -4382,7 +4392,7 @@ const REVIEWED_MESSAGE_TEMPLATES = [
   },
   {
     "title": "Оплата получена",
-    "text": "Здравствуйте.\n{фи}.\nОплата получена. Количество занятий — {занятий}.\n{условия_оплаты}"
+    "text": PAYMENT_RECEIPT_TEXT
   },
   {
     "title": "Абонемент активирован",
@@ -8647,7 +8657,7 @@ function vSettings() {
   ${settingsHeading('Контроль новичка')}<p class="small muted">Пункт «Новичок» в «Требует внимания»: человек пришёл недавно и ходит меньше, чем нужно, чтобы втянуться. Большинство уходящих новичков уходит в первые недели — написать или поговорить лучше сразу.</p>
   <div class="fgrid">${L('Первые дни в клубе, дн.', inp('newbie.days', S.newbie.days, 'number', 'min="7" max="60"'))}${L('…за них посещений не меньше', inp('newbie.minVisits', S.newbie.minVisits, 'number', 'min="1" max="10"'))}${L('Пропусков подряд — сигнал', inp('newbie.missRow', S.newbie.missRow, 'number', 'min="1" max="6"'))}${L('Сколько дней считать новичком', inp('newbie.watch', S.newbie.watch, 'number', 'min="14" max="120"'))}</div></details>
   ${settingsHeading('Шаблоны сообщений')}<p class="small muted">Подстановки: {имя}, {фи}, {фио}, {остаток}, {долг}, {занятий}, {дата_начала}, {дата_окончания}, {срок_оплаты}, {группа}, {окончание_нового} — окончание нового абонемента «ждём оплату» (в {дата_окончания} у него — окончание прежнего), {продление} — «Продлён на 1 занятие (соревнования 24.10), прежний срок — до …» (если продления не было — пусто).</p>
-  <p class="small muted">{изменение_срока} — изменение относительно последней сообщённой даты. {справка_о_болезни} — запрос справки при оформленной заморозке. {срок_абонемента} — срок действия с учётом договорённости и фактического возвращения. {период_отсутствия} — пояснение к продлению при согласованном отсутствии. {условия_оплаты} — период, автоактивация или согласованное отсутствие; {период_ожидания} — период нового неоплаченного абонемента, если известен; {даты_долга} — даты неоплаченных посещений. Для переноса занятия используются {дата_занятия}, {прежнее_время}, {новая_дата} и {новое_время}.</p>
+  <p class="small muted">{изменение_срока} — изменение относительно последней сообщённой даты. {справка_о_болезни} — запрос справки при оформленной заморозке. {срок_абонемента} — срок действия с учётом договорённости и фактического возвращения. {период_отсутствия} — пояснение к продлению при согласованном отсутствии. {условия_оплаты} — период, ожидание первого посещения, автоактивация или согласованное отсутствие; {период_ожидания} — период нового неоплаченного абонемента, если известен; {даты_долга} — даты неоплаченных посещений. Для переноса занятия используются {дата_занятия}, {прежнее_время}, {новая_дата} и {новое_время}.</p>
   <p class="small muted">Для разовых до отъезда используются {период_разовых}, {количество_разовых}, {даты_разовых}, {сумма_разовых} и {срок_оплаты_разовых}.</p>
   ${S.templates.map((t, i) => `<fieldset><legend>${h(t.title)}</legend><input type="text" data-change="tpl" data-i="${i}" data-k="title" value="${h(t.title)}" style="margin-bottom:6px"><textarea data-change="tpl" data-i="${i}" data-k="text">${h(t.text)}</textarea><button class="btn sm danger" data-act="tpl-del" data-i="${i}" style="margin-top:6px">Удалить шаблон</button></fieldset>`).join('')}
   <button class="btn" data-act="tpl-add">Добавить шаблон</button></details>`;
@@ -11162,7 +11172,7 @@ async function exportData(newDir) {
 }
 /* 24.10.2026: «Поделиться копией» — системное меню телефона (Яндекс Диск, Telegram, почта…). Android отправляет только «простые» типы файлов,
    поэтому там копия уходит как «…json.txt» — внутри тот же JSON, программа её загружает так же */
-const APP_VER = '06.12.2026 (v263)';   // показывается в «Данные» и на экране PIN — чтобы видеть, обновилась ли программа
+const APP_VER = '07.12.2026 (v264)';   // показывается в «Данные» и на экране PIN — чтобы видеть, обновилась ли программа
 function canShareFiles() { try { return !!(navigator.share && navigator.canShare && navigator.canShare({ files: [new File(['{}'], 'x.txt', { type: 'text/plain' })] })); } catch (e) { return false; } }
 async function shareCopy() {
   const json = await exportPayload(), name = copyName(false), android = /Android/i.test(navigator.userAgent);
