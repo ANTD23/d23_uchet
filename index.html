@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="ru"><head><meta charset="utf-8">
-<meta name="d23-release" content="268">
+<meta name="d23-release" content="269">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="theme-color" content="#1C1F23">
 <meta name="color-scheme" content="light dark">
@@ -348,15 +348,17 @@ ul.plan > .pl:first-child{border-top:0} .pl.t-bad{border-left-color:var(--bad-fi
 .person-head{display:flex;gap:18px;align-items:center;flex-wrap:wrap}
 .kv{display:grid;grid-template-columns:max-content 1fr;gap:6px 16px;font-size:1rem}
 .kv dt{color:var(--ink-2)} .kv dd{margin:0;min-width:0;overflow-wrap:anywhere} .psum .kv dd{font-weight:600;color:var(--ink)} .psum .kv dt{font-weight:500}
-.psum .kv > div{display:contents}
-.psum .kv > .psum-next::before{content:"";grid-column:1/-1;margin-block:5px 3px;border-block-start:1px solid var(--line)}
-.psum .kv > .psum-next > dt{color:var(--ink);font-weight:700}
+.psum .kv{column-gap:0}
+.psum .kv > dt{padding-inline-end:16px}
+.psum .kv > .psum-next{margin-block-start:10px;padding-block-start:10px;border-block-start:2px solid var(--ink-3)}
+.psum .kv > dt.psum-next{color:var(--ink);font-weight:700}
 @media(max-width:600px){
   .kv{grid-template-columns:1fr;gap:0}
   .kv dt{font-size:.875rem;margin-top:10px}
-  .kv > dt:first-child,.psum .kv > div:first-child > dt{margin-top:0}
-  .psum .kv > .psum-next::before{margin-block:12px 8px}
-  .psum .kv > .psum-next > dt{margin-top:0}
+  .kv dt:first-child{margin-top:0}
+  .psum .kv > dt{padding-inline-end:0}
+  .psum .kv > dt.psum-next{margin-block-start:18px;padding-block-start:12px}
+  .psum .kv > dd.psum-next{margin-block-start:0;padding-block-start:0;border-block-start:0}
 }
 .card.sec .sec-head{cursor:pointer;user-select:none;min-height:var(--tap)}
 .card.sec .sec-head h2::after,.card.sec > h2.sec-head::after{content:'';display:inline-block;width:8px;height:8px;margin-left:10px;border-right:2px solid var(--ink-3);border-bottom:2px solid var(--ink-3);transform:translateY(-3px) rotate(45deg);transition:transform var(--dur)}
@@ -7445,7 +7447,10 @@ function personSummary(a, c, freezes) {
     else { const miss = docsMissing(a, c); if (miss.length) L.push(['Не хватает', miss.join(', ')]); }
   }
   if (!L.length) return '';
-  return `<div class="card sec-keep psum" style="padding-top:12px;padding-bottom:12px"><dl class="kv">${L.map(([k, v, cls]) => `<div${cls ? ` class="${cls}"` : ''}><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl></div>`;
+  return `<div class="card sec-keep psum" style="padding-top:12px;padding-bottom:12px"><dl class="kv">${L.map(([k, v, cls]) => {
+    const attr = cls ? ` class="${cls}"` : '';
+    return `<dt${attr}>${k}</dt><dd${attr}>${v}</dd>`;
+  }).join('')}</dl></div>`;
 }
 /* 23.10.2026: длинные пояснения (серый текст) свёрнуты в «ⓘ Пояснение»; абзацы с данными (class="keep") и окна — не сворачиваются */
 function foldHints() {
@@ -11263,7 +11268,7 @@ async function exportData(newDir) {
 }
 /* 24.10.2026: «Поделиться копией» — системное меню телефона (Яндекс Диск, Telegram, почта…). Android отправляет только «простые» типы файлов,
    поэтому там копия уходит как «…json.txt» — внутри тот же JSON, программа её загружает так же */
-const APP_VER = '07.12.2026 (v268)';   // показывается в «Данные» и на экране PIN — чтобы видеть, обновилась ли программа
+const APP_VER = '08.12.2026 (v269)';   // показывается в «Данные» и на экране PIN — чтобы видеть, обновилась ли программа
 function canShareFiles() { try { return !!(navigator.share && navigator.canShare && navigator.canShare({ files: [new File(['{}'], 'x.txt', { type: 'text/plain' })] })); } catch (e) { return false; } }
 async function shareCopy() {
   const json = await exportPayload(), name = copyName(false), android = /Android/i.test(navigator.userAgent);
