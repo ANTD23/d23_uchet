@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="ru"><head><meta charset="utf-8">
-<meta name="d23-release" content="264">
+<meta name="d23-release" content="265">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="theme-color" content="#1C1F23">
 <meta name="color-scheme" content="light dark">
@@ -2208,6 +2208,7 @@ function periodChangeText(p, sc, endDate) {
   lines.push('Новая дата окончания абонемента — ' + endDate + '.', '(Прежняя дата окончания — ' + D.ru(last.end) + ')');
   return lines.join('\n');
 }
+const PAYMENT_RECEIPT_TITLE = 'Оплата получена';
 const PAYMENT_RECEIPT_TEXT = "Здравствуйте.\n{фи}.\nОплата получена. Количество занятий — {занятий}.\n{условия_оплаты}";
 function fillTemplate(text, ix, a, extra = {}, subId = null) {
   const c = ix.athCalc.get(a.id) || {};
@@ -4391,7 +4392,7 @@ const REVIEWED_MESSAGE_TEMPLATES = [
     "text": "Здравствуйте.\n{фи}\n{ожидание_оплаты}"
   },
   {
-    "title": "Оплата получена",
+    "title": PAYMENT_RECEIPT_TITLE,
     "text": PAYMENT_RECEIPT_TEXT
   },
   {
@@ -4722,6 +4723,7 @@ function normalize(d) {
     const seen = new Set(); a.transfers = a.transfers.filter(t => { const k = t.date + '|' + t.from + '|' + t.to; if (seen.has(k)) return false; seen.add(k); return true; }); }
   if (!d.settings.briefFrom) d.settings.briefFrom = D.today(d.settings.clubTimeZone);
   if (!d.settings.notifyFrom) d.settings.notifyFrom = D.today(d.settings.clubTimeZone);
+  if (!d.settings.paymentReceiptFrom) d.settings.paymentReceiptFrom = D.max('2026-12-07', D.add(D.today(d.settings.clubTimeZone), -7));
   if ((d.settings.tplVersion || 1) === 5) {
     const have = new Set((d.settings.templates || []).map(t => t.title));
     d.settings.templates = [...(d.settings.templates || []), ...NEW_TEMPLATES_6.filter(o => !have.has(o.title)).map(o => ({ ...o }))];
@@ -5692,6 +5694,12 @@ function extNote(r) {                              // 25.10.2026: «увелич
 }
 function attentionCalc() {
   const out = [], t = ix.today;
+  for (const p of db.subs) {
+    const a = ix.ath.get(p.athleteId);
+    if (!a || a.status === 'ушёл' || !receiptPending(p)) continue;
+    out.push({ tone: 'warn', a, sub: p.id, tpl: PAYMENT_RECEIPT_TITLE, receipt: true, akey: a.id + '|receipt|' + p.id,
+      text: `${shortName(a)}: отправить подтверждение оплаты от ${D.ru(p.payDate)} · ${p.count} ${plural(p.count, 'занятие', 'занятия', 'занятий')}` });
+  }
   for (const a of db.athletes) {
     if (a.status === 'приостановил') {          // 21.10.2026: долг остаётся и на перерыве — напоминание на «Сегодня»
       const c = ix.athCalc.get(a.id), dd = (c && c.debtDates) || [], ow = owedAll(a.id);
@@ -5999,7 +6007,7 @@ function attnItem(x, compact) {
     x.paid ? B('sub-paid', 'Оплата', ` data-id="${x.paid}"`) : '',   // 23.10.2026: оплата клиента — везде «Оплата»
     x.unpaid ? B('sub-new', 'Оплата', ` data-id="${aid}"`) : '',
     x.debtOff ? B('debt-off', 'Списать долг', ` data-id="${x.debtOff}"`) : '',
-    x.tpl && aid ? `<button class="btn sm" data-act="msg" data-id="${aid}" data-tpl="${h(x.tpl)}"${x.sub ? ` data-sub="${x.sub}"` : ''} data-key="${h(attnKey(x))}" data-extra='${h(JSON.stringify(x.extra || {}))}'>Написать</button>` : '',
+    x.tpl && aid ? `<button class="btn sm" data-act="msg" data-id="${aid}" data-tpl="${h(x.tpl)}"${x.sub ? ` data-sub="${x.sub}"` : ''}${x.receipt ? '' : ` data-key="${h(attnKey(x))}"`} data-extra='${h(JSON.stringify(x.extra || {}))}'>Написать</button>` : '',
     x.freeze ? B('freeze-edit', 'Открыть заморозку', ` data-id="${x.freeze}"`) : '',
     x.nocert ? B('freeze-nocert', 'Справки не будет', ` data-id="${x.nocert}"`) : '',
     x.act === 'freeze-new' ? B('freeze-new', 'Оформить заморозку', ` data-id="${aid}"`) : '',
@@ -6021,7 +6029,7 @@ function attnItem(x, compact) {
   ];
   const visitDates = attnVisitDates(x.visitDetails);
   const undo = x.noticeType ? notifyUndoButton(x.sub, x.noticeType) : '';
-  const done = x.endSent ? '' : x.taskRef ? `<button class="done-cb" data-act="attn-done" data-key="${h(attnKey(x))}" aria-label="Задача выполнена" title="Выполнено — отметить задачу">✓</button>`
+  const done = x.endSent || x.receipt ? '' : x.taskRef ? `<button class="done-cb" data-act="attn-done" data-key="${h(attnKey(x))}" aria-label="Задача выполнена" title="Выполнено — отметить задачу">✓</button>`
     : `<button class="done-cb" data-act="attn-done" data-key="${h(attnKey(x))}" aria-label="Сделано — убрать из списка" title="Сделано — убрать из списка, пока ситуация не изменится">✓</button>`;
   const ph = c.contact ? `<span class="ph">${telLink(c.contact)}${c.contactWho && c.contactWho !== 'сам' ? ' · ' + h(c.contactWho) : ''}</span>` : '';
   const fr = attnFresh(x);
@@ -6126,6 +6134,7 @@ function dayPlan() {
   const place = it => { const x = it.x;
     if (x.recur) { it.done = false; P.money.push(it); return; }   // аренда: напоминать каждый день, пока не внесён расход
     if (x.money || (!x.a && /^#money/.test(x.go || ''))) { P.money.push(it); return; }
+    if (x.receipt) { P.write.push(it); return; }
     if (x.tone === 'muted') { P.later.push(it); return; }
     const g = trainG(x.a);
     if (g) toTrain(g, it); else if (x.a && x.tpl) P.write.push(it); else P.todo.push(it);
@@ -6205,12 +6214,13 @@ function planRow(it) {
   const fresh = it.fresh && !it.done;
   const cb = rc ? `<button class="pl-cb" data-act="op-new" data-kind="out" data-cat="${h(rc.cat)}" data-rec="${h(rc.rec)}" data-period="${rc.ym}" data-amount="${rc.amt}" title="Оплачено — внести расход"></button>`
     : it.chk ? (it.done ? '<span class="pl-cb on">✓</span>' : `<button class="pl-cb" data-act="check-mark" data-src="${h(it.chk.src)}" data-id="${h(it.chk.id)}" title="Чек выбит"></button>`)
+    : x.receipt ? '<span class="pl-cb" aria-hidden="true"></span>'
     : it.logged ? '<span class="pl-cb on" title="Сделано">✓</span>'
     : `<button class="pl-cb${it.done ? ' on' : ''}" data-act="plan-done" data-key="${h(it.key)}" title="${it.done ? 'Вернуть' : 'Сделано'}">${it.done ? '✓' : ''}</button>`;
   const tpl = !it.done && (it.tpl || x.tpl), aid = it.a && it.a.id;
   const btns = actsHTML([
     x.taskRef ? `<button class="btn sm" data-act="task-open" data-id="${h(x.taskRef.id)}" data-key="${h(x.taskRef.key)}">Открыть задачу</button>` : '',
-    tpl && aid ? `<button class="btn sm" data-act="msg" data-id="${h(aid)}" data-tpl="${h(tpl)}"${x.sub ? ` data-sub="${h(x.sub)}"` : ''} data-key="${h(it.key)}" data-extra='${h(JSON.stringify(x.extra || {}))}'>Написать</button>` : '',
+    tpl && aid ? `<button class="btn sm" data-act="msg" data-id="${h(aid)}" data-tpl="${h(tpl)}"${x.sub ? ` data-sub="${h(x.sub)}"` : ''}${x.receipt ? '' : ` data-key="${h(it.key)}"`} data-extra='${h(JSON.stringify(x.extra || {}))}'>Написать</button>` : '',
     x.paid ? `<button class="btn sm" data-act="sub-paid" data-id="${h(x.paid)}">Оплата</button>` : '',
     x.unpaid && aid ? `<button class="btn sm" data-act="sub-new" data-id="${h(aid)}">Оплата</button>` : '',
     x.ret ? `<button class="btn sm" data-act="pause-return" data-id="${h(x.ret)}">Вернулся</button>` : '',
@@ -7401,6 +7411,10 @@ function personSummary(a, c, freezes) {
     }
     if (c.nextSub) { const nr = ix.subCalc.get(c.nextSub.id); L.push(['Следующий', 'оплачен' + (nr && nr.first ? ', с ' + D.ru(nr.first) : '')]); }
   } else L.push(['Абонемент', a.noSub ? 'без абонемента' : a.payPerVisit ? 'оплата разово' : '<span class="muted">нет</span>']);
+  for (const p of new Set([c.nextSub, c.sub])) {
+    const status = paymentReceiptStatus(p);
+    if (status) L.push(['Оплата от ' + D.ru(p.payDate), status]);
+  }
   if ((c.debtDates || []).length && !c.pendingSub) L.push(['Не оплачено', '<b style="color:var(--bad)">' + c.debtDates.map(d => D.short(d)).join(', ') + '</b>']);
   for (const f of freezes) { const fc = calcFreeze(ix, f);
     if (fc.certAsk) L.push(['Заморозка', `<b style="color:var(--bad)">спросить справку на занятии ${D.ru(fc.askBy)}</b>`]);
@@ -8051,11 +8065,17 @@ function openSub(id, athleteId, recordPayment = false) {
       const t = tgt || { id: uid('p') };
       if (+fd.bonus < 0 || (fd.bonus !== '' && fd.bonus != null && !Number.isInteger(+fd.bonus))) { notice('Добавить занятий — целое число не меньше 0'); return false; }
       if (+fd.bonus > 0 && !String(fd.bonusNote || '').trim()) { notice('Укажите причину продления — она будет видна в карточке и в истории изменений.'); return false; }
-      const wasPend = !!(tgt && tgt.pending);
+      const wasPend = !!(tgt && tgt.pending), hadPaidSubscription = isPaymentReceiptSub(t);
       const changedAbsence = fd.awayFrom && (fd.awayFrom !== tgt?.absence?.from || fd.awayTo !== tgt?.absence?.to);
       Object.assign(t, { athleteId: fd.athleteId, payDate: fd.pending ? '' : fd.payDate, start: fd.start, count: +fd.count || 0, bonus: +fd.bonus > 0 ? +fd.bonus : '', bonusNote: +fd.bonus > 0 ? String(fd.bonusNote || '').trim() : '', bonusFrom: +fd.bonus > 0 ? (v.bonusFrom || '') : '', amount: +fd.amount || 0, refundPrice: +fd.refundPrice > 0 ? +fd.refundPrice : '', onlyGroup: fd.onlyGroup, note: fd.note.trim(), pending: !!fd.pending, acc: fd.acc || '' });
       if (fd.awayFrom) t.absence = { from: fd.awayFrom, to: fd.awayTo }; else delete t.absence;
       if (planned || +t.count > 1 && !t.pending) t.pkg = !!fd.pkg; else delete t.pkg;   // 21.10.2026: пакет разовых — явной отметкой
+      if (isPaymentReceiptSub(t)) {
+        if (!hadPaidSubscription) t.receiptDue = true;
+      } else {
+        delete t.receiptDue;
+        if (t.notified?.receipt) { t.notified = { ...t.notified }; delete t.notified.receipt; }
+      }
       if (wasPend && !fd.pending && t.notified && t.notified.end) { t.notified = { ...t.notified }; delete t.notified.end; }   /* №30-Б: оплата «ждём оплату» через форму */
       if (t.pending || 'paymentMethod' in fd) setPaymentMethod(t, t.pending ? '' : fd.paymentMethod);
       if (FN.orgs) t.payer = fd.payer || '';
@@ -8065,7 +8085,7 @@ function openSub(id, athleteId, recordPayment = false) {
       // Введённая оплата остаётся в памяти для кнопки «Повторить».
       if (!await persist(p ? 'Абонемент сохранён' : t.pending ? 'Записан абонемент «ждём оплату»' : tgt ? 'Оплата записана — «ждём оплату» оплачен' : 'Оплата записана')) return;
       const term = () => { const rr = ix.subCalc.get(t.id); if (!rr) return ''; if (t.visitPlan) return 'по согласованным датам · ' + visitPlanWords(t, ix.today).даты_разовых; if (rr.pkg) return 'пакет разовых, без срока: использовано ' + Math.max(0, subTotal(t) - rr.remaining) + ' из ' + subTotal(t); return rr.notActive ? 'не активирован — начнётся с первого посещения' + (rr.autoDate ? ', не позднее ' + D.ru(rr.autoDate) : '') : (rr.first ? 'действует с ' + D.ru(rr.first) : '') + (rr.end ? ' по ' + D.ru(rr.end) : ''); };
-      if ((!p || wasPend || changedAbsence) && !t.pending && (t.count > 1 || planned)) setTimeout(() => { const rr = ix.subCalc.get(t.id); openMsg(t.athleteId, planned ? VISIT_PLAN_PAID.title : t.absence && rr?.earlyReturn ? 'Срок после досрочного возвращения' : rr?.pkg ? 'Пакет разовых оплачен' : 'Оплата получена', {}, t.id);
+      if ((!p || wasPend || changedAbsence) && !t.pending && (t.count > 1 || planned)) setTimeout(() => { const rr = ix.subCalc.get(t.id); openMsg(t.athleteId, planned ? VISIT_PLAN_PAID.title : t.absence && rr?.earlyReturn ? 'Срок после досрочного возвращения' : rr?.pkg ? 'Пакет разовых оплачен' : PAYMENT_RECEIPT_TITLE, {}, t.id);
         const bx = document.querySelector('#dlg .dlg-b'); if (bx) bx.insertAdjacentHTML('afterbegin', `<div class="pay-res"><b>✓ Оплата записана: ${t.count} ${plural(t.count, 'занятие', 'занятия', 'занятий')}</b><span>${h(term())}</span></div>`); }, 50);
       else if (!p && !t.pending) { const ts = document.querySelector('.toast'); if (ts && ts.firstChild && ts.firstChild.nodeType === 3 && term()) ts.firstChild.nodeValue = 'Оплата записана · ' + term(); }
     },
@@ -8180,13 +8200,50 @@ function openAward(id, athleteId) {
 /* ---------- СООБЩЕНИЯ ---------- */
 let msgAttnKey = '';
 /* какие шаблоны что означают: «end» — предупреждение об окончании, «period» — сообщён срок действия */
-const NOTIFY_TPL = { 'Абонемент активирован': 'period', 'Оплата получена': 'period', 'Абонемент заканчивается': 'end', 'Абонемент закончился': 'finished', 'Осталось одно занятие': 'end', 'Осталось одно занятие (официально)': 'end', 'Абонемент использован': 'finished',
+const NOTIFY_TPL = { 'Абонемент активирован': 'period', 'Абонемент заканчивается': 'end', 'Абонемент закончился': 'finished', 'Осталось одно занятие': 'end', 'Осталось одно занятие (официально)': 'end', 'Абонемент использован': 'finished',
   [HOLIDAY_PERIOD_TEMPLATE.title]: 'period',
   'Оплата с периодом отсутствия': 'period', 'Срок после досрочного возвращения': 'period',
   'Новый абонемент оплачен': 'period', 'Абонемент продлён': 'period', 'Оплата принята': 'period',
   'Пакет разовых заканчивается': 'end', 'Пакет разовых использован': 'finished', 'Новый абонемент — ждём оплату': 'end' };   // пакет разовых: срока нет — только «об окончании»
-const NOTIFY_TXT = { visitPlan: 'Отметить, что расчёт отправлен', finished: 'Отметить в карточке: об окончании сообщено', end: 'Отметить в карточке: предупреждён об окончании абонемента', period: 'Отметить в карточке: срок действия абонемента сообщён' };
+const NOTIFY_TXT = { receipt: 'Сохранить отметку о подтверждении оплаты', visitPlan: 'Отметить, что расчёт отправлен', finished: 'Отметить в карточке: об окончании сообщено', end: 'Отметить в карточке: предупреждён об окончании абонемента', period: 'Отметить в карточке: срок действия абонемента сообщён' };
 let msgCtx = null;
+function isPaymentReceiptSub(p) {
+  return !!(p?.payDate && !p.pending && +p.amount > 0 && +p.count > 1 && !p.visitPlan && !p.visitSession && !isPkg(ix, p));
+}
+function receiptPending(p) {
+  return isPaymentReceiptSub(p) && p.payDate <= ix.today && !ix.subCalc.get(p.id)?.terminated &&
+    !p.notified?.receipt && (p.receiptDue || p.payDate >= db.settings.paymentReceiptFrom);
+}
+function paymentReceiptStatus(p) {
+  const sent = p?.notified?.receipt;
+  if (!sent && !receiptPending(p)) return '';
+  const action = sent ? 'Снять отметку' : 'Уже отправил';
+  return `<span class="chip ${sent ? 'ok' : 'warn'}">${sent ? 'Подтверждение оплаты отправлено ' + D.ru(sent.at) : 'Подтверждение оплаты не отмечено'}</span> <button class="btn sm ghost no-print" data-act="receipt-mark" data-sub="${h(p.id)}" data-sent="${sent ? '0' : '1'}">${action}</button>`;
+}
+async function savePaymentReceipt(p, sent, text = '') {
+  if (!isPaymentReceiptSub(p) || p.payDate > ix.today) return null;
+  const previous = p.notified, holiday = p.holidayPeriod;
+  if (sent) {
+    p.notified = { ...previous, receipt: { at: previous?.receipt?.at || ix.today } };
+    const r = ix.subCalc.get(p.id);
+    if (r?.first && r.end && !r.notActive && text.includes(D.ru(r.first)) && text.includes(D.ru(r.end))) {
+      const period = notifyState(p, 'period');
+      if (!period || period.stale) markNotified(p, 'period');
+    }
+  } else {
+    if (!previous?.receipt) return null;
+    p.notified = { ...previous }; delete p.notified.receipt;
+  }
+  const change = p.notified;
+  render.keepScroll = true;
+  const ok = await persist();
+  if (!ok && p.notified === change) {
+    if (previous) p.notified = previous; else delete p.notified;
+    if (holiday) p.holidayPeriod = holiday;
+    render.ixKey = null; render();
+  }
+  return ok;
+}
 function notifySub(aid, type, subId) {            // к какому абонементу относится сообщение
   const c = ix.athCalc.get(aid); if (!c) return null;
   if (type === 'visitPlan') return db.subs.find(p => p.id === subId && p.athleteId === aid && p.pending && p.visitPlan) || null;
@@ -8266,6 +8323,8 @@ function notifyBadges(p, r) {
   if (r && p.pending && !r.terminated) { const e = notifyState(p, 'end'); return e ? `<div class="nb"><span class="chip ok" title="Сообщение об оплате отправлено ${D.ru(e.at)}">✉ ${D.short(e.at)}</span></div>` : ''; }   // №30-А
   if (!r || p.pending || r.terminated || (+p.count || 0) <= 1) return '';
   const c = ix.athCalc.get(p.athleteId) || {}, cur = c.sub === p, next = c.nextSub === p, q = notifyState(p, 'period'), e = notifyState(p, 'end'), b = [];
+  const receipt = paymentReceiptStatus(p);
+  if (receipt) b.push(receipt);
   if (q) b.push(`<span class="chip ${q.stale ? 'warn' : 'ok'}" title="${q.stale ? 'Срок сообщён ' + D.ru(q.at) + ', потом изменился — теперь до ' + D.ru(q.now) + '. Сообщите новый срок' : 'Срок действия сообщён ' + D.ru(q.at)}">📅 ${q.stale ? 'срок изменился' : D.short(q.at)}</span>`);
   else if ((cur || next) && r.first && !r.notActive && !r.pkg && r.first >= (db.settings.notifyFrom || '9999')) b.push('<span class="chip bad" title="Срок действия абонемента ещё не сообщён">📅 не сообщён</span>');   // у пакета срока нет
   if (r.remaining <= 0 && r.remaining != null && !c.nextSub && !c.pendingSub && cur) {
@@ -8280,9 +8339,9 @@ function mobileUA() { return /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.u
 function visitPlanReminder(title) { return title === VISIT_PLAN_TEMPLATE.title || title === VISIT_PLAN_UPDATE.title; }
 function messageMarkType(title) {
   if (visitPlanReminder(title)) return notifySub(msgCtx.aid, 'visitPlan', msgCtx.subId) ? 'visitPlan' : null;
-  if (title === 'Оплата получена') {
-    const p = notifySub(msgCtx.aid, 'period', msgCtx.subId), r = p && ix.subCalc.get(p.id);
-    if (!r?.first || !r.end || r.notActive || r.pkg) return null;
+  if (title === PAYMENT_RECEIPT_TITLE) {
+    const p = notifySub(msgCtx.aid, 'receipt', msgCtx.subId);
+    return isPaymentReceiptSub(p) && p.payDate <= ix.today ? 'receipt' : null;
   }
   return NOTIFY_TPL[title];
 }
@@ -8300,6 +8359,10 @@ async function msgSent() {                         // отметка отпра�
   const ctx = msgCtx;
   const rc = $('#msg-rec'), tp = $('#msg-tpl');
   const template = ctx?.templates[+tp?.value];
+  if (template?.title === PAYMENT_RECEIPT_TITLE) {
+    const p = notifySub(ctx.aid, 'receipt', ctx.subId);
+    return rc?.checked ? savePaymentReceipt(p, true, $('#msg-text').value) : null;
+  }
   if (rc?.checked && template) {
     const type = messageMarkType(template.title), p = type && notifySub(ctx.aid, type, ctx.subId);
     const previous = p && notifyState(p, type);
@@ -8324,7 +8387,7 @@ function openMsg(aid, tplTitle, extra = {}, subId = null, attnK = '') {
   const idx = T.findIndex(t => t.title === tplTitle);
   const phone = cleanPhone(c.contact);
   const subject = title => subId || (title === 'Новый абонемент — ждём оплату' ? c.pendingSub?.id :
-    title === 'Оплата получена' ? (c.nextSub || c.sub)?.id : c.sub?.id);
+    title === PAYMENT_RECEIPT_TITLE ? (c.nextSub || c.sub)?.id : c.sub?.id);
   const debts = owedAll(aid).dates.filter(date => perVisitOn(a, date) || c.sub?.count === 1);
   const misses = [...new Set((ix.subsByAth.get(aid) || []).flatMap(p => ix.subCalc.get(p.id)?.chargedMisses || []))].sort();
   const dateOptions = text => text?.includes('{дата_разового_долга}') ? debts :
@@ -8347,12 +8410,13 @@ function openMsg(aid, tplTitle, extra = {}, subId = null, attnK = '') {
   <label class="row small" id="msg-rec-l" style="gap:8px;margin-top:8px"><input type="checkbox" id="msg-rec" checked style="width:20px;height:20px"> <span id="msg-rec-t"></span></label>
   ${attnK && !visitPlanReminder(tplTitle) ? '<label class="row small" style="gap:8px;margin-top:8px"><input type="checkbox" id="msg-done" checked style="width:20px;height:20px"> При нажатии «Отправлено» закрыть задачу в «Требует внимания»</label>' : ''}
   ${tplTitle === VISIT_PLAN_UPDATE.title && subId ? `<button type="button" class="btn" data-act="sub-paid" data-id="${h(subId)}">Внести оплату с учётом изменений</button>` : ''}
+  <p id="msg-receipt-help" class="small muted" hidden>После отправки в MAX или SMS вернитесь сюда и нажмите «Отправлено». Отметка появится в карточке спортсмена.</p>
   <p class="small muted">Переписку сохраняйте — она подтверждает, что клиент уведомлён. Шаблоны меняются в настройках.</p>`;
   modal('Сообщение', body);
   const upd = () => { const t = $('#msg-text').value, e = encodeURIComponent(t), set = (id, u) => { const x = $(id); if (x) { if (messageProblem(t)) x.removeAttribute('href'); else x.href = u; } };   // 28.10.2026: MAX, Telegram, WhatsApp — текст уже вставлен
     $('#msg-problem').textContent = messageProblem(t);
     set('#msg-sms', 'sms:+7' + phone + '?body=' + e); set('#msg-max', 'https://max.ru/:share?text=' + e); };   // Telegram и WhatsApp — нет: серверы за рубежом, а Политика (п. 7.4) трансграничную передачу исключает
-  const recUpd = () => { const tt = T[+$('#msg-tpl').value], ty = tt && messageMarkType(tt.title); $('#msg-rec-l').style.display = ty ? '' : 'none'; if (ty) $('#msg-rec-t').textContent = (tt.title === 'Новый абонемент — ждём оплату' ? 'Отметить в карточке: сообщение о новом сроке и об оплате отправлено' : NOTIFY_TXT[ty]) + ''; };
+  const recUpd = () => { const tt = T[+$('#msg-tpl').value], ty = tt && messageMarkType(tt.title); $('#msg-receipt-help').hidden = ty !== 'receipt'; $('#msg-rec-l').style.display = ty ? '' : 'none'; if (ty) $('#msg-rec-t').textContent = (tt.title === 'Новый абонемент — ждём оплату' ? 'Отметить в карточке: сообщение о новом сроке и об оплате отправлено' : NOTIFY_TXT[ty]) + ''; };
   const drawLesson = () => {
     const dates = dateOptions(T[+$('#msg-tpl').value]?.text);
     $('#msg-lesson-field').style.display = dates ? '' : 'none';
@@ -11172,7 +11236,7 @@ async function exportData(newDir) {
 }
 /* 24.10.2026: «Поделиться копией» — системное меню телефона (Яндекс Диск, Telegram, почта…). Android отправляет только «простые» типы файлов,
    поэтому там копия уходит как «…json.txt» — внутри тот же JSON, программа её загружает так же */
-const APP_VER = '07.12.2026 (v264)';   // показывается в «Данные» и на экране PIN — чтобы видеть, обновилась ли программа
+const APP_VER = '07.12.2026 (v265)';   // показывается в «Данные» и на экране PIN — чтобы видеть, обновилась ли программа
 function canShareFiles() { try { return !!(navigator.share && navigator.canShare && navigator.canShare({ files: [new File(['{}'], 'x.txt', { type: 'text/plain' })] })); } catch (e) { return false; } }
 async function shareCopy() {
   const json = await exportPayload(), name = copyName(false), android = /Android/i.test(navigator.userAgent);
@@ -12866,6 +12930,16 @@ const ACT = {
   'gsearch': () => openSearch(),
   'notify-mark': el => { const p = db.subs.find(x => x.id === el.dataset.sub); if (!p) return; markNotified(p, el.dataset.type);
     render.keepScroll = true; persist(el.dataset.type === 'finished' ? 'Отмечено: об окончании сообщено' : el.dataset.type === 'end' ? 'Отмечено: предупреждён об окончании' : 'Отмечено: срок действия сообщён'); },
+  'receipt-mark': async el => {
+    const p = db.subs.find(x => x.id === el.dataset.sub);
+    const sent = el.dataset.sent === '1';
+    el.disabled = true;
+    try {
+      const saved = await savePaymentReceipt(p, sent);
+      if (saved) toast(sent ? 'Подтверждение оплаты отмечено как отправленное' : 'Отметка о подтверждении оплаты снята');
+      if (saved === false) notice('Отметку не удалось сохранить. Повторите действие.');
+    } finally { el.disabled = false; }
+  },
   'notify-undo': el => {
     const p = db.subs.find(x => x.id === el.dataset.sub);
     if (p) undoEndNotice(p, el.dataset.type);
