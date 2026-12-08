@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="ru"><head><meta charset="utf-8">
-<meta name="d23-release" content="269">
+<meta name="d23-release" content="270">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="theme-color" content="#1C1F23">
 <meta name="color-scheme" content="light dark">
@@ -4877,6 +4877,7 @@ function normalize(d) {
     d.settings.normsVer = 3;
   }
   normFin(d); normExtra(d);
+  restoreReceiptsFromPeriodLog(d);
   return d;
 }
 /* База, снимки и параметры PIN фиксируются одной транзакцией. В localStorage
@@ -8227,8 +8228,29 @@ const NOTIFY_TPL = { 'Абонемент активирован': 'period', 'А�
   'Пакет разовых заканчивается': 'end', 'Пакет разовых использован': 'finished', 'Новый абонемент — ждём оплату': 'end' };   // пакет разовых: срока нет — только «об окончании»
 const NOTIFY_TXT = { receipt: 'Сохранить отметку о подтверждении оплаты', visitPlan: 'Отметить, что расчёт отправлен', finished: 'Отметить в карточке: об окончании сообщено', end: 'Отметить в карточке: предупреждён об окончании абонемента', period: 'Отметить в карточке: срок действия абонемента сообщён' };
 let msgCtx = null;
-function isPaymentReceiptSub(p) {
-  return !!(p?.payDate && !p.pending && +p.amount > 0 && +p.count > 1 && !p.visitPlan && !p.visitSession && !isPkg(ix, p));
+function isPaymentReceiptSub(p, index = ix) {
+  return !!(p?.payDate && !p.pending && +p.amount > 0 && +p.count > 1 && !p.visitPlan && !p.visitSession && !isPkg(index, p));
+}
+function recordPaymentReceipt(p, at) {
+  p.notified = { ...p.notified, receipt: { at: p.notified?.receipt?.at || at } };
+}
+function restoreReceiptsFromPeriodLog(d) {
+  if (d.settings.paymentReceiptPeriodMigrated) return;
+  d.settings.paymentReceiptPeriodMigrated = true;
+  const log = d.planLog;
+  if (!log?.d || !log.items) return;
+  const title = 'Абонемент активирован';
+  const template = d.settings.templates.find(t => t.title === title);
+  if (template?.text !== REVIEWED_MESSAGE_TEMPLATES.find(t => t.title === title).text) return;
+  const acknowledged = new Map(Object.values(log.items).filter(it => it?.tpl === title && it.sub).map(it => [it.sub, it.aid]));
+  const index = { db: d, ath: new Map(d.athletes.map(a => [a.id, a])) };
+  for (const p of d.subs) {
+    const period = p.notified?.period;
+    if (p.notified?.receipt || !period?.first || !period.end || period.at !== log.d ||
+        p.payDate > period.at || acknowledged.get(p.id) !== p.athleteId ||
+        !(p.receiptDue || p.payDate >= d.settings.paymentReceiptFrom) || !isPaymentReceiptSub(p, index)) continue;
+    recordPaymentReceipt(p, period.at);
+  }
 }
 function receiptPending(p) {
   return isPaymentReceiptSub(p) && p.payDate <= ix.today && !ix.subCalc.get(p.id)?.terminated &&
@@ -8246,7 +8268,7 @@ async function savePaymentReceipt(p, sent, text = '') {
   if (!isPaymentReceiptSub(p) || p.payDate > ix.today) return null;
   const previous = p.notified, holiday = p.holidayPeriod;
   if (sent) {
-    p.notified = { ...previous, receipt: { at: previous?.receipt?.at || ix.today } };
+    recordPaymentReceipt(p, ix.today);
     const r = ix.subCalc.get(p.id);
     if (r?.first && r.end && !r.notActive && text.includes(D.ru(r.first)) && text.includes(D.ru(r.end))) {
       const period = notifyState(p, 'period');
@@ -8395,11 +8417,19 @@ async function msgSent() {                         // отметка отпра�
     const p = notifySub(ctx.aid, 'receipt', ctx.subId);
     return rc?.checked ? savePaymentReceipt(p, true, $('#msg-text').value) : null;
   }
+  let receiptChange;
   if (rc?.checked && template) {
     const type = messageMarkType(template.title), p = type && notifySub(ctx.aid, type, ctx.subId);
     const previous = p && notifyState(p, type);
     if (p && (!previous || previous.at !== ix.today || previous.stale)) {
       markNotified(p, type); ctx.pending = true;
+    }
+    if (type === 'period' && receiptPending(p) &&
+        /(?:^|[.!\n])\s*(?:абонемент оплачен|оплата получена)[ \t]*(?:[.!]|\n|$)/iu.test($('#msg-text').value)) {
+      const previous = p.notified;
+      recordPaymentReceipt(p, ix.today);
+      receiptChange = { p, previous, changed: p.notified };
+      ctx.pending = true;
     }
   }
   const cb = $('#msg-done');
@@ -8408,7 +8438,12 @@ async function msgSent() {                         // отметка отпра�
   }
   if (!ctx?.pending) return null;
   render.keepScroll = true;
-  return persist();
+  const saved = await persist();
+  if (!saved && receiptChange && receiptChange.p.notified === receiptChange.changed) {
+    receiptChange.p.notified = receiptChange.previous;
+    render.ixKey = null; render();
+  }
+  return saved;
 }
 function openMsg(aid, tplTitle, extra = {}, subId = null, attnK = '') {
   msgAttnKey = attnK; msgCtx = { aid, subId };
@@ -11268,7 +11303,7 @@ async function exportData(newDir) {
 }
 /* 24.10.2026: «Поделиться копией» — системное меню телефона (Яндекс Диск, Telegram, почта…). Android отправляет только «простые» типы файлов,
    поэтому там копия уходит как «…json.txt» — внутри тот же JSON, программа её загружает так же */
-const APP_VER = '08.12.2026 (v269)';   // показывается в «Данные» и на экране PIN — чтобы видеть, обновилась ли программа
+const APP_VER = '08.12.2026 (v270)';   // показывается в «Данные» и на экране PIN — чтобы видеть, обновилась ли программа
 function canShareFiles() { try { return !!(navigator.share && navigator.canShare && navigator.canShare({ files: [new File(['{}'], 'x.txt', { type: 'text/plain' })] })); } catch (e) { return false; } }
 async function shareCopy() {
   const json = await exportPayload(), name = copyName(false), android = /Android/i.test(navigator.userAgent);
