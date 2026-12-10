@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="ru"><head><meta charset="utf-8">
-<meta name="d23-release" content="272">
+<meta name="d23-release" content="275">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="theme-color" content="#1C1F23">
 <meta name="color-scheme" content="light dark">
@@ -1104,7 +1104,9 @@ details.tdet[open] > summary::after{transform:rotate(-135deg)}
 .today-groups .today-group{min-height:var(--tap);justify-content:space-between;gap:6px 12px;padding:6px 12px;text-align:left;white-space:normal}
 .today-group > span:first-child{min-width:0;overflow-wrap:anywhere}
 .group-mark-status{display:grid;gap:2px;flex:0 1 auto;font-variant-numeric:tabular-nums;max-inline-size:54%;border-radius:var(--r-pill);background:var(--surface-2);color:var(--ink-2);font-size:.78rem;font-weight:650;line-height:1.2;padding:4px 8px;text-align:center}
-.group-mark-status small{font-size:.72rem;font-weight:550}
+.group-mark-status.counts{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:3px 8px;max-inline-size:68%;border-radius:var(--r-s);text-align:right}
+.group-mark-status.counts > span{white-space:nowrap}
+.group-mark-status.counts > .group-mark-finished{flex-basis:100%}
 .group-mark-status.need{background:var(--warn-bg);color:var(--warn)}
 .group-mark-status.complete{background:var(--ok-bg);color:var(--ok)}
 .today-groups .group-pick{min-height:var(--tap);padding:6px 12px;white-space:normal;color:var(--ink-2)}
@@ -6100,27 +6102,36 @@ function vToday() {
   const groupsBtns = [...new Set([...planned.map(g => g.name), ...todaySessions.map(s => s.group)])].flatMap(g => {
     const list = sessionsOn(ix, t, g);
     return (list.length ? list : [null]).map(s => {
-    const name = (g || 'Без группы') + (s && (s.time || list.length > 1) ? ' · ' + sessionLabel(s, list) : '');
-    const marks = Object.entries(s?.marks || {}).filter(([id, mark]) => mark && ix.ath.has(id));
-    let status = '', detail = '', tone = '', label = 'Открыть занятие группы «' + name + '»';
-    if (s?.cancelCharge) {
-      status = 'Отменено без продления';
-    } else if (marks.length && marks.every(([, mark]) => mark === 'о')) {
-      status = 'Занятие отменено';
-    } else if (s?.finished) {
-      status = 'Завершено'; tone = 'complete';
-    } else if (g !== 'Разово') {
-      const { total, missing } = sessionProgress(s || { group: g, date: t, marks: {} });
-      const remaining = missing.length, marked = marks.length;
-      const outstanding = remaining ? 'Осталось ' + remaining : total ? 'Все отмечены' : '';
-      status = marked ? 'Отмечено ' + marked : outstanding || 'Нет обязательных отметок';
-      detail = marked ? outstanding : '';
-      tone = remaining ? 'need' : marked ? 'complete' : '';
-    }
-    if (status) label += '. ' + status;
-    if (detail) label += '. ' + detail;
-    const badge = status ? `<span class="group-mark-status ${tone}"><span>${status}</span>${detail ? `<small>${detail}</small>` : ''}</span>` : '';
-    return `<button type="button" class="btn today-group" data-act="open-session" data-date="${t}" data-group="${h(g)}"${s ? ` data-sid="${h(s.id)}"` : ''} aria-label="${h(label)}"><span>${h(name)}</span>${badge}</button>`;
+      const name = (g || 'Без группы') + (s && (s.time || list.length > 1) ? ' · ' + sessionLabel(s, list) : '');
+      const marks = Object.entries(s?.marks || {}).filter(([id, mark]) => mark && ix.ath.has(id)).map(([, mark]) => mark);
+      const counts = [];
+      let status = '', tone = '';
+      if (s?.cancelCharge) {
+        status = 'Отменено без продления';
+      } else if (marks.length && marks.every(mark => mark === 'о')) {
+        status = 'Занятие отменено';
+      } else {
+        if (s?.finished) { status = 'Завершено'; tone = 'complete'; }
+        const present = marks.filter(mark => mark === '+').length;
+        if (g === 'Разово') {
+          if (present) { counts.push('Был ' + present); tone = 'complete'; }
+        } else {
+          const { missing } = sessionProgress(s || { group: g, date: t, marks: {} });
+          const remaining = missing.length;
+          if (marks.length) {
+            const absent = marks.filter(mark => mark === 'н').length;
+            const competing = marks.filter(mark => mark === 'с').length;
+            const sick = marks.filter(mark => mark === 'б').length;
+            counts.push('Был ' + present, 'Отсутствует ' + absent, 'Осталось ' + remaining);
+            if (sick) counts.push('Болеет ' + sick);
+            if (competing) counts.push('Соревнуются ' + competing);
+          } else if (!status) status = remaining ? 'Осталось ' + remaining : 'Нет обязательных отметок';
+          if (!s?.finished) tone = remaining ? 'need' : marks.length ? 'complete' : '';
+        }
+      }
+      const label = ['Открыть занятие группы «' + name + '»', status, ...counts].filter(Boolean).join('. ');
+      const badge = status || counts.length ? `<span class="group-mark-status ${tone}${counts.length ? ' counts' : ''}">${status ? `<span class="group-mark-finished">${status}</span>` : ''}${counts.map(text => `<span>${text}</span>`).join('')}</span>` : '';
+      return `<button type="button" class="btn today-group" data-act="open-session" data-date="${t}" data-group="${h(g)}"${s ? ` data-sid="${h(s.id)}"` : ''} aria-label="${h(label)}"><span>${h(name)}</span>${badge}</button>`;
     });
   }).join('');
   const doneMap = attnDoneMap();
@@ -11403,7 +11414,7 @@ async function exportData(newDir) {
 }
 /* 24.10.2026: «Поделиться копией» — системное меню телефона (Яндекс Диск, Telegram, почта…). Android отправляет только «простые» типы файлов,
    поэтому там копия уходит как «…json.txt» — внутри тот же JSON, программа её загружает так же */
-const APP_VER = '11.12.2026 (v272)';   // показывается в «Данные» и на экране PIN — чтобы видеть, обновилась ли программа
+const APP_VER = '11.12.2026 (v275)';   // показывается в «Данные» и на экране PIN — чтобы видеть, обновилась ли программа
 function canShareFiles() { try { return !!(navigator.share && navigator.canShare && navigator.canShare({ files: [new File(['{}'], 'x.txt', { type: 'text/plain' })] })); } catch (e) { return false; } }
 async function shareCopy() {
   const json = await exportPayload(), name = copyName(false), android = /Android/i.test(navigator.userAgent);
