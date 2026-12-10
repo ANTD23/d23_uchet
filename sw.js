@@ -1,5 +1,5 @@
 // Club D23. В кэше хранятся файлы программы. База открывается из хранилища браузера.
-const RELEASE = '275';
+const RELEASE = '276';
 const CACHE = 'd23-app-v' + RELEASE;
 const TRANSITION_CACHE = 'd23-transition';
 const ROOT = new URL('./', self.registration.scope).href;
@@ -27,7 +27,7 @@ async function checkPage(response) {
 
 async function installRelease() {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 8000);
+  const timer = setTimeout(() => controller.abort(), 30000);
   try {
     const [, index] = await Promise.all([ROOT, INDEX].map(url => download(url, controller.signal).then(checkPage)));
     const cache = await caches.open(CACHE);

@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="ru"><head><meta charset="utf-8">
-<meta name="d23-release" content="275">
+<meta name="d23-release" content="276">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="theme-color" content="#1C1F23">
 <meta name="color-scheme" content="light dark">
@@ -11414,7 +11414,7 @@ async function exportData(newDir) {
 }
 /* 24.10.2026: «Поделиться копией» — системное меню телефона (Яндекс Диск, Telegram, почта…). Android отправляет только «простые» типы файлов,
    поэтому там копия уходит как «…json.txt» — внутри тот же JSON, программа её загружает так же */
-const APP_VER = '11.12.2026 (v275)';   // показывается в «Данные» и на экране PIN — чтобы видеть, обновилась ли программа
+const APP_VER = '11.12.2026 (v276)';   // показывается в «Данные» и на экране PIN — чтобы видеть, обновилась ли программа
 function canShareFiles() { try { return !!(navigator.share && navigator.canShare && navigator.canShare({ files: [new File(['{}'], 'x.txt', { type: 'text/plain' })] })); } catch (e) { return false; } }
 async function shareCopy() {
   const json = await exportPayload(), name = copyName(false), android = /Android/i.test(navigator.userAgent);
@@ -14605,12 +14605,12 @@ function offCard() {
   const same = S.release === S.current;
   return `${settingsHeading('Работа без интернета')}
     <p>${S.ready ? (same ? `<b style="color:var(--ok)">✓ Готово.</b> Версия ${h(APP_VER)} сохранена на этом устройстве и откроется без интернета.`
-      : `<b>Версия v${h(S.release)} готова к открытию.</b> Завершите текущий ввод и обновите страницу, когда будет удобно.`)
+      : `<b>Версия v${h(S.release)} готова.</b> Она откроется при следующем запуске программы.`)
       : `<b style="color:var(--bad)">Не готово.</b> Откройте программу с интернетом и проверьте этот раздел снова.${S.err ? ' (' + h(S.err) + ')' : ''}`}</p>
     <p class="small muted">${S.app ? 'Открыта как приложение (значок на главном экране) — так и открывайте в поездке.' : 'Совет: установите программу значком на главный экран (меню браузера → «Добавить на главный экран» / «Установить приложение») и открывайте её этим значком — так она надёжнее работает без интернета.'} Перед поездкой загляните сюда: должно быть «✓ Готово» с текущей версией.</p>
     <button class="btn sm" data-act="off-check">Проверить ещё раз</button></details>`;
 }
-if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener && navigator.serviceWorker.addEventListener('controllerchange', () => { offState = null; if (route().v === 'data') rerender(); });
+if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('controllerchange', () => { offState = null; });
 function refreshClubDay() {
   if (document.hidden || !db || locked || !ix || savesPending || document.querySelector('dialog[open]') || ix.today === D.today()) return;
   render.keepScroll = true;
@@ -14676,10 +14676,20 @@ function d23WorkerInfo(worker = navigator.serviceWorker?.controller) {
   const status = app.querySelector('[role=status]');
   const retry = app.querySelector('button');
   retry.addEventListener('click', () => location.reload());
-  let finished = false;
+  let launched = false;
+  let reloading = false;
+  let opening = true;
+  let interacted = false;
+  let checking = false;
+  let lastCheck = -Infinity;
+  const listeners = new AbortController();
+  for (const event of ['pointerdown', 'keydown', 'input', 'submit']) {
+    document.addEventListener(event, e => { if (e.isTrusted) interacted = true; }, { capture: true, signal: listeners.signal });
+  }
 
   async function previousPage() {
     const active = service.controller;
+    const activeInfo = await d23WorkerInfo(active);
     const keys = await caches.keys();
     const names = keys.filter(name => /^d23-app-v[1-9]\d*$/.test(name) && +name.slice(9) < +release)
       .sort((a, b) => +b.slice(9) - +a.slice(9));
@@ -14691,11 +14701,17 @@ function d23WorkerInfo(worker = navigator.serviceWorker?.controller) {
         if (!response?.ok || response.redirected) continue;
         const html = await response.clone().text();
         const previous = +html.match(/const APP_VER = '[^']*\(v([1-9]\d*)\)'/)?.[1];
-        // Старые worker сохраняли ответ навигации поверх своего HTML. Берём только проверенную старую пару.
-        if (!(previous < +release) || html.slice(0, 2048).includes('name="d23-release"') ||
-            !html.includes('function buildIndex(') || !html.trimEnd().endsWith('</body></html>') ||
+        if (!(previous < +release) || !html.includes('function buildIndex(') || !html.trimEnd().endsWith('</body></html>') ||
             (name !== transitionCache && name !== 'd23-app-v' + previous)) continue;
-        if (finished || service.controller !== active) return '';
+        if (launched || reloading || service.controller !== active) return '';
+        const marker = html.slice(0, 2048);
+        if (marker.includes('name="d23-release"')) {
+          if (activeInfo?.cached && +activeInfo.release === previous &&
+              marker.includes('<meta name="d23-release" content="' + previous + '">') &&
+              html.includes('id="d23-app-code"')) return html;
+          continue;
+        }
+        // Legacy worker мог перезаписывать HTML ответом сети. Сохраняем проверенную прежнюю пару.
         const legacy = await caches.open('d23-app-v' + previous);
         const backup = await caches.open(transitionCache);
         await Promise.allSettled([backup.put(index, response.clone()),
@@ -14706,39 +14722,87 @@ function d23WorkerInfo(worker = navigator.serviceWorker?.controller) {
     return '';
   }
 
-  async function launchWhenReady() {
+  async function controllerInfo() {
     const worker = service.controller;
-    if (worker?.scriptURL !== workerURL) return;
+    if (worker?.scriptURL !== workerURL) return null;
     const info = await d23WorkerInfo(worker);
-    if (finished || service.controller !== worker || info?.release !== release || !info.cached) return;
-    finished = true;
-    service.removeEventListener('controllerchange', launchWhenReady);
-    launch();
+    return service.controller === worker && info?.cached ? info : null;
   }
-  const update = async () => {
-    const registration = await service.register(workerURL, { updateViaCache: 'none' });
-    if (!registration.installing && !registration.waiting && navigator.onLine) await registration.update();
+
+  async function applyReadyRelease() {
+    const info = await controllerInfo();
+    if (reloading || !info) return;
+    if (info.release === release && !launched && !opening) {
+      launched = true;
+      launch();
+    } else if (+info.release > +release && (!launched || (
+      !interacted && !document.hidden && document.querySelector('#pin-form input[name="pin"]:not(:disabled)')?.value === '' &&
+      !document.querySelector('dialog[open], #pin-form button:disabled')
+    ))) {
+      reloading = true;
+      location.reload();
+    }
+  }
+
+  async function checkForUpdate(force = false) {
+    if (checking || reloading || !navigator.onLine || (!force && performance.now() - lastCheck < 30000)) return;
+    checking = true;
+    lastCheck = performance.now();
+    try {
+      const registration = await service.getRegistration(root.href);
+      if (!registration || registration.active?.scriptURL !== workerURL || registration.updateViaCache !== 'none') {
+        if (!registration?.installing && !registration?.waiting) {
+          await service.register(workerURL, { updateViaCache: 'none' });
+        }
+      } else if (!registration.installing && !registration.waiting) {
+        await registration.update();
+      }
+    } catch {
+      // При временном сбое приложение продолжает работать из сохранённого комплекта.
+    } finally {
+      checking = false;
+    }
+  }
+
+  const resume = () => {
+    if (document.hidden) return;
+    void applyReadyRelease();
+    void checkForUpdate();
   };
-  service.addEventListener('controllerchange', launchWhenReady);
-  await launchWhenReady();
-  if (finished) { if (navigator.onLine) update().catch(() => {}); return; }
-  update().catch(() => {});
+  const options = { signal: listeners.signal };
+  service.addEventListener('controllerchange', () => { void applyReadyRelease(); }, options);
+  document.addEventListener('visibilitychange', resume, options);
+  window.addEventListener('focus', resume, options);
+  window.addEventListener('pageshow', e => { if (e.persisted) resume(); }, options);
+  window.addEventListener('online', () => { void checkForUpdate(true); }, options);
+  const updateTimer = setInterval(resume, 5 * 60 * 1000);
+  void checkForUpdate();
+
+  const current = await controllerInfo();
+  if (current?.release === release && navigator.onLine) {
+    // Короткое окно для обновления до открытия базы, затем показываем сохранённый выпуск.
+    await new Promise(resolve => setTimeout(resolve, 1200));
+  }
+  opening = false;
+  await applyReadyRelease();
+  if (launched || reloading) return;
 
   const old = await previousPage().catch(() => '');
-  if (finished) return;
+  if (launched || reloading) return;
   if (old) {
     // Даём уже загруженному новому worker время активироваться, пока рабочая база ещё закрыта.
     await new Promise(resolve => setTimeout(resolve, 700));
-    await launchWhenReady();
-    if (finished) return;
-    finished = true;
-    service.removeEventListener('controllerchange', launchWhenReady);
+    await applyReadyRelease();
+    if (launched || reloading) return;
+    // Снимаем обработчики до открытия предыдущего HTML в том же окне.
+    listeners.abort();
+    clearInterval(updateTimer);
     document.open();
     document.write(old);
     document.close();
   } else {
     setTimeout(() => {
-      if (finished) return;
+      if (launched || reloading) return;
       status.textContent = 'Обновление пока недоступно. Проверьте связь и попробуйте открыть программу снова.';
       retry.hidden = false;
     }, 8000);
