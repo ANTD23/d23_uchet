@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="ru"><head><meta charset="utf-8">
-<meta name="d23-release" content="278">
+<meta name="d23-release" content="279">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="theme-color" content="#1C1F23">
 <meta name="color-scheme" content="light dark">
@@ -191,6 +191,22 @@ label.f{display:flex;flex-direction:column;gap:6px;font-size:.875rem;color:var(-
 label.f > span{font-weight:600}
 .fgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px 16px}
 .fgrid .wide{grid-column:1/-1}
+.attest-settings{max-inline-size:48rem}
+.attest-settings-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,9.5rem),1fr));gap:12px 16px}
+.attest-settings-pair{margin-top:12px}
+.attest-settings-grid .f,.attest-settings-grid input{min-inline-size:0}
+.attest-settings-grid input{block-size:var(--tap);margin-block-start:auto}
+.attest-settings-grid .dt-wrap{position:relative;display:block;margin-block-start:auto}
+.attest-settings-grid .dt-wrap input{padding-inline:8px 40px}
+.attest-settings-grid .dt-clr{position:absolute;inset-block:0;inset-inline-end:2px;min-width:36px;padding:0}
+.attest-settings-rules{border-top:1px solid var(--line);margin-top:20px}
+.attest-settings-rules summary{cursor:pointer;padding:12px 0}
+.attest-settings-rules summary .small{display:block;margin-top:2px}
+.attest-settings-tournaments{margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}
+.attest-settings-tournaments h3{margin:0 0 10px;font-size:.9375rem}
+.attest-settings-check{display:flex;align-items:center;gap:10px;margin-top:12px;padding:8px 12px;min-height:var(--tap);background:var(--sunk);border-radius:var(--r-s);color:var(--ink-2);font-size:.875rem;cursor:pointer}
+.attest-settings-check input{flex:none;width:18px;height:18px;margin:0}
+.attest-settings-check:has(input:disabled){cursor:default}
 fieldset{border:1px solid var(--line);border-radius:var(--r);padding:12px 16px;margin:0 0 12px}
 legend{padding:0 6px;font-weight:600;font-size:.9375rem}
 .seg{display:inline-flex;max-width:100%;overflow-x:auto;background:var(--sunk);border-radius:var(--r);padding:4px;gap:4px;border:0;scrollbar-width:none} .seg::-webkit-scrollbar{display:none}
@@ -11658,7 +11674,7 @@ async function exportData(newDir) {
 }
 /* 24.10.2026: «Поделиться копией» — системное меню телефона (Яндекс Диск, Telegram, почта…). Android отправляет только «простые» типы файлов,
    поэтому там копия уходит как «…json.txt» — внутри тот же JSON, программа её загружает так же */
-const APP_VER = '11.12.2026 (v278)';   // показывается в «Данные» и на экране PIN — чтобы видеть, обновилась ли программа
+const APP_VER = '11.12.2026 (v279)';   // показывается в «Данные» и на экране PIN — чтобы видеть, обновилась ли программа
 function canShareFiles() { try { return !!(navigator.share && navigator.canShare && navigator.canShare({ files: [new File(['{}'], 'x.txt', { type: 'text/plain' })] })); } catch (e) { return false; } }
 async function shareCopy() {
   const json = await exportPayload(), name = copyName(false), android = /Android/i.test(navigator.userAgent);
@@ -12702,13 +12718,42 @@ function compSetupHTML() {
   <div class="row" style="margin-top:8px"><button class="btn" data-act="trip-add">Добавить выезд</button></div></div>`;
 }
 function attestSetupHTML() {
-  const S = db.settings, A = S.attest, C = S.competition;
-  const inp = (path, val, type = 'text', extra = '') => `<input type="${type}" data-change="set" data-path="${path}" value="${h(val ?? '')}" ${extra}>`;
-  const L = (label, html) => `<label class="f"><span>${label}</span>${html}</label>`;
-  return `  <div class="card"><h2>Даты и правила аттестации</h2><div class="fgrid">${L('Предыдущая аттестация', inp('attest.prev', A.prev, 'date'))}${L('Предстоящая аттестация', inp('attest.next', A.next, 'date'))}</div>
-  <details data-attrules open style="margin-top:10px"><summary style="cursor:pointer;padding:6px 0"><b>Правила допуска</b> <span class="small muted">— порог ${h(String(A.threshold ?? ''))}%${attestTournamentMinimum(A) ? ", турниров не меньше двух" : ", турниры не требуются"}, нажмите, чтобы изменить</span></summary><div class="fgrid" style="margin-top:8px">
-  ${L('Порог допуска, %', inp('attest.threshold', A.threshold, 'number'))}${L('Снять требование к турнирам для этой аттестации', `<input type="checkbox" data-change="attest-tournaments-off" ${attestTournamentMinimum(A) ? '' : 'checked'} ${A.next?.startsWith('2026-11') || !A.next ? 'disabled' : ''}>`)}${L('Турниры (этап 3) с (лет)', inp('attest.tournamentsMinAge', A.tournamentsMinAge ?? 9, 'number'))}${L('Турниры (этап 3) до (лет, включительно)', inp('attest.tournamentsMaxAge', A.tournamentsMaxAge ?? 15, 'number'))}
-  ${L('Посещаемость требуется до (лет, включительно)', inp('attest.attendMaxAge', A.attendMaxAge ?? 15, 'number'))}${L('Переходный период: посещаемость также считать с', `<input type="date" data-change="soft" value="${h(A.softFor === A.next ? A.softFrom || '' : '')}">`)}${L('Послабление на страйп', inp('attest.reliefCoef', A.reliefCoef, 'number', 'step="0.05"'))}</div></details></div>`;
+  const A = db.settings.attest;
+  const inp = (path, val, type = 'number', extra = '') => `<input type="${type}" data-change="set" data-path="${path}" value="${h(val ?? '')}" ${extra}>`;
+  const field = (label, html) => `<label class="f"><span>${label}</span>${html}</label>`;
+  const tournamentRequired = attestTournamentMinimum(A);
+  return `
+    <div class="card attest-settings">
+      <h2>Даты и правила аттестации</h2>
+      <div class="attest-settings-grid">
+        ${field('Предыдущая аттестация', inp('attest.prev', A.prev, 'date'))}
+        ${field('Предстоящая аттестация', inp('attest.next', A.next, 'date'))}
+      </div>
+      <details class="attest-settings-rules" data-attrules open>
+        <summary><b>Правила допуска</b>
+          <span class="small muted">Порог ${h(String(A.threshold ?? ''))}% · ${tournamentRequired ? 'турниров не меньше двух' : 'турниры не требуются'}</span>
+        </summary>
+        <div class="attest-settings-grid">
+          ${field('Порог допуска, %', inp('attest.threshold', A.threshold))}
+          ${field('Посещаемость до, лет включительно', inp('attest.attendMaxAge', A.attendMaxAge ?? 15))}
+        </div>
+        <div class="attest-settings-grid attest-settings-pair">
+          ${field('Переходный период: считать с', `<input type="date" data-change="soft" value="${h(A.softFor === A.next ? A.softFrom || '' : '')}">`)}
+          ${field('Послабление на страйп', inp('attest.reliefCoef', A.reliefCoef, 'number', 'step="0.05"'))}
+        </div>
+        <div class="attest-settings-tournaments" role="group" aria-labelledby="attest-tournaments-heading">
+          <h3 id="attest-tournaments-heading">Турниры (этап 3)</h3>
+          <div class="attest-settings-grid">
+            ${field('Возраст от, лет', inp('attest.tournamentsMinAge', A.tournamentsMinAge ?? 9))}
+            ${field('Возраст до, лет включительно', inp('attest.tournamentsMaxAge', A.tournamentsMaxAge ?? 15))}
+          </div>
+          <label class="attest-settings-check">
+            <input type="checkbox" data-change="attest-tournaments-off" ${tournamentRequired ? '' : 'checked'} ${A.next?.startsWith('2026-11') || !A.next ? 'disabled' : ''}>
+            <span>Снять требование к турнирам для этой аттестации</span>
+          </label>
+        </div>
+      </details>
+    </div>`;
 }
 function vTourn() {
   const ALL = [...(db.tourneys || [])].sort((x, y) => (y.date || '').localeCompare(x.date || ''));
