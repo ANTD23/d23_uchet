@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="ru"><head><meta charset="utf-8">
-<meta name="d23-release" content="279">
+<meta name="d23-release" content="280">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="theme-color" content="#1C1F23">
 <meta name="color-scheme" content="light dark">
@@ -9024,10 +9024,12 @@ function printProtocol() {
   w.document.close();
 }
 function vBelts() {
-  const rows = [...db.awards].sort((x, y) => y.date.localeCompare(x.date)).map(w => ({ w, a: ix.ath.get(w.athleteId) })).filter(x => x.a);
-  return `<div class="card no-print"><div class="row"><span class="spacer muted">Журнал присвоений: одна строка — одно присвоение. Текущий пояс берётся из последней записи.</span><button class="btn primary" data-act="award-new">Присвоить пояс</button></div></div>
+  const rows = db.awards.map(w => ({ w, a: ix.ath.get(w.athleteId) }))
+    .filter(({ a }) => a?.status === 'занимается')
+    .sort((x, y) => y.w.date.localeCompare(x.w.date));
+  return `<div class="card no-print"><div class="row"><span class="spacer muted">Журнал присвоений для занимающихся спортсменов. Текущий пояс берётся из последней записи.</span><button class="btn primary" data-act="award-new">Присвоить пояс</button></div></div>
   <div class="card flat scroll"><table class="t"><thead><tr><th>Дата</th><th>ФИО</th><th>Пояс</th><th class="r">Страйпы</th><th class="hide-m">Кем присвоено</th></tr></thead><tbody>
-  ${rows.map(({ w, a }) => `<tr class="click" data-act="award-edit" data-id="${w.id}"><td class="num">${D.ru(w.date)}</td><td>${h(fullName(a))}</td><td>${beltHTML(w.belt, w.stripes)} <span class="small hide-m">${h(w.belt)}</span></td><td class="r num">${w.stripes}</td><td class="hide-m small">${h(w.by)}</td></tr>`).join('') || '<tr><td colspan="5" class="empty">Присвоений нет</td></tr>'}</tbody></table></div>`;
+  ${rows.map(({ w, a }) => `<tr class="click" data-act="award-edit" data-id="${w.id}"><td class="num">${D.ru(w.date)}</td><td>${h(fullName(a))}</td><td>${beltHTML(w.belt, w.stripes)} <span class="small hide-m">${h(w.belt)}</span></td><td class="r num">${w.stripes}</td><td class="hide-m small">${h(w.by)}</td></tr>`).join('') || '<tr><td colspan="5" class="empty">У занимающихся спортсменов нет записей о присвоении</td></tr>'}</tbody></table></div>`;
 }
 const NORM_COLS = [['track', 'Трек'], ['sex', 'Пол'], ['from', 'От'], ['to', 'До'], ['pullKind', 'Подтяг.: вид'], ['pullS', 'Подт. стр.'], ['pullB', 'Подт. пояс'], ['pushKind', 'Отжим.: вид'], ['pushS', 'Отж. стр.'], ['pushB', 'Отж. пояс'], ['crS', 'Скр. стр.'], ['crB', 'Скр. пояс'], ['jumpS', 'Прыж. стр.'], ['jumpB', 'Прыж. пояс'], ['legS', 'Подъём ног стр.'], ['legB', 'Подъём ног пояс'], ['monS', 'Рук. стр.'], ['monB', 'Рук. пояс']];
 function vNorms() {
@@ -11674,7 +11676,7 @@ async function exportData(newDir) {
 }
 /* 24.10.2026: «Поделиться копией» — системное меню телефона (Яндекс Диск, Telegram, почта…). Android отправляет только «простые» типы файлов,
    поэтому там копия уходит как «…json.txt» — внутри тот же JSON, программа её загружает так же */
-const APP_VER = '11.12.2026 (v279)';   // показывается в «Данные» и на экране PIN — чтобы видеть, обновилась ли программа
+const APP_VER = '11.12.2026 (v280)';   // показывается в «Данные» и на экране PIN — чтобы видеть, обновилась ли программа
 function canShareFiles() { try { return !!(navigator.share && navigator.canShare && navigator.canShare({ files: [new File(['{}'], 'x.txt', { type: 'text/plain' })] })); } catch (e) { return false; } }
 async function shareCopy() {
   const json = await exportPayload(), name = copyName(false), android = /Android/i.test(navigator.userAgent);
