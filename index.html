@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="ru"><head><meta charset="utf-8">
-<meta name="d23-release" content="276">
+<meta name="d23-release" content="278">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="theme-color" content="#1C1F23">
 <meta name="color-scheme" content="light dark">
@@ -1972,45 +1972,72 @@ function calcAthlete(ix, a) {
 
 function bdayOn(birth, d) { const md = birth.slice(5); return (md === '02-29' && !D.leap(+d.slice(0, 4)) ? '02-28' : md) === d.slice(5); }   // №20 (О14, К5)
 /* ---------- допуск к аттестации ---------- */
-// болезнь засчитывается как посещение только при справке: в заморозке за эти дни внесена дата справки (Регламент, п. 1.2)
-function sickCert(ix, aid, date) { return isBS(ix, aid, date); }   // «бс»: справка внесена и заморозка не прекращена (О3, К6)
-/* Допуск по посещаемости (Регламент аттестации, ред. 07.11.2026):
-   100% — все занятия групп человека по расписанию между прошлой и следующей аттестацией, включая будущие;
-   не входят нерабочие дни и занятия, отменённые клубом («о»). Посещение — «+», «с», «бс» в любой группе.
-   Норма — порог (80%) от 100%; требование — только до attendMaxAge (15) лет включительно, с 16 лет допуск без требований.
-   Турниры — этап 3 (с 9 до 15 лет включительно, не меньше minTournaments), на допуск не влияют. */
-function admSchedule(ix, a, from, to) {          // занятия по расписанию: [{date, group}]
+function attendCert(ix, a, date) {
+  return (a.attestCerts || []).some(c => c.from <= date && date <= c.to && c.received <= ix.today) ||
+    (ix.freezesByAth.get(a.id) || []).some(f => {
+      if (!f.certDate || f.certDate > ix.today || !f.from) return false;
+      const back = !f.to && (f.returned || plusAfter(ix, a.id, f.from));
+      const to = f.to || (back && D.add(back, -1));
+      return !!to && f.from <= date && date <= to;
+    });
+}
+function admSchedule(ix, a, from, to) {
   const out = [];
   if (!from || !to || from > to) return out;
-  const held = s => Object.values(s.marks).some(x => x === '+' || x === 'н');
-  if (!ix._admDay) {                              // по дате: группы, где занятие проведено / отменено клубом
-    ix._admDay = new Map();
-    for (const s of ix.sessionsSorted) {
-      let e = ix._admDay.get(s.date); if (!e) ix._admDay.set(s.date, e = { held: new Set(), canc: new Set() });
-      if (s.cancelCharge) e.canc.add(s.group);
-      else if (held(s)) e.held.add(s.group); else if (Object.values(s.marks).some(x => x === 'о')) e.canc.add(s.group);
-    }
-  }
-  const my = new Map((ix.marks.get(a.id) || []).map(m => [m.date + '|' + (m.group || ''), m.mark]));
-  const myO = new Set((ix.marks.get(a.id) || []).filter(m => m.mark === 'о').map(m => m.date));
   for (let d = from; d <= to; d = D.add(d, 1)) {
-    if (ix.holiday.has(d)) continue;
-    const day = ix._admDay.get(d) || { held: new Set(), canc: new Set() };
-    for (const g of [...new Set([groupOn(a, d), a.group2].filter(Boolean))]) {
-      const G = ix.group.get(g); if (!G) continue;
-      const planned = everScheduled(G) ? !!daysOn(G, d)[D.dow(d)] : day.held.has(g);   // группа без расписания — дни, когда она занималась
-      if (!planned) continue;
-      if (day.canc.has(g) && !day.held.has(g)) continue;                               // отменено клубом
-      if (myO.has(d)) continue;                                                        // у человека «о» — отменено
-      if (G.bySchedule && !day.held.size && day.canc.size) continue;                  // весь клуб в этот день отменил занятия
-      out.push({ date: d, group: g, done: day.held.has(g) || my.has(d + '|' + g) });
+    const holiday = ix.holiday.has(d);
+    for (const group of new Set([groupOn(a, d), a.group2].filter(Boolean))) {
+      const planned = holiday ? 0 : Math.max(0, Math.floor(+daysOn(ix.group.get(group), d)[D.dow(d)] || 0));
+      const records = ix.sessionsByDay.get(JSON.stringify([d, group])) || [];
+      let occupied = 0;
+      for (const s of records) {
+        if (holiday && !ix.holidayTraining.has(s.id)) continue;
+        const marks = Object.values(s.marks || {}).filter(Boolean);
+        const mark = s.marks?.[a.id];
+        const cancelled = s.cancelCharge || mark === 'о' || marks.length > 0 && marks.every(k => k === 'о');
+        const done = d <= ix.today && (s.finished || marks.length > 0);
+        if (!cancelled && !done && !(d >= ix.today && s.time)) continue;
+        occupied++;
+        if (!cancelled) out.push({ date: d, group, done, mark });
+      }
+      if (occupied < planned) out.push({ date: d, group, done: false, mark: '', count: planned - occupied });
     }
   }
   return out;
 }
-function admFinish(ix, a, r) {                    // 07.11.2026, Регламент: посещаемость — только до 15 лет включительно; с 16 лет допуск без требований;
-  const A = ix.db.settings.attest, thr = (+A.threshold || 0) / 100;   // турниры — этап 3 (с 9 до 15 лет включительно), на допуск не влияют; замены посещений турниром нет
-  r.minT = r.needT ? (+A.minTournaments || 0) : 0;
+function attestTournamentMinimum(A) {
+  if (A.next?.startsWith('2026-11')) return 0;
+  return A.tournamentsOffFor === A.next ? 0 : 2;
+}
+function attestSoftFrom(A) {
+  return (A.softFor === A.next && A.softFrom) || (A.next?.startsWith('2026-11') ? '2026-10-01' : '');
+}
+function attendanceTourneys(ix, a, from, to, marks) {
+  const last = D.min(to, ix.today);
+  const tournaments = (ix.db.tourneys || []).filter(t => t.date && t.date <= last);
+  const active = tournaments.filter(t => t.date >= from);
+  const counted = new Set(active.filter(t => t.attendance?.[a.id]?.confirmed).map(t => t.id));
+  for (const {date} of marks) {
+    const explicit = tournaments.find(t => t.attendance?.[a.id]?.days?.includes(date));
+    const exact = tournaments.filter(t => t.date === date && (a.id in (t.res || {}) || t.attendance?.[a.id]));
+    const trip = tripAt(ix, date);
+    const linked = trip?.tid && tournaments.find(t => t.id === trip.tid);
+    const daysOfTrip = trip && active.filter(t => t.date >= trip.from && t.date <= (trip.ext || trip.to) &&
+      (a.id in (t.res || {}) || t.attendance?.[a.id]));
+    const t = explicit || (exact.length === 1 ? exact[0] : null) || linked ||
+      (daysOfTrip?.length === 1 ? daysOfTrip[0] : null);
+    if (t) {
+      if (t.date >= from) counted.add(t.id);
+      continue;
+    }
+    // Несопоставленная журнальная отметка подтверждает выступление, но не создаёт третьего турнира при неоднозначном совпадении.
+    if (exact.some(t => counted.has(t.id)) || daysOfTrip?.some(t => counted.has(t.id))) continue;
+    counted.add(trip ? 'trip:' + (trip.id || trip.from) : 'day:' + date);
+  }
+  return counted.size;
+}
+function admFinish(A, r) {
+  const thr = (+A.threshold || 0) / 100;
   r.needTourn = Math.max(0, r.minT - r.tourn);
   r.need = r.total ? Math.ceil(r.total * thr - 1e-9) : 0;
   if (r.adult) { r.needP = false; r.needVisits = null; r.cantReach = false; r.status = 'допущен (с 16 лет)'; return r; }
@@ -2020,35 +2047,25 @@ function admFinish(ix, a, r) {                    // 07.11.2026, Регламе�
   r.status = r.att >= r.need ? 'допущен' : 'нет: посещаемость';
   return r;
 }
-function calcAdmissionAuto(ix, a, fromOverride) {
-  const A = ix.db.settings.attest;
+function calcAdmissionAuto(ix, a, fromOverride, A = ix.db.settings.attest) {
   const r = { was: 0, missed: 0, sick: 0, sickCert: 0, tourn: 0, comp: 0, unmarked: 0, gaps: [], gapSessions: 0, total: 0, left: 0, att: 0 };
   if (!A.prev || !A.next) return { ...r, status: 'нет данных' };
   const all = ix.marks.get(a.id) || [];
   r.since = D.min(all.length ? all[0].date : '', a.addedAt || '') || '';   // с какого дня занимается: первая отметка или «в клубе с»
   const from = fromOverride || A.prev, today = ix.today;
-  const ev = new Set();                                                    // турниры: один выезд или один турнир — одно участие
-  for (const m of all) {
-    if (m.date < from || m.date > A.next) continue;
-    let k = m.mark;
-    if (perVisitOn(a, m.date) && k !== '+') continue;                     // №13 (О11, К7): у разовика только «+»
-    if (k === '+') r.was++; else if (k === 'н') r.missed++; else if (k === 'б') { r.sick++; if (sickCert(ix, a.id, m.date)) r.sickCert++; }
-    else if (k === 'с') { r.comp++; const tr = tripAt(ix, m.date); ev.add(tr ? 'trip:' + (tr.id || tr.from) : 'с:' + m.date); }   // №7 (К1): «с» — посещение
-  }
-  for (const T of ix.db.tourneys || []) {                       // турниры из раздела «Турниры» (без задвоения с отметкой «с» той же поездки)
-    if (!T.date || T.date < from || T.date > A.next || !T.res || !(a.id in T.res)) continue;
-    const tr = tripAt(ix, T.date);
-    let k = tr ? 'trip:' + (tr.id || tr.from) : null;
-    if (!k) { const near = all.find(m => m.mark === 'с' && m.date >= from && m.date <= A.next && Math.abs(D.diff(m.date, T.date)) <= 3); k = near ? 'с:' + near.date : 'T:' + T.id; }
-    ev.add(k);
-  }
-  r.tourn = ev.size;
-  // 100% — занятия по расписанию за весь период (и прошедшие, и будущие)
-  const myDays = new Set(all.map(m => m.date));
+  const actual = all.filter(m => m.date >= from && m.date <= A.next && m.date <= today);
+  r.was = actual.filter(m => m.mark === '+').length;
+  const tournamentMarks = actual.filter(m => m.mark === 'с');
+  r.comp = attendanceTourneys(ix, a, from, A.next, tournamentMarks);
+  r.tourn = r.comp;
   for (const x of admSchedule(ix, a, from, A.next)) {
-    r.total++;
-    if (x.date > today || (x.date === today && !x.done)) r.left++;
-    else if (!myDays.has(x.date)) r.unmarked++;                  // прошедшее занятие без отметки — пропуск
+    const n = x.count || 1;
+    r.total += n;
+    if (x.date > today || (x.date === today && !x.done)) r.left += n;
+    else if (x.mark !== '+' && x.mark !== 'с' && attendCert(ix, a, x.date)) { r.sick += n; r.sickCert += n; }
+    else if (x.mark === 'б') r.sick += n;
+    else if (x.mark === 'н') r.missed += n;
+    else if (!x.mark) r.unmarked += n;
   }
   r.att = r.was + r.sickCert + r.comp;                           // «+», «с», «бс»
   r.pct = r.total ? r.att / r.total : null;
@@ -2057,6 +2074,9 @@ function calcAdmissionAuto(ix, a, fromOverride) {
   const maxAge = A.tournamentsMaxAge == null || A.tournamentsMaxAge === '' ? 15 : +A.tournamentsMaxAge;   // №8
   const minAge = A.tournamentsMinAge == null || A.tournamentsMinAge === '' ? 9 : +A.tournamentsMinAge;     // 07.11.2026: этап 3 — с 9 до 15 лет включительно
   r.needT = r.age != null && r.age >= minAge && r.age <= maxAge;
+  const waiver = a.attestDecisions?.[A.next]?.tournamentWaiver;
+  r.tournamentWaiver = r.needT && String(waiver || '').trim();
+  r.minT = r.needT && !r.tournamentWaiver ? attestTournamentMinimum(A) : 0;
   const maxAgeP = A.attendMaxAge == null || A.attendMaxAge === '' ? 15 : +A.attendMaxAge;   // до этого возраста включительно — детские правила
   r.adult = r.age != null && r.age > maxAgeP;
   r.needP = !r.adult;
@@ -2064,31 +2084,59 @@ function calcAdmissionAuto(ix, a, fromOverride) {
   if (r.since && r.since > A.prev) {                       // начал позже прошлой аттестации — ждёт следующую
     r.late = true; r.status = 'нет: начал ' + D.ru(r.since) + ', ждёт следующую'; r.needVisits = null; r.needTourn = 0; return r;
   }
-  return admFinish(ix, a, r);
+  return admFinish(A, r);
 }
 
-function calcAdmission(ix, a) {             // решение тренера («допуск вручную») важнее расчёта — на конкретную аттестацию
-  const A = ix.db.settings.attest, m = a.manualAdmit;
-  let r = calcAdmissionAuto(ix, a);
+function calcAdmission(ix, a, A = ix.db.settings.attest) {
+  const m = a.attestDecisions?.[A.next]?.admission || (a.manualAdmit?.for === A.next ? a.manualAdmit : null);
+  let r = calcAdmissionAuto(ix, a, undefined, A);
   // переходный период (Регламент, п. 1.7): посещаемость считается и с даты softFrom — берётся лучший для спортсмена результат
-  if (A.softFrom && A.softFor === A.next && A.softFrom > A.prev && !r.other && !r.late && r.total) {
-    const r2 = calcAdmissionAuto(ix, a, A.softFrom);
+  const softFrom = attestSoftFrom(A);
+  if (softFrom && softFrom > A.prev && !r.other && !r.late && r.total) {
+    const r2 = calcAdmissionAuto(ix, a, softFrom, A);
     r2.tourn = r.tourn;                                             // турниры — за весь период
-    if (r2.total) { r2.soft = true; r2.softFrom = A.softFrom; r2.since = r.since; admFinish(ix, a, r2);
+    if (r2.total) { r2.soft = true; r2.softFrom = softFrom; r2.since = r.since; admFinish(A, r2);
       const ok = x => x.status.startsWith('допущен') ? (x.status === 'допущен' ? 2 : 1) : 0;   // лучше: допущен по посещениям → по турниру → меньше не хватает посещений
-      if (ok(r2) > ok(r) || (ok(r2) === ok(r) && r2.needVisits < r.needVisits)) r = r2; }
+      if (ok(r2) > ok(r) || (ok(r2) === ok(r) &&
+          (r2.needVisits < r.needVisits || r2.needVisits === r.needVisits && r2.pct > r.pct))) r = r2; }
   }
-  if (m && m.status && m.for === A.next) {
+  if (m && m.status) {
     r.auto = r.status; r.manual = m;
     r.status = m.status === 'допущен' ? 'допущен (вручную)' : 'нет: решение тренера';
     r.needVisits = null;
+    r.needTourn = Math.max(0, (r.minT || 0) - r.tourn);
   }
   return r;
 }
+function attestPeriod(A, date) {
+  if (!date) return null;
+  return date === A.next ? A : A.periods?.[date] || null;
+}
+function attestPeriodOptions(A) {
+  return [...new Set([A.next, A.prev, ...Object.keys(A.periods || {})].filter(Boolean))].sort().reverse();
+}
+function testOutsidePeriod(A, period, date) {
+  if (!period) return false;
+  const following = attestPeriodOptions(A).filter(d => d > period).at(-1);
+  return !!following && date >= following;
+}
+function rememberAttestPeriod(A) {
+  if (!A.next || !A.prev || A.prev >= A.next) return;
+  const {periods, ...cycle} = A;
+  (A.periods ||= {})[A.next] = cycle;
+}
+function testAttestStatus(ix, t, a) {
+  if (!t.period) return t.period === '' ? 'Тренировочная сдача' : 'Исторический результат';
+  const A = attestPeriod(ix.db.settings.attest, t.period);
+  if (!A) return 'Плановая аттестация ' + D.ru(t.period);
+  return calcAdmission(ix, a, A).status.startsWith('допущен') ? 'В зачёте · ' + D.ru(t.period)
+    : 'Тренировочный результат до допуска · ' + D.ru(t.period);
+}
 /* строка «посещено X из нужных Y, осталось занятий Z» */
 function admT3(r) {                             // этап 3 — турниры (9–15 лет)
-  if (r.late || r.other) return '';
+  if ((r.late || r.other) && !r.manual) return '';
   if (!r.needT) return '';
+  if (r.tournamentWaiver) return 'Этап 3 (турниры): освобождён — ' + r.tournamentWaiver;
   return 'Этап 3 (турниры): ' + r.tourn + (r.minT ? ' из ' + r.minT + (r.needTourn ? ' — не хватает ' + r.needTourn : ' ✓') : ' — в этот раз не требуются');
 }
 function admLine(r) {
@@ -2101,7 +2149,7 @@ const EX = [
   { k: 'jump', label: 'Прыжок', unit: 'см', s: 'jumpS', b: 'jumpB' },
   { k: 'pull', label: 'Подтягивания', unit: '', s: 'pullS', b: 'pullB' },
   { k: 'push', label: 'Отжимания', unit: '', s: 'pushS', b: 'pushB' },
-  { k: 'crunch', label: 'Скручивания', unit: '', s: 'crS', b: 'crB' },
+  { k: 'crunch', label: 'Скручивания (пресс)', unit: '', s: 'crS', b: 'crB' },
   { k: 'leg', label: 'Подъём ног', unit: '', s: 'legS', b: 'legB', fifth: true },
   { k: 'mon', label: 'Рукоход', unit: 'пер.', s: 'monS', b: 'monB', fifth: true },
 ];
@@ -2129,6 +2177,7 @@ function calcTest(ix, t) {
   const r = { errors: [], checks: [], per: {} };
   if (!a) { r.result = 'НЕТ СПОРТСМЕНА'; return r; }
   if (!t.date || !a.sex || !a.birth || !t.target) { r.result = 'ЗАПОЛНИТЕ ДАТУ, ПОЛ, ДАТУ РОЖДЕНИЯ, ЦЕЛЬ'; r.bad = true; return r; }
+  if (testOutsidePeriod(S.attest, t.period, t.date)) { r.result = 'ВЫБЕРИТЕ АТТЕСТАЦИЮ ДЛЯ ЭТОЙ ДАТЫ'; r.bad = true; return r; }
   r.age = D.age(a.birth, t.date);
   if (r.age == null) { r.result = 'ПРОВЕРЬТЕ ДАТУ РОЖДЕНИЯ И ДАТУ СДАЧИ'; r.bad = true; return r; }
   const belt = t.belt || '';
@@ -2138,7 +2187,7 @@ function calcTest(ix, t) {
   const N = rows[0]; r.norm = N;
   r.pullKind = N.pullKind; r.pushKind = N.pushKind;
   r.fifth = testFifth(t, r.age); r.monOk = r.age >= 6;
-  r.fifthReq = !S.attest.fifthFrom || t.date >= S.attest.fifthFrom;   // п. 1.7 Регламента: до этой даты пятое упражнение — по желанию
+  r.fifthReq = (t.period ?? t.date) >= '2027-05-01';
   r.legBent = r.age < 6;                                          // 4–5 лет — согнутые ноги
   const ex = testEx(t, r.age); r.ex = ex;
   const belt_ = t.target === 'пояс', coef = +S.attest.reliefCoef || 0.8;
@@ -2157,14 +2206,13 @@ function calcTest(ix, t) {
     r.per[e.k] = { norm, credit, st };
   }
   const allowed = t.place === '1 место' ? 2 : t.place === '2–3 место' ? 1 : 0;
-  const reliefCount = ex.filter(e => relief[e.k]).length;
   const exReq = r.fifthReq ? ex : ex.filter(e => !e.fifth);
+  const reliefCount = exReq.filter(e => relief[e.k]).length;
   const sts = exReq.map(e => r.per[e.k].st);
-  if (ex.some(e => r.per[e.k].st === 'не число')) sts.push('не число');
   const noNorm = exReq.some(e => { const n = r.per[e.k].norm; return n === '' || n === null || n === undefined; });
   if (reliefCount > allowed) { r.result = 'ЛИШНИЕ ПОСЛАБЛЕНИЯ'; r.bad = true; }
   else if (sts.includes('не число')) { r.result = 'РЕЗУЛЬТАТ НЕ ЧИСЛО'; r.bad = true; }
-  else if (r.fifth === 'mon' && +res.mon > 35) { r.result = 'РУКОХОД — НЕ БОЛЬШЕ 35'; r.bad = true; }
+  else if (r.fifthReq && r.fifth === 'mon' && +res.mon > 35) { r.result = 'РУКОХОД — НЕ БОЛЬШЕ 35'; r.bad = true; }
   else if (noNorm) { r.result = 'НЕТ НОРМЫ — заполните «Таблицу норм»'; r.bad = true; }
   else if (sts.includes('')) r.result = 'не завершено';
   else r.result = sts.every(x => x === 'сдал') ? 'СДАН' : 'НЕ СДАН';
@@ -4721,6 +4769,14 @@ function normalize(d) {
   if (typeof d.settings.clubTimeZone !== 'string' || !tzOk(d.settings.clubTimeZone)) d.settings.clubTimeZone = DEFAULT_CLUB_ZONE;
   calInit(d);                                       // 09.11.2026: календарь
   d.settings.attest = Object.assign({}, e.settings.attest, d.settings.attest || {});
+  const A = d.settings.attest;
+  if (!A.rules277) {
+    if (A.next >= '2027-05-01' && +A.minTournaments === 0) A.tournamentsOffFor = A.next;
+    A.rules277 = true;
+  }
+  for (const t of d.tests) {
+    if (t.period === undefined && (t.date === A.next || t.date === A.prev)) t.period = t.date;
+  }
   if (d.settings.copiesKeep == null) d.settings.copiesKeep = 30;
   if (!Array.isArray(d.settings.trips)) d.settings.trips = [];
   if (d.settings.attest && d.settings.attest.softFrom === undefined && d.settings.attest.next === '2026-11-28') { d.settings.attest.softFrom = '2026-10-01'; d.settings.attest.softFor = '2026-11-28'; }  // Регламент, п. 1.7   // объявленные периоды выезда (п. 9.6.2, 9.6.3 оферты)
@@ -7415,7 +7471,7 @@ function vPerson(id) {
     <div class="row" style="gap:6px;margin-top:6px">${a.status === 'ушёл' ? `<span class="chip bad">${a.cand ? 'не продолжил после пробного' : 'ушёл'}${leftDate(a) ? ' ' + D.short(leftDate(a)) : ''}${a.refund ? ' · отказ от договора' : ''}</span>` : `<span class="chip ${a.status === 'занимается' ? 'ok' : a.status === 'приостановил' ? 'warn' : a.status === 'кандидат' ? 'cand' : 'muted'}">${a.status === 'приостановил' ? 'на перерыве' + (a.pauseFrom ? ' с ' + D.short(a.pauseFrom) : '') : h(a.status)}</span>`}${isGuest(db, a) ? '<span class="chip">гость</span>' : ''}<span class="chip">${h(a.group || 'без группы')}${a.group2 ? ' / ' + h(a.group2) : ''}</span>${c.age != null ? `<span class="chip">${c.age} ${plural(c.age, 'год', 'года', 'лет')}</span>` : ''}${a.otherTeam ? `<span class="chip warn">другая команда${a.teamName ? ': ' + h(a.teamName) : ''}</span>` : ''}${a.refund || a.status === 'ушёл' ? '' : chipSub(c)}${chipMed(c.med)}</div>
     <div class="row" style="gap:12px;margin-top:12px">${beltHTML(c.belt, c.stripes, true)}<span class="small muted">${c.belt ? h(c.belt) + (c.stripes ? ', ' + c.stripes + ' ' + plural(c.stripes, 'страйп', 'страйпа', 'страйпов') : '') + (c.beltSet ? ' с ' + D.ru(c.beltDate) + (c.monthsSince != null ? ' (' + c.monthsSince + ' мес.)' : '') : ' — запись о присвоении не внесена') : 'Пояс не присвоен'}</span></div></div></div>
     ${candBoxHTML(a)}${personSubBox(a, c)}
-    <div class="row no-print person-acts">${a.status === 'ушёл' ? '' : `<button class="btn primary" data-act="sub-new" data-id="${id}">Оплата</button>`}<button class="btn" data-act="msg" data-id="${id}">Написать</button>
+    <div class="row no-print person-acts">${a.status === 'ушёл' ? '' : `<button class="btn primary" data-act="sub-new" data-id="${id}">Оплата</button>`}<button class="btn" data-act="msg" data-id="${id}">Написать</button><button class="btn" data-act="attest-report" data-id="${id}">Отчёт об аттестации</button>
       <details class="menu"><summary class="btn" aria-label="Другие действия">⋯ Ещё</summary><div class="menu-pop"><button class="btn" data-act="transfer-new" data-id="${id}">Перевести в другую группу</button><button class="btn" data-act="person-edit" data-id="${id}">Изменить данные</button><button class="btn" data-act="task-new" data-aid="${id}">Новая задача</button></div></details></div>
 
     ${(() => { const html = personContacts(a, c); if (!html || !/class="contact[ "]/.test(html) || /chip bad/.test(html) && !/btn call/.test(html)) return `<div class="contacts">${html}</div>`;   // 23.10.2026: «Родители» свёрнуты
@@ -7430,7 +7486,7 @@ function vPerson(id) {
     ${(a.transfers || []).length ? `<h3 style="margin-top:14px">Переводы</h3><ul class="list">${[...a.transfers].sort((x, y) => y.date.localeCompare(x.date)).map(t => `<li style="padding:6px 0"><div class="who small">с ${D.ru(t.date)}: ${h(t.from || '—')} → <b style="display:inline">${h(t.to)}</b></div><button class="btn sm ghost no-print" data-act="transfer-del" data-id="${id}" data-tid="${t.id}" aria-label="Удалить перевод">✕</button></li>`).join('')}</ul>` : ''}</div>
   ${personSummary(a, c, freezes)}
   <div class="card${alert.visits ? ' sec-alert' : ''}"><div class="row" style="justify-content:space-between"><h2>Посещения</h2><button class="btn sm no-print" data-act="athlete-report" data-id="${id}">Печать за период</button></div><div class="stats" style="margin-bottom:10px"><div class="stat"><b>${cnt('+')}</b><span class="small muted">был, 90 дней</span></div><div class="stat"><b>${cnt('н')}</b><span class="small muted">не был</span></div><div class="stat"><b>${cnt('б')}</b><span class="small muted">болел</span></div></div>
-    <div class="small">Допуск к аттестации ${D.ru(S.attest.next)}: <b>${h(adm.status)}</b> <button class="btn sm no-print" data-act="manual-admit" data-id="${id}">Допуск вручную</button>${adm.pct != null ? ` — ${Math.round(adm.pct * 100)}% посещений` : ''}${adm.adult && !adm.late && !adm.other && !adm.manual ? '<br>С 16 лет посещаемость для допуска не требуется.' : adm.total && !adm.late && !adm.other ? `<br>${h(admLine(adm))}` : ''}${admT3(adm) ? `<br>${h(admT3(adm))}` : ''}</div>
+    <div class="small">Допуск к аттестации ${D.ru(S.attest.next)}: <b>${h(adm.status)}</b> <button class="btn sm no-print" data-act="manual-admit" data-id="${id}">Допуск и этапы</button>${adm.pct != null ? ` — ${Math.round(adm.pct * 100)}% посещений` : ''}${adm.adult && !adm.late && !adm.other && !adm.manual ? '<br>С 16 лет посещаемость для допуска не требуется.' : adm.total && !adm.late && !adm.other ? `<br>${h(admLine(adm))}` : ''}${admT3(adm) ? `<br>${h(admT3(adm))}` : ''}</div>
     ${ringsAhead}<div class="small muted" style="margin-top:10px">Последние ${Math.min(24, marks.length) || ''} ${plural(Math.min(24, marks.length), 'отметка', 'отметки', 'отметок')}, новые слева · нажмите — дата и группа</div><div class="row" style="gap:6px 4px;margin-top:4px;flex-wrap:wrap">${marks.slice(0, 24).map(m => { const rg = ringOf(m); return `<button type="button" class="mlast" data-act="mark-info" data-txt="${h(D.ru(m.date) + ', ' + DOW_FULL[D.dow(m.date)] + (m.group ? ' · ' + m.group : '') + ' — ' + (m.mark === 'б' && isBS(ix, id, m.date) ? 'болел, справка внесена (бс)' : MARKS[m.mark] ? MARKS[m.mark].label : m.mark) + (m.trial ? ' (пробное)' : '') + (rg ? ' · ' + rg[1] : ''))}" title="${D.ru(m.date)} ${h(m.group)}${rg ? ' — ' + rg[1] : ''}"><span class="cell-m ${{ '+': 'm-plus', 'н': 'm-n', 'б': 'm-b', 'о': 'm-o', 'с': 'm-s' }[m.mark] || ''}${rg ? ' ' + rg[0] : ''}">${h(m.mark === 'б' && isBS(ix, id, m.date) ? 'бс' : m.mark)}</span><small>${D.short(m.date)}</small></button>`; }).join('') || '<span class="muted">Отметок нет</span>'}</div>${marks.length > 24 ? `<div class="small muted" style="margin-top:6px">Все отметки — «Печать за период» или «Посещения» → «Месяц».</div>` : ''}</div>
   <div class="card flat${alert.subs ? ' sec-alert' : ''}${a.status === 'ушёл' ? ' sub-left' : ''}"><div class="row sub-head" style="padding:14px 16px 10px"><h2 style="margin:0">Абонементы</h2><span class="spacer"></span><div class="sub-box">${payModeTxt}${subActs}${pausesTxt}</div></div>
   ${subsCtl}${subs.length ? `<div class="scroll tail-x"><table class="t"><thead><tr><th>Действует с</th><th class="r">Занятий</th><th class="r">Сумма</th><th class="r">Был</th><th class="r">Не был</th><th class="r">Болел</th><th class="r">Остаток</th><th>Окончание</th><th></th></tr></thead><tbody>
@@ -8309,22 +8365,50 @@ function markFreeze(fid) {
 }
 
 /* ---------- ПОЯСА ---------- */
-function openAward(id, athleteId) {
+function awardAttestWarnings(ix, a, date, target) {
+  const A = attestPeriod(ix.db.settings.attest, date);
+  if (!A || !a) return ['Нет расчёта допуска и этапов для выбранной плановой аттестации.'];
+  const admission = calcAdmission(ix, a, A);
+  const technique = a.attestDecisions?.[date]?.technique;
+  const warnings = [];
+  if (!admission.status.startsWith('допущен')) warnings.push('Допуск — ' + admission.status + '.');
+  if (!ix.db.tests.some(t => t.athleteId === a.id && t.period === date && t.target === target &&
+    t.date <= ix.today && calcTest(ix, t).result === 'СДАН')) warnings.push('Физподготовка — нет сданных нормативов на выбранную цель.');
+  if (technique === 'не сдана' || (!(admission.age >= 16) && technique !== 'сдана')) warnings.push('Техника — этап не зачтён.');
+  if (admission.needT && admission.tourn < admission.minT) warnings.push('Турниры — подтверждено ' + admission.tourn + ' из ' + admission.minT + '.');
+  return warnings;
+}
+function openAward(id, athleteId, period) {
   const w = id ? db.awards.find(x => x.id === id) : null;
   const c = athleteId ? ix.athCalc.get(athleteId) : null;
   const v = w || { athleteId, date: ix.today, belt: c && c.belt ? c.belt : db.settings.belts[0], stripes: c ? Math.min(4, (c.stripes || 0) + 1) : 0, by: db.settings.awardedBy, note: '' };
+  const A = db.settings.attest, target = v.target || (v.stripes ? 'страйп' : 'пояс');
+  const periods = [...new Set([...attestPeriodOptions(A), v.period, period].filter(Boolean))];
   const body = `<div class="fgrid">${FS('athleteId', 'Спортсмен', [['', '— выберите —'], ...athleteOptions(v.athleteId)], v.athleteId, 'required class="wide"')}
   ${F('date', 'Дата аттестации', v.date, 'date', 'required')}${FS('belt', 'Пояс', db.settings.belts, v.belt)}${FS('stripes', 'Страйпы', [0, 1, 2, 3, 4], v.stripes)}
+  ${FS('period', 'Плановая аттестация', [['', 'без привязки'], ...periods.map(d => [d, D.ru(d)])], v.period ?? (w ? '' : period || A.next))}
+  ${FS('target', 'Цель сдачи', ['страйп', 'пояс'], target)}
   ${F('by', 'Кем присвоено', v.by)}<label class="f wide"><span>Примечание</span><input type="text" name="note" value="${h(v.note)}"></label></div>
-  <p class="small muted">Сюда вносится итог — когда сданы оба этапа (нормативы и техника). Пояс и страйпы в карточке берутся из последней записи.</p>`;
+  <p class="small muted">Перед присвоением программа проверит допуск, нормативы, технику и турниры. Пояс и страйпы в карточке берутся из последней записи.</p>`;
   modal(w ? 'Присвоение пояса' : 'Присвоить пояс', body, {
     extraBtn: w ? `<button type="button" class="btn danger" data-act="award-del" data-id="${w.id}">Удалить</button>` : '',
-    onSubmit(fd) {
+    async onSubmit(fd) {
       if (!fd.athleteId) { notice('Выберите спортсмена'); return false; }
+      const changed = !w || ['athleteId', 'date', 'belt', 'period', 'target'].some(k => (w[k] || '') !== (fd[k] || '')) || +w.stripes !== +fd.stripes;
+      const warnings = changed ? awardAttestWarnings(ix, ix.ath.get(fd.athleteId), fd.period, fd.target) : [];
+      if (warnings.length && !await ask('Проверьте условия присвоения.\n\n' + warnings.join('\n') + '\n\nСохранить решение тренера?', { ok: 'Присвоить вручную' })) return false;
       const t = w || { id: uid('w') };
-      Object.assign(t, { athleteId: fd.athleteId, date: fd.date, belt: fd.belt, stripes: +fd.stripes || 0, by: fd.by.trim(), note: fd.note.trim() });
+      Object.assign(t, { athleteId: fd.athleteId, date: fd.date, belt: fd.belt, stripes: +fd.stripes || 0, by: fd.by.trim(), note: fd.note.trim(), period: fd.period || '', target: fd.target });
+      if (changed) {
+        if (warnings.length) t.attestWarnings = warnings;
+        else delete t.attestWarnings;
+      }
       if (!w) db.awards.push(t);
-      persist('Присвоение сохранено');
+      if (changed && t.period && t.date <= ix.today) {
+        const decision = ix.ath.get(t.athleteId)?.attestDecisions?.[t.period];
+        if (decision) delete decision.outcome;
+      }
+      return persist('Присвоение сохранено');
     },
   });
 }
@@ -8671,18 +8755,18 @@ function vAttest(tab) {
   const AF = U.adm || 'все';
   const list = all.filter(x => (!q || fullName(x.a).toLowerCase().replace(/ё/g, 'е').includes(q)) && admOk[AF](x.r));
   const ok = list.filter(x => x.r.status.startsWith('допущен')).length;
-  return head + `<div class="card no-print"><div class="row"><div class="spacer grow-m">Период: <b>${D.ru(A.prev)} — ${D.ru(A.next)}</b>, нужно ${A.threshold}% занятий по расписанию. <a href="#attest/setup">Изменить</a><details class="small" style="margin-top:6px"><summary style="cursor:pointer">Как считается допуск</summary><div style="margin-top:6px">Посещаемость — требование только до ${A.attendMaxAge ?? 15} лет включительно (возраст на дату аттестации): 100% — все занятия группы по расписанию за период, включая будущие; нерабочие дни и занятия, отменённые клубом («о»), не считаются. Нужно ${A.threshold}% (посещение — «+», «с», «бс» в любой группе; у разовика — его «+» в любой группе)${A.softFrom && A.softFor === A.next ? '; переходный период: лучший результат из всего периода и периода с ' + D.ru(A.softFrom) : ''}. Болезнь засчитывается, только если в заморозке внесена дата справки («бс»). Прошедшее занятие без отметки — пропуск. С ${(+(A.attendMaxAge ?? 15)) + 1} лет допуск без требований к посещаемости. Кто начал заниматься после ${D.ru(A.prev)}, ждёт следующую аттестацию; выступающие за другую команду не допускаются. Турниры — не условие допуска, а этап 3 аттестации: с ${A.tournamentsMinAge ?? 9} до ${A.tournamentsMaxAge ?? 15} лет включительно не меньше ${A.minTournaments || 0} за период${+A.minTournaments ? '' : ' (сейчас 0 — в этот раз не требуются)'}.</div></details></div>
+  return head + `<div class="card no-print"><div class="row"><div class="spacer grow-m">Период: <b>${D.ru(A.prev)} — ${D.ru(A.next)}</b>, нужно ${A.threshold}% занятий по расписанию. <a href="#attest/setup">Изменить</a><details class="small" style="margin-top:6px"><summary style="cursor:pointer">Как считается допуск</summary><div style="margin-top:6px">Для спортсменов до ${A.attendMaxAge ?? 15} лет включительно нужна посещаемость ${A.threshold}%. В общем числе — отдельные тренировки своих групп по расписанию за весь период, включая будущие и проведённые в нерабочий день. Засчитываются посещения любых групп, пропуски по внесённой справке и подтверждённые турниры за D23.${A.softFrom && A.softFor === A.next ? " Переходный период также считается с " + D.ru(A.softFrom) + "." : ""}</div></details></div>
   <button class="btn" data-act="reset-filters" data-page="attest">Сбросить фильтры</button><button class="btn" data-act="print">Печать</button></div>
   <div class="filters" style="margin-top:10px;margin-bottom:0"><label class="f"><span>Группа</span><select data-change="attest-group">${groups.map(g => opt(g, U.group)).join('')}</select></label>
   <label class="f"><span>Фамилия</span><input type="search" class="srch-b" data-change="attest-q" value="${h(U.q || '')}" placeholder="Поиск"></label>
   <label class="f"><span>Допуск</span><select data-change="attest-adm">${Object.keys(admOk).map(k => opt(k, AF)).join('')}</select></label></div></div>
   <div class="print-only"><b>${h(db.settings.club)}</b> — допуск к аттестации ${D.ru(A.next)}${U.group !== 'все' ? ', ' + h(U.group) : ''}${AF !== 'все' ? ', ' + h(AF) : ''}</div>
-  <div class="card flat show-m"><ul class="list sublist">${list.map(({ a, r }) => `<li class="click" data-go="#person/${a.id}"><div class="who"><b>${h(shortName(a))}</b><span class="chip st ${r.status.startsWith('допущен') ? 'ok' : r.status === 'нет данных' || r.late || r.other ? 'muted' : 'bad'}">${h(r.status)}</span><span class="small">${h(a.group)}${r.total && !r.adult ? ' · ' + h(admLine(r)) : ''}${r.soft && !r.adult ? ' (переходный период)' : ''}</span>${admT3(r) ? `<span class="small">${h(admT3(r))}</span>` : ''}${r.manual ? `<span class="small">расчёт: ${h(r.auto)}</span>` : ''}</div>
+  <div class="card flat show-m"><ul class="list sublist">${list.map(({ a, r }) => `<li class="click" data-go="#person/${a.id}"><div class="who"><b>${h(shortName(a))}</b><span class="chip st ${r.status.startsWith('допущен') ? 'ok' : r.status === 'нет данных' || r.late || r.other ? 'muted' : 'bad'}">${h(r.status)}</span><span class="small">${h(a.group)}${r.total && !r.adult ? ' · ' + h(admLine(r)) : ''}${r.soft && !r.adult ? ' (переходный период)' : ''}</span>${admT3(r) ? `<span class="small">${h(admT3(r))}</span>` : ''}${r.manual ? `<span class="small">расчёт: ${h(r.auto)}</span>` : ''}<div class="row no-print"><button class="btn sm" data-act="manual-admit" data-id="${h(a.id)}">Допуск и этапы</button><button class="btn sm" data-act="attest-cert" data-id="${h(a.id)}">Справка</button><button class="btn sm" data-act="attest-report" data-id="${h(a.id)}">Отчёт</button></div></div>
     <div class="subside"><b class="num">${r.pct != null ? Math.round(r.pct * 100) + '%' : '—'}</b></div></li>`).join('')}</ul></div>
-  <div class="card flat scroll hide-m"><table class="t"><thead><tr><th>ФИО</th><th class="hide-m">Группа</th><th class="r" title="Все занятия группы по расписанию за период, включая будущие">Занятий (100%)</th><th class="r" title="Сколько нужно посетить для допуска">Нужно</th><th class="r" title="«+», «с» и «бс» в любой группе">Посещено</th><th class="r" title="Занятий по расписанию впереди, до аттестации">Осталось</th><th class="r hide-m">Не был</th><th class="r hide-m" title="Прошедшие занятия без отметки — пропуск">Без отм.</th><th class="r hide-m" title="Болел; в скобках — со справкой">Болел</th><th class="r" title="Этап 3 — с 9 до 15 лет включительно">Турниров</th><th class="r">Посещ.</th><th>Допуск</th><th class="hide-m" style="min-width:220px">Не хватает</th><th class="no-print"></th></tr></thead><tbody>
+  <div class="card flat scroll hide-m"><table class="t"><thead><tr><th>ФИО</th><th class="hide-m">Группа</th><th class="r" title="Все занятия группы по расписанию за период, включая будущие">Занятий (100%)</th><th class="r" title="Сколько нужно посетить для допуска">Нужно</th><th class="r" title="Посещения, болезнь со справкой и участие за D23">Посещено</th><th class="r" title="Занятий по расписанию впереди, до аттестации">Осталось</th><th class="r hide-m">Не был</th><th class="r hide-m" title="Прошедшие тренировки без отметки или зачтённой справки">Без отм.</th><th class="r hide-m" title="Болел; в скобках — со справкой">Болел</th><th class="r" title="Этап 3 — с 9 до 15 лет включительно">Турниров</th><th class="r">Посещ.</th><th>Допуск</th><th class="hide-m" style="min-width:220px">Не хватает</th><th class="no-print"></th></tr></thead><tbody>
   ${list.map(({ a, r }) => `<tr class="click" data-go="#person/${a.id}"><td>${h(shortName(a))}</td><td class="hide-m">${h(a.group)}</td><td class="r num"${r.soft ? ` title="переходный период: с ${D.ru(db.settings.attest.softFrom)}"` : ''}>${r.total || ''}${r.soft ? '<div class="small muted">с ' + D.short(db.settings.attest.softFrom) + '</div>' : ''}</td><td class="r num">${r.total ? (r.adult ? '<span class="muted" title="С 16 лет посещаемость для допуска не требуется">—</span>' : r.need) : ''}</td><td class="r num"${r.comp ? ` title="в т. ч. соревнования: ${r.comp}"` : ''}>${r.total ? r.att : ''}</td><td class="r num">${r.total ? r.left : ''}</td><td class="r num hide-m">${r.missed || ''}</td><td class="r num hide-m">${r.unmarked || ''}</td><td class="r num hide-m">${r.sick ? r.sick + (r.sickCert ? ' (' + r.sickCert + ')' : '') : ''}</td><td class="r num">${r.needT ? r.tourn + (r.minT ? ' из ' + r.minT : '') : '<span class="muted" title="Турниры — с 9 до 15 лет">—</span>'}</td><td class="r num">${r.pct != null ? Math.round(r.pct * 100) + '%' : ''}</td>
-  <td><span class="chip ${r.status.startsWith('допущен') ? 'ok' : r.status === 'нет данных' || r.late || r.other ? 'muted' : 'bad'}" >${h(r.status)}</span></td><td class="hide-m small">${r.manual ? 'расчёт: ' + h(r.auto) + (r.manual.note ? ' · ' + h(r.manual.note) : '') : [r.needVisits ? r.needVisits + ' посещ.' + (r.cantReach ? ' (уже не набрать)' : '') : '', r.needTourn ? 'этап 3: ' + r.needTourn + ' турн.' : ''].filter(Boolean).join(', ')}</td><td class="no-print"><button class="btn sm" data-act="manual-admit" data-id="${a.id}" title="Допуск вручную">✎</button></td></tr>`).join('')}</tbody></table></div>
-  <p class="small muted keep">Показано ${list.length} из ${all.length}, допущено ${ok}. Посещаемость (${A.threshold}%) — только до ${A.attendMaxAge ?? 15} лет включительно, с ${(+(A.attendMaxAge ?? 15)) + 1} лет допуск без требований. Турниры — этап 3 (с ${A.tournamentsMinAge ?? 9} до ${A.tournamentsMaxAge ?? 15} лет), на допуск не влияют: отметка «с» в журнале или участие в разделе «Турниры».</p>`;
+  <td><span class="chip ${r.status.startsWith('допущен') ? 'ok' : r.status === 'нет данных' || r.late || r.other ? 'muted' : 'bad'}" >${h(r.status)}</span></td><td class="hide-m small">${r.manual ? 'расчёт: ' + h(r.auto) + (r.manual.note ? ' · ' + h(r.manual.note) : '') : [r.needVisits ? r.needVisits + ' посещ.' + (r.cantReach ? ' (уже не набрать)' : '') : '', r.needTourn ? 'этап 3: ' + r.needTourn + ' турн.' : ''].filter(Boolean).join(', ')}</td><td class="no-print"><button class="btn sm" data-act="manual-admit" data-id="${h(a.id)}">Допуск и этапы</button><button class="btn sm" data-act="attest-cert" data-id="${h(a.id)}">Справка</button><button class="btn sm" data-act="attest-report" data-id="${h(a.id)}">Отчёт</button></td></tr>`).join('')}</tbody></table></div>
+  <p class="small muted keep">Показано ${list.length} из ${all.length}, допущено ${ok}. Этап соревнований — ${attestTournamentMinimum(A) ? "два подтверждённых турнира для спортсменов 9–15 лет" : "для этой аттестации не требуется"}.</p>`;
 }
 function vTests() {
   const U = ui.attest;
@@ -8698,8 +8782,8 @@ function vTests() {
   ${rows.length ? rows.map(({ t, a }) => { const r = calcTest(ix, t); const tone = /^СДАН/.test(r.result) ? 'ok' : r.result === 'НЕ СДАН' || r.bad ? 'bad' : r.result.startsWith('нужен') ? 'warn' : 'muted';
     return `<div class="card"><div class="row"><div class="who"><b>${h(fullName(a))}</b><span class="small">${r.age != null ? r.age + ' лет · ' : ''}${h(r.track || '')} · ${h(a.sex)} · на ${h(t.target)}${t.belt ? ' · сейчас ' + h(t.belt) : ''}${r.pullKind ? ' · подтяг.: ' + h(r.pullKind) : ''}${r.pushKind && r.pushKind !== 'полные' ? ' · отжим.: ' + h(r.pushKind) : ''}</span></div>
     <span class="chip ${tone}">${h(r.result)}</span><button class="btn sm ghost" data-act="test-del" data-id="${t.id}" aria-label="Удалить">✕</button></div>
-    <div class="test-grid" style="margin-top:10px">${(r.ex || EX.filter(e => !e.fifth)).map(e => { const p = r.per && r.per[e.k] || {};
-      const sel = e.fifth ? `<label>5-е упражнение<select data-change="test-fifth" data-id="${t.id}" ${r.monOk ? '' : 'disabled title="4–5 лет — только подъём ног"'}>${opt('leg', r.fifth, 'подъём ног')}${r.monOk ? opt('mon', r.fifth, 'рукоход') : ''}</select><span class="small muted">${r.fifthReq ? 'на выбор спортсмена' : 'до ' + D.ru(db.settings.attest.fifthFrom) + ' — по желанию, на итог не влияет (п. 1.7)'}</span></label>` : '';
+    <p class="small">${h(testAttestStatus(ix, t, a))}</p><label class="f no-print"><span>Плановая аттестация</span><select data-change="test-period" data-id="${h(t.id)}">${[...(t.period === undefined ? [["legacy","исторический результат"]] : []), ["","тренировочная сдача"], ...[...new Set([...attestPeriodOptions(db.settings.attest), t.period].filter(Boolean))].map(d => [d,D.ru(d)])].map(([value,label]) => opt(value,t.period ?? "legacy",label)).join("")}</select></label><div class="test-grid" style="margin-top:10px">${(r.ex || EX.filter(e => !e.fifth)).map(e => { const p = r.per && r.per[e.k] || {};
+      const sel = e.fifth ? `<label>5-е упражнение<select data-change="test-fifth" data-id="${t.id}" ${r.monOk ? '' : 'disabled title="4–5 лет — только подъём ног"'}>${opt('leg', r.fifth, 'подъём ног')}${r.monOk ? opt('mon', r.fifth, 'рукоход') : ''}</select><span class="small muted">${r.fifthReq ? 'на выбор спортсмена' : 'по желанию (п. 1.7)'}</span></label>` : '';
       const lbl = e.fifth ? '5-е: ' + (e.k === 'leg' ? (r.legBent ? 'подъём согнутых ног' : 'подъём ног') : 'рукоход, пер.') + (r.fifthReq ? '' : ' (по желанию)') : e.label + (e.k === 'pull' && r.pullKind === 'вис, сек' ? ' (вис, с)' : e.unit ? ', ' + e.unit : '');
       return `${sel}<label>${lbl}<input type="number" inputmode="numeric" min="0" ${e.k === 'mon' ? 'max="35"' : ''} data-change="test-res" data-id="${t.id}" data-k="${e.k}" value="${h((t.res || {})[e.k] ?? '')}">
       <span class="${p.st === 'сдал' ? 'pass' : p.st === 'не сдал' ? 'fail' : ''}">${p.credit !== '' && p.credit != null ? 'норма ' + p.credit + (p.credit !== p.norm ? ' (посл.)' : '') : ''}</span></label>`; }).join('')}
@@ -8717,21 +8801,181 @@ function vTests() {
       <p class="small muted">2–3 место — одно упражнение на выбор, 1 место — два (любые из пяти). На пояс — по норме страйпа, на страйп — ${Math.round(db.settings.attest.reliefCoef * 100)}% нормы страйпа. Турнир — после предыдущей аттестации; место засчитывается, если в категории проведено не меньше 3 схваток, при 2 схватках — нужен второй турнир с таким же местом (п. 6.3 Регламента).</p></details>
     ${r.checks && r.checks.length ? `<div class="small fail" style="margin-top:6px">${r.checks.map(h).join('; ')}</div>` : ''}</div>`; }).join('')
     : '<div class="card empty">Сдач нормативов пока нет. Нажмите «Добавить участников», выберите дату и людей.</div>'}
-  <p class="small muted">Прыжок — лучшая из трёх попыток, в сантиметрах. Нужно выполнить все пять нормативов: четыре основных и пятое — подъём ног в «угол» или рукоход (максимум 35 перекладин), на выбор спортсмена; выбор объявляется до начала упражнения и после неудачной попытки не меняется. Дети 4–5 лет — подъём согнутых ног, рукоход — с 6 лет. ${db.settings.attest.fifthFrom ? 'Переходное положение (п. 1.7 Регламента): пятое упражнение обязательно со сдач с ' + D.ru(db.settings.attest.fifthFrom) + ', раньше — по желанию, на итог не влияет. ' : ''}Пересдача — не раньше чем через 4 недели.</p>`;
+  <p class="small muted">Прыжок — лучшая из трёх попыток, в сантиметрах. Пятое упражнение обязательно с плановой аттестации мая 2027 года. Выбор — подъём ног в «угол» или рукоход до первой попытки. Для детей 4–5 лет — подъём согнутых ног. Пересдача — не раньше чем через 4 недели.</p>`;
 }
 function openTestAdd() {
   const U = ui.attest;
-  const people = db.athletes.filter(a => a.status === 'занимается' && !a.otherTeam && (U.group === 'все' || a.group === U.group || a.group2 === U.group)).sort((a, b) => fullName(a).localeCompare(fullName(b), 'ru'));
-  const body = `<div class="fgrid">${F('date', 'Дата сдачи', db.settings.attest.next || ix.today, 'date', 'required')}${FS('target', 'Цель', ['страйп', 'пояс'], 'страйп')}</div>
+  const A = db.settings.attest;
+  const people = db.athletes.filter(a => a.status === 'занимается' && (U.group === 'все' || a.group === U.group || a.group2 === U.group)).sort((a, b) => fullName(a).localeCompare(fullName(b), 'ru'));
+  const body = `<div class="fgrid">${F('date', 'Дата сдачи', A.next || ix.today, 'date', 'required')}${FS('target', 'Цель', ['страйп', 'пояс'], 'страйп')}
+  ${FS('period', 'Плановая аттестация', [['', 'тренировочная сдача'], ...attestPeriodOptions(A).map(d => [d, D.ru(d)])], A.next, 'class="wide"')}</div>
   <div class="row" style="margin:12px 0 6px"><b>Участники</b><span class="spacer"></span><button type="button" class="btn sm" data-act="check-all">Выбрать всех</button></div>
   <div class="picklist">${people.map(a => { const c = ix.athCalc.get(a.id), adm = calcAdmission(ix, a);
     return `<label><input type="checkbox" name="ids[]" value="${a.id}">${beltHTML(c.belt, c.stripes)}<span class="who"><b>${h(fullName(a))}</b><span class="small">${h(a.group)} · ${c.age ?? '?'} лет · допуск: ${h(adm.status)}</span></span></label>`; }).join('') || '<div class="empty">Нет занимающихся в выбранной группе</div>'}</div>`;
   modal('Добавить участников', body, { submit: 'Добавить', onSubmit(fd) {
     const ids = fd.__multi['ids[]'] || []; if (!ids.length) { notice('Отметьте хотя бы одного человека'); return false; }
+    if (testOutsidePeriod(A, fd.period, fd.date)) { notice('На дату сдачи уже наступила следующая плановая аттестация. Выберите подходящий период.'); return false; }
     for (const id of ids) { const a = ix.ath.get(id), c = ix.athCalc.get(id);
-      db.tests.push({ id: uid('t'), date: fd.date, athleteId: id, group: a.group, belt: c.belt, target: fd.target, trackManual: '', fifth: 'leg', res: {}, relief: {}, place: reliefFromTourneys(ix, id, fd.date).place, note: '' }); }
-    ui.attest.date = fd.date; persist(`Добавлено: ${ids.length}`);
+      db.tests.push({ id: uid('t'), date: fd.date, period: fd.period || '', athleteId: id, group: a.group, belt: c.belt, target: fd.target, trackManual: '', fifth: 'leg', res: {}, relief: {}, place: reliefFromTourneys(ix, id, fd.date).place, note: '' }); }
+    ui.attest.date = fd.date; return persist(`Добавлено: ${ids.length}`);
   } });
+}
+function attestReportPeriods(ix, a) {
+  const dates = new Set(attestPeriodOptions(ix.db.settings.attest));
+  for (const t of ix.db.tests) if (t.athleteId === a.id && t.period) dates.add(t.period);
+  for (const w of ix.awardsByAth.get(a.id) || []) if (w.period) dates.add(w.period);
+  for (const date of Object.keys(a.attestDecisions || {})) dates.add(date);
+  return [...dates].filter(backupDate).sort().reverse();
+}
+function attestReportAward(ix, a, period) {
+  return (ix.awardsByAth.get(a.id) || []).findLast(w =>
+    w.date && w.date <= ix.today && (w.period === period || w.period == null && w.date === period)) || null;
+}
+function attestReportData(ix, a, period) {
+  const cycle = attestPeriod(ix.db.settings.attest, period), decision = a.attestDecisions?.[period] || {};
+  const adm = cycle ? calcAdmission(ix, a, cycle) : null;
+  const admitted = !!adm?.status.startsWith('допущен');
+  const award = attestReportAward(ix, a, period);
+  const female = a.sex === 'Ж';
+  const status = !adm?.status || adm.status === 'нет данных' ? 'Нет данных' : admitted
+    ? (female ? 'Допущена' : 'Допущен') : (female ? 'Не допущена' : 'Не допущен');
+  const outcome = award ? (female ? 'Аттестована' : 'Аттестован') : decision.outcome?.result === 'не аттестован'
+    ? (female ? 'Не аттестована' : 'Не аттестован') : 'Итог ещё не внесён';
+  const awardTarget = award && (award.target || (award.stripes ? 'страйп' : 'пояс'));
+  const tests = ix.db.tests.filter(t => t.athleteId === a.id && t.period === period &&
+    t.date <= (award?.date || ix.today) && (!awardTarget || t.target === awardTarget))
+    .sort((x, y) => y.date.localeCompare(x.date)).map(t => ({ t, r: calcTest(ix, t) }));
+  const { t, r } = (award ? tests.find(x => x.r.result === 'СДАН') : null) || tests[0] || {};
+  const from = adm?.softFrom || cycle?.prev;
+  const outside = from ? (ix.marks.get(a.id) || []).filter(m => m.mark === '+' && m.date >= from &&
+    m.date <= period && m.date <= ix.today && !inGroupOn(a, m.group, m.date)).length : 0;
+  return { cycle, adm, admitted, award, awardTarget, decision, status, outcome, t, r, from, outside };
+}
+function attestReportHTML(ix, a, period) {
+  const { cycle, adm, admitted, award, awardTarget, decision, status, outcome, t, r, from, outside } = attestReportData(ix, a, period);
+  const age = D.age(a.birth, period);
+  const group = groupOn(a, period) || a.group;
+  const target = awardTarget || t?.target;
+  const count = (n, words) => n + ' ' + plural(n, ...words);
+  const visitWords = ['посещение', 'посещения', 'посещений'], tournWords = ['турнир', 'турнира', 'турниров'];
+  const awarded = award ? [award.belt ? 'Пояс ' + award.belt : '', awardTarget === 'страйп' && award.stripes
+    ? count(+award.stripes, ['страйп', 'страйпа', 'страйпов']) : ''].filter(Boolean).join(', ') : '';
+  const attained = award ? awarded : decision.outcome?.result === 'не аттестован' ? decision.outcome.reason : '';
+  const breakdown = adm ? [
+    count(adm.was, visitWords) + ' тренировок' + (outside ? ' (из них ' + outside + ' в другой группе)' : ''),
+    adm.sickCert ? count(adm.sickCert, ['зачёт', 'зачёта', 'зачётов']) + ' по справке' : '',
+    adm.comp ? count(adm.comp, tournWords) : ''
+  ].filter(Boolean).join(', ') : '';
+  const threshold = !cycle ? 'Нет данных' : adm?.adult ? 'Посещаемость не требуется'
+    : adm?.total ? adm.need + ' ' + plural(adm.need, 'занятие', 'занятия', 'занятий') + ' (' + cycle.threshold + '%)' : cycle.threshold + '%';
+  const technique = decision.technique ? decision.technique[0].toUpperCase() + decision.technique.slice(1)
+    : age >= 16 ? 'По решению главного тренера' : 'Результат ещё не внесён';
+  const tournaments = !adm ? 'Нет данных' : !adm.minT ? 'Не требуются' : adm.tourn + ' из ' + adm.minT + ' турниров, ' +
+    (adm.tourn >= adm.minT ? 'этап выполнен' : 'этап не выполнен');
+  const testResult = !t ? 'Результат ещё не внесён' : r.result === 'СДАН' ? 'Нормативы сданы'
+    : r.result === 'НЕ СДАН' ? 'Нормативы не сданы' : r.result === 'не завершено' ? 'Результаты внесены не полностью' : 'Результат требует проверки';
+  const rows = t ? (r.ex || []).map(e => {
+    const p = r.per[e.k], hang = e.k === 'pull' && r.pullKind === 'вис, сек';
+    const label = e.k === 'jump' ? 'Прыжок в длину с места' : hang ? 'Вис на перекладине' :
+      e.k === 'leg' ? r.legBent ? 'Подъём согнутых ног' : 'Подъём ног в угол' : e.label;
+    const unit = hang ? 'с' : e.unit;
+    const val = n => n !== '' && n != null ? unit ? n + ' ' + unit : count(n, ['раз', 'раза', 'раз']) : '—';
+    const answer = t.res?.[e.k];
+    const verdict = p.st === 'не число' || (e.k === 'mon' && +answer > 35) ? 'Проверьте' :
+      p.st === 'сдал' ? 'Сдано' : p.st === 'не сдал' ? 'Не сдано' : '—';
+    return `<tr><td>${h(label)}${e.fifth && !r.fifthReq ? '<small>По желанию</small>' : ''}</td><td>${h(val(p.credit))}${p.credit !== p.norm ? '<small>С послаблением</small>' : ''}</td><td>${h(val(answer))}</td><td>${verdict}</td></tr>`;
+  }).join('') : '';
+  return `<main class="attest-report">
+    <header><b>${h(ix.db.settings.club || 'Клуб D23')}</b></header>
+    <h1>Результаты аттестации</h1>
+    <div class="report-intro"><div><h2>${h(fullName(a))}</h2><p class="subtle">${[group, age == null ? '' : count(age, ['год', 'года', 'лет'])].filter(Boolean).map(h).join(' / ')}</p></div>
+    <div class="report-date"><small>Плановая аттестация</small><b>${D.ru(period)}</b></div></div>
+    ${target ? `<p class="report-goal"><small>Цель аттестации</small> <b>${h(target[0].toUpperCase() + target.slice(1))}</b></p>` : ''}
+    <div class="report-status"><section><small>Допуск</small><strong>${status}</strong></section>
+    <section><small>Итог аттестации</small><strong>${outcome}</strong>${attained ? `<p>${h(attained)}</p>` : ''}</section></div>
+    <section class="report-attn"><h3>Посещаемость</h3>
+    ${from ? `<p class="subtle">За период с ${D.ru(from)} по ${D.ru(period)}</p>` : ''}
+    <div class="report-numbers"><div><strong>${adm?.total ? adm.att + ' из ' + count(adm.total, ['занятия', 'занятий', 'занятий']) : 'Нет данных'}</strong>
+    ${adm?.pct != null ? `<strong>${(Math.floor(adm.pct * 1000 + 1e-8) / 10).toLocaleString('ru')}%</strong>` : ''}</div>
+    <div class="report-date"><small>Требуется для допуска</small><b>${h(threshold)}</b></div></div>
+    ${breakdown ? `<p class="subtle">Зачтено ${h(breakdown)}.</p>` : ''}</section>
+    <section class="report-tests"><div class="report-test-head"><h3>Физическая подготовка</h3><b>${testResult}</b></div>
+    ${t ? `<p class="subtle">Дата сдачи &nbsp; ${D.ru(t.date)}${!admitted ? ' · Тренировочный результат' : ''}</p>` : ''}
+    ${rows ? `<table aria-label="Результаты упражнений"><colgroup><col style="width:48%"><col style="width:18%"><col style="width:18%"><col style="width:16%"></colgroup>
+    <thead><tr><th>Упражнение</th><th>Норма</th><th>Результат</th><th>Итог</th></tr></thead><tbody>${rows}</tbody></table>` : ''}</section>
+    <div class="report-stage"><b>Техника</b><span>${h(technique)}</span></div>
+    <div class="report-stage"><b>Соревнования</b><span>${h(tournaments)}</span></div>
+    <footer><div>Главный тренер${ix.db.settings.coachMain ? ' · ' + h(ix.db.settings.coachMain) : ''}</div><div>Подпись</div><div>Дата выдачи</div></footer>
+  </main>`;
+}
+const ATTEST_REPORT_CSS = `
+  @page{size:A4 portrait;margin:16mm}
+  body{margin:0;font:10.5pt Arial,sans-serif}
+  .attest-report{overflow-wrap:anywhere}
+  .attest-report header{border-bottom:1.5pt solid #151719;padding-bottom:3mm;margin-bottom:7mm;text-transform:uppercase}
+  .attest-report h1{margin:0 0 6mm;font-size:26pt;line-height:1.05}
+  .attest-report h2{font-size:17pt;margin:0 0 1.5mm}
+  .attest-report h3{font-size:13pt;margin:0}
+  .attest-report p{margin:1.5mm 0}
+  .attest-report .subtle,.attest-report small,.attest-report footer{color:#4f5357}
+  .attest-report small,.attest-report .subtle{font-size:9pt}
+  .report-intro,.report-numbers,.report-test-head,.report-stage{display:flex;align-items:baseline;justify-content:space-between;gap:6mm}
+  .report-date{text-align:right;flex-shrink:0}.report-date b,.report-date small{display:block}.report-date b{margin-top:1mm}
+  .attest-report .report-goal{margin:2mm 0 4mm}.report-goal small{margin-right:4mm}
+  .report-status{display:grid;grid-template-columns:1fr 1fr;gap:4mm;margin:4mm 0 6mm}
+  .report-status section{border:.65pt solid #9a9da0;padding:3mm 4mm;min-height:14mm;background:#f0f1f2;break-inside:avoid}
+  .report-status strong{display:block;font-size:17pt;line-height:1.1;margin-top:1mm}
+  .report-status p{margin-bottom:0;font-size:9pt}
+  .report-attn{padding-bottom:3mm;border-bottom:.65pt solid #aeb1b4;margin-bottom:4mm}
+  .report-numbers{align-items:end;margin:3mm 0 2mm}
+  .report-numbers strong{font-size:20pt;margin-right:6mm;display:inline-block}
+  .attest-report table{margin:3mm 0 2mm;table-layout:fixed}
+  .attest-report td,.attest-report th{border:0;border-bottom:.55pt solid #aeb1b4;padding:2mm;text-align:center}
+  .attest-report td:first-child,.attest-report th:first-child{text-align:left}
+  .attest-report th{background:#f0f1f2}.attest-report td small{display:block;margin-top:.5mm}
+  .report-test-head b{text-align:right}.report-stage{padding:3mm 0;border-bottom:.55pt solid #aeb1b4}
+  .report-stage span{text-align:right}
+  .attest-report footer{display:grid;grid-template-columns:1.35fr 1fr 1fr;gap:6mm;margin-top:13mm;font-size:9pt;break-inside:avoid}
+  .attest-report footer div{border-top:.7pt solid #555;padding-top:2mm}
+  @media screen{.attest-report{width:min(178mm,100%);margin:12mm auto}}
+  @media print{.attest-report{print-color-adjust:exact;-webkit-print-color-adjust:exact}}
+`;
+function openAttestReport(aid) {
+  const a = ix.ath.get(aid);
+  if (!a) return;
+  const periods = attestReportPeriods(ix, a);
+  if (!periods.length) { notice('Укажите плановую дату в «Аттестация → Настройки».'); return; }
+  const selected = periods.includes(db.settings.attest.next) ? db.settings.attest.next : periods[0];
+  modal('Отчёт об аттестации', `<p><b>${h(fullName(a))}</b></p>
+    ${FS('period', 'Плановая аттестация', periods.map(d => [d, D.ru(d)]), selected, 'required')}`, {
+    submit: 'Печать',
+    extraBtn: `<button type="button" class="btn" data-act="attest-outcome" data-id="${h(aid)}">Внести итог</button>`,
+    onSubmit(fd) {
+      if (!periods.includes(fd.period)) return false;
+      openPrint('Результаты аттестации — ' + fullName(a), attestReportHTML(ix, a, fd.period), ATTEST_REPORT_CSS, { pages: true });
+    }
+  });
+}
+function openAttestOutcome(aid, period) {
+  const a = ix.ath.get(aid);
+  if (!a || !attestReportPeriods(ix, a).includes(period)) return;
+  const award = attestReportAward(ix, a, period);
+  if (award) { openAward(award.id); return; }
+  const state = a.attestDecisions?.[period] || {};
+  modal('Итог аттестации', `<p><b>${h(fullName(a))}</b> · ${D.ru(period)}</p>
+    <div class="fgrid">${FS('result','Итог',[['','итог ещё не внесён'],['не аттестован','не аттестован']],state.outcome?.result || '')}
+    ${F('reason','Причина для отчёта',state.outcome?.reason || '', 'text', 'maxlength="180"')}</div>`, {
+    extraBtn: `<button type="button" class="btn" data-act="attest-award" data-id="${h(aid)}" data-period="${h(period)}">Присвоить пояс или страйп</button>`,
+    onSubmit(fd) {
+      const decision = { ...state };
+      if (fd.result === 'не аттестован') decision.outcome = {result:fd.result,reason:(fd.reason || '').trim(),date:ix.today};
+      else delete decision.outcome;
+      if (Object.keys(decision).length) (a.attestDecisions ||= {})[period] = decision;
+      else if (a.attestDecisions) delete a.attestDecisions[period];
+      render.keepScroll = true;
+      return persist('Итог аттестации сохранён');
+    }
+  });
 }
 function printProtocol() {
   const U = ui.attest;
@@ -8757,9 +9001,9 @@ function printProtocol() {
 @media screen{.result-list-toggle[aria-expanded="false"] + :is(#people-results,#subs-results){display:none}}
 </style></head><body><table class="pp-wrap"><thead><tr><td></td></tr></thead><tbody><tr><td>
   <h2 style="margin:0">Протокол сдачи нормативов (этап 1)</h2><p>${h(db.settings.club)}<br>Дата: ${D.ru(U.date)}${U.group !== 'все' ? ' · группа: ' + h(U.group) : ''}</p>
-  <table><tr><th>№</th><th>ФИО</th><th>Возр.</th><th>Цель</th><th>Прыжок, см<br>1 / 2 / 3</th><th>Подтяг.</th><th>Отжим.</th><th>Скруч.</th><th>5-е: подъём ног (П)<br>или рукоход (Р)</th><th>Итог</th></tr>
+  <table><tr><th>№</th><th>ФИО</th><th>Возр.</th><th>Цель</th><th>Прыжок, см<br>1 / 2 / 3</th><th>Подтяг.</th><th>Отжим.</th><th>Скручивания<br>(пресс)</th><th>5-е: подъём ног (П)<br>или рукоход (Р)</th><th>Итог</th></tr>
   ${rows.map((x, i) => `<tr><td>${i + 1}</td><td>${h(fullName(x.a))}</td><td>${x.r.age ?? ''}</td><td>${h(x.t.target)}</td><td><span class="n">норма ${nrm(x, 'jump')}</span><br>&nbsp;</td><td><span class="n">${nrm(x, 'pull')}${x.r.pullKind === 'вис, сек' ? ' с вис' : ''}</span><br>&nbsp;</td><td><span class="n">${nrm(x, 'push')}${x.r.pushKind === 'с колен' ? ' с колен' : ''}</span><br>&nbsp;</td><td><span class="n">${nrm(x, 'crunch')}</span><br>&nbsp;</td><td><span class="n">${fifthNorms(x)}</span><br>&nbsp;</td><td></td></tr>`).join('')}</table>
-  <p class="n">Нормы указаны без учёта послаблений. 5-е упражнение — подъём ног в «угол» (П) или рукоход (Р, максимум 35) на выбор спортсмена: обведите выбранное до начала упражнения, после неудачной попытки выбор не меняется. 4–5 лет — подъём согнутых ног.${db.settings.attest.fifthFrom && U.date < db.settings.attest.fifthFrom ? ' Переходное положение (п. 1.7 Регламента): на этой сдаче пятое упражнение — по желанию, на итог не влияет.' : ''}</p>
+  <p class="n">Нормы указаны без учёта послаблений. 5-е упражнение — подъём ног в «угол» (П) или рукоход (Р, максимум 35) на выбор спортсмена: обведите выбранное до начала упражнения, после неудачной попытки выбор не меняется. 4–5 лет — подъём согнутых ног.${rows.some(x => !x.r.fifthReq) ? ' Для ноябрьской аттестации 2026 года и её пересдач пятое упражнение добровольное.' : ''}</p>
   <p style="margin-top:28px">Тренер: ____________________ ${h(db.settings.coachMain)}</p></td></tr></tbody><tfoot><tr><td></td></tr></tfoot></table><script>window.print()<\/script></body></html>`);
   w.document.close();
 }
@@ -8872,15 +9116,15 @@ function vSettings() {
   ${(() => { if (!ui.schedFrom) ui.schedFrom = ix.today; return ''; })()}
   ${settingsHeading('Группы и расписание')}
   <label class="row small" style="gap:8px;margin:0 0 8px"><b>Изменения расписания действуют с</b><input type="date" data-noclr data-change="sched-from" value="${ui.schedFrom}" style="width:auto"></label>
-  <p class="small muted">Галочки показывают расписание на эту дату. Изменение действует только с неё: прошлые занятия, сроки абонементов и заморозки до этой даты считаются по прежнему расписанию (п. 9.3.8 оферты).</p>
-  <p class="small muted">Отметьте дни занятий — по ним считается окончание абонементов. «Посещ. по расписанию» — для групп, куда ходят нерегулярно (например, «Разово»): для допуска к аттестации пропуском считается каждый день по расписанию, когда клуб работал, даже если в группе в этот день никого не было. При переименовании группа поменяется везде: у спортсменов, в журнале и абонементах. «Мест» — сколько человек комфортно помещается на ковёр (для заполняемости в «Показателях»). «Гости» — группа для приезжих: все её спортсмены считаются гостями; приезжих в обычной группе отмечайте галочкой «Гость» в карточке.</p>
-  <div class="scroll"><table class="t"><thead><tr><th>Группа</th>${DOW.map(d => `<th style="text-align:center">${d}</th>`).join('')}<th style="text-align:center" title="Для допуска к аттестации: пропуском считается каждый день по расписанию, когда клуб работал, даже если в группе никто не занимался">Посещ. по расписанию</th><th style="text-align:center" title="Сколько человек комфортно помещается на ковёр — для заполняемости в «Показателях»">Мест</th><th style="text-align:center" title="Группа для приезжих: все в ней — гости, в отток и средние показатели не входят">Гости</th><th style="text-align:center" title="Показывать кнопку группы в «Тренировки сегодня» на «Сегодня» и в «Посещениях»">На «Сегодня»</th><th></th></tr></thead><tbody>
-  ${S.groups.map((g, i) => `<tr><td><input type="text" data-change="group-name" data-i="${i}" value="${h(g.name)}" style="min-width:140px"></td>${daysOn(g, ui.schedFrom).map((on, d) => `<td style="text-align:center"><input type="checkbox" data-change="group-day" data-i="${i}" data-d="${d}" ${on ? 'checked' : ''} style="width:20px;height:20px"></td>`).join('')}
+  <p class="small muted">В ячейках — число тренировок в день недели. Изменение действует с указанной даты.</p>
+  <p class="small muted">Укажите 0 для выходного и число тренировок для тренировочного дня. Число используется при допуске к аттестации. При переименовании группа поменяется везде: у спортсменов, в журнале и абонементах. «Мест» — сколько человек комфортно помещается на ковёр (для заполняемости в «Показателях»). «Гости» — группа для приезжих: все её спортсмены считаются гостями; приезжих в обычной группе отмечайте галочкой «Гость» в карточке.</p>
+  <div class="scroll"><table class="t"><thead><tr><th>Группа</th>${DOW.map(d => `<th style="text-align:center">${d}</th>`).join('')}<th style="text-align:center" title="Для групп, куда ходят нерегулярно, например «Разово»">Посещ. по расписанию</th><th style="text-align:center" title="Сколько человек комфортно помещается на ковёр — для заполняемости в «Показателях»">Мест</th><th style="text-align:center" title="Группа для приезжих: все в ней — гости, в отток и средние показатели не входят">Гости</th><th style="text-align:center" title="Показывать кнопку группы в «Тренировки сегодня» на «Сегодня» и в «Посещениях»">На «Сегодня»</th><th></th></tr></thead><tbody>
+  ${S.groups.map((g, i) => `<tr><td><input type="text" data-change="group-name" data-i="${i}" value="${h(g.name)}" style="min-width:140px"></td>${daysOn(g, ui.schedFrom).map((on, d) => `<td style="text-align:center"><input type="number" min="0" step="1" inputmode="numeric" data-change="group-day" data-i="${i}" data-d="${d}" value="${+on || 0}" aria-label="${h(g.name)}, ${DOW[d]}, число тренировок" style="width:54px"></td>`).join('')}
   <td style="text-align:center"><input type="checkbox" data-change="group-bysched" data-i="${i}" ${g.bySchedule ? 'checked' : ''} style="width:20px;height:20px"></td>
   <td style="text-align:center"><input type="number" min="0" step="1" inputmode="numeric" data-change="group-cap" data-i="${i}" value="${h(g.cap ?? '')}" style="width:64px"></td>
   <td style="text-align:center"><input type="checkbox" data-change="group-guest" data-i="${i}" ${g.guest ? 'checked' : ''} style="width:20px;height:20px"></td>
   <td style="text-align:center"><input type="checkbox" data-change="group-today" data-i="${i}" ${g.todayOff ? '' : 'checked'} style="width:20px;height:20px" aria-label="«${h(g.name)}» — показывать в «Тренировки сегодня»"></td>
-  <td><button class="btn sm ghost" data-act="group-del" data-i="${i}" aria-label="Удалить группу">✕</button></td></tr>${(g.schedHistory || []).length > 1 ? `<tr><td colspan="13" class="small muted" style="padding-top:0">История расписания: ${g.schedHistory.map((e, k) => `${k ? 'с ' + D.ru(e.from) : 'исходное'}: ${e.days.map((x, j) => x ? DOW[j] : '').filter(Boolean).join(' ') || 'нет дней'}${k ? ` <button class="btn sm ghost" data-act="sched-del" data-i="${i}" data-from="${e.from}" aria-label="Удалить это изменение">✕</button>` : ''}`).join(' · ')}</td></tr>` : ''}`).join('')}</tbody></table></div>
+  <td><button class="btn sm ghost" data-act="group-del" data-i="${i}" aria-label="Удалить группу">✕</button></td></tr>${(g.schedHistory || []).length > 1 ? `<tr><td colspan="13" class="small muted" style="padding-top:0">История расписания: ${g.schedHistory.map((e, k) => `${k ? 'с ' + D.ru(e.from) : 'исходное'}: ${e.days.map((x, j) => x ? DOW[j] + (+x > 1 ? ' × ' + +x : '') : '').filter(Boolean).join(' ') || 'нет дней'}${k ? ` <button class="btn sm ghost" data-act="sched-del" data-i="${i}" data-from="${e.from}" aria-label="Удалить это изменение">✕</button>` : ''}`).join(' · ')}</td></tr>` : ''}`).join('')}</tbody></table></div>
   <button class="btn" data-act="group-add" style="margin-top:8px">Добавить группу</button></details>
   ${settingsHeading('Нерабочие дни')}
   <p class="small muted">В эти дни занятий нет у всего клуба. Даты исключаются из расчёта срока абонемента.</p>
@@ -11414,7 +11658,7 @@ async function exportData(newDir) {
 }
 /* 24.10.2026: «Поделиться копией» — системное меню телефона (Яндекс Диск, Telegram, почта…). Android отправляет только «простые» типы файлов,
    поэтому там копия уходит как «…json.txt» — внутри тот же JSON, программа её загружает так же */
-const APP_VER = '11.12.2026 (v276)';   // показывается в «Данные» и на экране PIN — чтобы видеть, обновилась ли программа
+const APP_VER = '11.12.2026 (v278)';   // показывается в «Данные» и на экране PIN — чтобы видеть, обновилась ли программа
 function canShareFiles() { try { return !!(navigator.share && navigator.canShare && navigator.canShare({ files: [new File(['{}'], 'x.txt', { type: 'text/plain' })] })); } catch (e) { return false; } }
 async function shareCopy() {
   const json = await exportPayload(), name = copyName(false), android = /Android/i.test(navigator.userAgent);
@@ -11526,10 +11770,15 @@ function validateDb(d) {
     (slot.sid == null || typeof slot.sid === 'string') && (slot.group == null || typeof slot.group === 'string') &&
     (!slot.time || byTime.test(slot.time));
   for (const [i, a] of d.athletes.entries()) {
-    const error = backupDateError(backupLocation('Спортсмен', a, i), a, [
+    const place = backupLocation('Спортсмен', a, i);
+    const error = backupDateError(place, a, [
       ['birth', 'дата рождения'], ['addedAt', 'дата начала занятий'], ['endedAt', 'дата ухода'], ['closedAt', 'дата закрытия']
     ]);
     if (error) return error;
+    if (a.attestCerts != null && (!Array.isArray(a.attestCerts) || a.attestCerts.some(c =>
+      !backupRecord(c) || !backupDate(c.from) || !backupDate(c.to) || c.from > c.to || !backupDate(c.received)))) {
+      return place + ' · неверные даты справки для аттестации';
+    }
   }
   for (const [i, s] of d.sessions.entries()) {
     const place = backupLocation('Занятие', s, i);
@@ -11540,6 +11789,12 @@ function validateDb(d) {
     for (const id of [...Object.keys(s.marks), ...Object.keys(s.trial || {})]) {
       if (!athletes.has(id)) return place + ' · отметка неизвестного спортсмена «' + id + '»';
     }
+  }
+  for (const T of (Array.isArray(d.tourneys) ? d.tourneys : [])) {
+    if (T?.attendance == null) continue;
+    if (!backupRecord(T.attendance) || Object.entries(T.attendance).some(([id, x]) =>
+      !athletes.has(id) || !backupRecord(x) || typeof x.confirmed !== 'boolean' ||
+      !Array.isArray(x.days) || x.days.some(date => !backupDate(date)))) return 'Турнир · неверное подтверждение участия';
   }
   for (const [i, p] of d.subs.entries()) {
     const place = backupLocation('Абонемент', p, i);
@@ -11958,17 +12213,53 @@ function printAthleteReport(aid, from, to) {
 }
 
 function openManualAdmit(aid) {
-  const a = ix.ath.get(aid), A = db.settings.attest, r = calcAdmissionAuto(ix, a), m = a.manualAdmit && a.manualAdmit.for === A.next ? a.manualAdmit : null;
+  const a = ix.ath.get(aid), A = db.settings.attest;
+  if (!a || !A.next) return;
+  const r = calcAdmission(ix, a), state = a.attestDecisions?.[A.next] || {}, m = r.manual;
   const body = `<p><b>${h(fullName(a))}</b> · аттестация ${D.ru(A.next)}</p>
-  <p class="small">По расчёту программы: <b>${h(r.status)}</b>${r.pct != null ? ` (${Math.round(r.pct * 100)}% посещений, турниров ${r.tourn})` : ''}.</p>
+  <p class="small">По расчёту программы — <b>${h(r.auto || r.status)}</b>${r.pct != null ? ` (${Math.round(r.pct * 100)}% посещений, турниров ${r.tourn})` : ''}.</p>
   <div class="fgrid">${FS('status', 'Решение', [['', 'по расчёту программы'], ['допущен', 'допустить'], ['не допущен', 'не допускать']], m ? m.status : '')}
-  <label class="f wide"><span>Причина (видна в списке допуска)</span><input type="text" name="note" value="${h(m ? m.note || '' : '')}" placeholder="например: занимается давно, в старой книге не записан"></label></div>
-  <p class="small muted">Решение действует только на аттестацию ${D.ru(A.next)}. Когда в настройках поставите следующую дату, допуск снова будет считаться автоматически.</p>`;
-  modal('Допуск вручную', body, { onSubmit(fd) {
-    const t = db.athletes.find(x => x.id === aid);
-    if (!fd.status) delete t.manualAdmit; else t.manualAdmit = { status: fd.status, note: (fd.note || '').trim(), for: A.next, at: ix.today };
-    render.keepScroll = true; persist(fd.status ? 'Допуск задан вручную' : 'Допуск снова по расчёту');
+  ${F('note', 'Причина ручного решения', m?.note || '')}
+  ${FS('technique', 'Техника', [['', r.age >= 16 ? 'по решению тренера' : 'результат не внесён'], ['сдана', 'сдана'], ['не сдана', 'не сдана'], ...(r.age >= 16 ? [['не требуется', 'не требуется']] : [])], state.technique || '')}
+  ${r.needT ? F('tournamentWaiver', 'Причина освобождения от турниров', state.tournamentWaiver || '') : ''}</div>
+  <p class="small muted">Решения действуют на аттестацию ${D.ru(A.next)}.</p>`;
+  modal('Допуск и этапы аттестации', body, { onSubmit(fd) {
+    const note = (fd.note || '').trim();
+    if (fd.status && !note) { notice('Укажите причину ручного решения о допуске.'); return false; }
+    const next = { ...state };
+    if (fd.status) next.admission = { status: fd.status, note, at: ix.today };
+    else delete next.admission;
+    if (a.manualAdmit?.for === A.next) delete a.manualAdmit;
+    if (fd.technique) next.technique = fd.technique; else delete next.technique;
+    if (r.needT) {
+      if (fd.tournamentWaiver?.trim()) next.tournamentWaiver = fd.tournamentWaiver.trim();
+      else delete next.tournamentWaiver;
+    }
+    if (Object.keys(next).length) (a.attestDecisions ||= {})[A.next] = next;
+    else if (a.attestDecisions) delete a.attestDecisions[A.next];
+    render.keepScroll = true; return persist('Решения по аттестации сохранены');
   } });
+}
+
+function openAttestCert(aid, id) {
+  const a = ix.ath.get(aid);
+  if (!a) return;
+  const certs = a.attestCerts || [], c = certs.find(x => x.id === id);
+  const list = certs.map(x => `<button type="button" class="btn sm" data-act="attest-cert" data-id="${h(aid)}" data-cert="${h(x.id)}">${D.ru(x.from)} — ${D.ru(x.to)}</button>`).join(' ');
+  modal('Справка для аттестации', `<p><b>${h(fullName(a))}</b></p><div class="row">${list} ${c ? `<button type="button" class="btn sm" data-act="attest-cert" data-id="${h(aid)}">Новая справка</button>` : ''}</div>
+    <div class="fgrid">${F('from', 'Период болезни с', c?.from || '', 'date', 'required')}${F('to', 'По включительно', c?.to || '', 'date', 'required')}
+    ${F('received', 'Справка получена', c?.received || ix.today, 'date', 'required')}</div>`, {
+    extraBtn: c ? `<button type="button" class="btn danger" data-act="attest-cert-del" data-id="${h(aid)}" data-cert="${h(c.id)}">Удалить справку</button>` : '',
+    async onSubmit(fd) {
+      if (![fd.from, fd.to, fd.received].every(backupDate) || fd.to < fd.from || fd.received > ix.today) {
+        notice('Проверьте период болезни и дату получения справки.'); return false;
+      }
+      if (!a.healthConsent && !await ask('В карточке не отмечено согласие на сведения о здоровье. Сохранить даты из справки?')) return false;
+      const stored = { id: c?.id || uid('ac'), from: fd.from, to: fd.to, received: fd.received };
+      a.attestCerts = c ? certs.map(x => x === c ? stored : x) : [...certs, stored];
+      render.keepScroll = true; return persist('Справка для аттестации сохранена');
+    }
+  });
 }
 
 function printEntry() {
@@ -12366,8 +12657,30 @@ function tPeopleCards(T) {
       return `<li class="tp-card${x.pl ? ' m' + x.pl : ''}">
       <div class="tp-head">${beltHTML(c.belt, c.stripes)}<div class="who"><a href="#person/${x.a.id}"><b>${h(fullName(x.a))}</b></a><span class="small">${h(x.a.group || 'без группы')}${W.length ? ' · вес ' + weighLine(W[0]) : ''}</span></div>
         ${tMedals(T, x.a.id)}</div>
-      <div class="tcats">${tCats(T, x.a.id).map((e, i) => `<div class="tcat"><div class="tcat-t">${e.div ? `<span class="tdiv">${tDivName(e.div)}</span>` : '<span class="tdiv muted" title="Раздел не указан — отметьте в «Участниках»">раздел?</span>'}${tCatText(T, e) ? '<span class="tcat-c">' + h(tCatText(T, e)) + '</span>' : ''}${e.cnt ? `<span class="tcat-c" title="Участников в категории">· ${e.cnt} в категории</span>` : ''}</div><select data-change="tcat" data-id="${T.id}" data-aid="${x.a.id}" data-i="${i}" aria-label="Место: ${h(shortName(x.a))}, ${tDivName(e.div) || 'категория'} ${i + 1}">${PLACES.map(([v, l]) => opt(v, e.pl, l)).join('')}</select><input type="number" class="tfights" data-change="tfights" data-id="${T.id}" data-aid="${x.a.id}" data-i="${i}" min="0" max="30" step="1" inputmode="numeric" placeholder="схв." title="Схваток проведено в категории (для допуска к аттестации с 16 лет)" aria-label="Схваток: ${h(shortName(x.a))}, ${tDivName(e.div) || 'категория'} ${i + 1}" value="${h(e.fights ?? '')}"></div>`).join('')}</div>
-      <div class="tp-foot no-print"><button class="btn sm" data-act="tcat-edit" data-id="${T.id}" data-aid="${x.a.id}">Категории и вес</button></div></li>`; }).join('')}</ul>` : '<div class="empty">Участники не отмечены — кнопка «Участники»</div>';
+      <div class="tcats">${tCats(T, x.a.id).map((e, i) => `<div class="tcat"><div class="tcat-t">${e.div ? `<span class="tdiv">${tDivName(e.div)}</span>` : '<span class="tdiv muted" title="Раздел не указан — отметьте в «Участниках»">раздел?</span>'}${tCatText(T, e) ? '<span class="tcat-c">' + h(tCatText(T, e)) + '</span>' : ''}${e.cnt ? `<span class="tcat-c" title="Участников в категории">· ${e.cnt} в категории</span>` : ''}</div><select data-change="tcat" data-id="${T.id}" data-aid="${x.a.id}" data-i="${i}" aria-label="Место: ${h(shortName(x.a))}, ${tDivName(e.div) || 'категория'} ${i + 1}">${PLACES.map(([v, l]) => opt(v, e.pl, l)).join('')}</select><input type="number" class="tfights" data-change="tfights" data-id="${T.id}" data-aid="${x.a.id}" data-i="${i}" min="0" max="30" step="1" inputmode="numeric" placeholder="схв." title="Схваток проведено в категории (для послаблений призёрам)" aria-label="Схваток: ${h(shortName(x.a))}, ${tDivName(e.div) || 'категория'} ${i + 1}" value="${h(e.fights ?? '')}"></div>`).join('')}</div>
+      <div class="tp-foot no-print"><button class="btn sm" data-act="tcat-edit" data-id="${T.id}" data-aid="${x.a.id}">Категории и вес</button>
+      <button class="btn sm ${T.attendance?.[x.a.id]?.confirmed ? 'ok' : ''}" data-act="tourn-attendance" data-id="${T.id}" data-aid="${x.a.id}">${T.attendance?.[x.a.id]?.confirmed ? '✓ Участвовал' : 'Подтвердить участие'}</button></div></li>`; }).join('')}</ul>` : '<div class="empty">Участники не отмечены — кнопка «Участники»</div>';
+}
+function openTournAttendance(tid, aid) {
+  const T = db.tourneys.find(t => t.id === tid), a = ix.ath.get(aid);
+  if (!T || !a || !(aid in (T.res || {}))) return;
+  if (!T.date || T.date > ix.today) { notice('Участие можно подтвердить с даты турнира.'); return; }
+  const current = T.attendance?.[aid], trip = tripAt(ix, T.date);
+  const dates = [...new Set((ix.marks.get(aid) || []).filter(m => m.mark === 'с' && m.date <= ix.today).map(m => m.date))]
+    .filter(d => d === T.date || trip && d >= trip.from && d <= (trip.ext || trip.to) || current?.days?.includes(d));
+  modal('Участие в турнире', `<p><b>${h(fullName(a))}</b> · ${h(T.name)} · ${D.ru(T.date)}</p>
+    <label class="row"><input type="checkbox" name="confirmed" ${current?.confirmed ? 'checked' : ''}> Участвовал за Клуб D23</label>
+    ${dates.length ? `<fieldset><legend>Связанные отметки «с» в журнале</legend>${dates.map(d => `<label class="row"><input type="checkbox" name="dates[]" value="${d}" ${current?.days?.includes(d) ? 'checked' : ''}> ${D.ru(d)}</label>`).join('')}</fieldset>` : ''}`, {
+    onSubmit(fd) {
+      const days = (fd.__multi?.['dates[]'] || []).filter(d => dates.includes(d));
+      if (db.tourneys.some(t => t !== T && t.attendance?.[aid]?.days?.some(d => days.includes(d)))) {
+        notice('Эта отметка «с» уже связана с другим турниром.'); return false;
+      }
+      if (fd.confirmed || days.length) (T.attendance ||= {})[aid] = { confirmed: !!fd.confirmed, days };
+      else if (T.attendance) delete T.attendance[aid];
+      render.keepScroll = true; return persist('Участие в турнире сохранено');
+    }
+  });
 }
 /* 08.11.2026: перенесено из «Настроек» — соревнования и выезды (в «Турниры»), правила аттестации (в «Аттестацию»), тренеры (в «Деньги») */
 function compSetupHTML() {
@@ -12393,9 +12706,9 @@ function attestSetupHTML() {
   const inp = (path, val, type = 'text', extra = '') => `<input type="${type}" data-change="set" data-path="${path}" value="${h(val ?? '')}" ${extra}>`;
   const L = (label, html) => `<label class="f"><span>${label}</span>${html}</label>`;
   return `  <div class="card"><h2>Даты и правила аттестации</h2><div class="fgrid">${L('Предыдущая аттестация', inp('attest.prev', A.prev, 'date'))}${L('Предстоящая аттестация', inp('attest.next', A.next, 'date'))}</div>
-  <details data-attrules open style="margin-top:10px"><summary style="cursor:pointer;padding:6px 0"><b>Правила допуска</b> <span class="small muted">— порог ${h(String(A.threshold ?? ''))}%${+A.minTournaments > 0 ? ', турниров не меньше ' + A.minTournaments : ''}, нажмите, чтобы изменить</span></summary><div class="fgrid" style="margin-top:8px">
-  ${L('Порог допуска, %', inp('attest.threshold', A.threshold, 'number'))}${L('Минимум турниров (этап 3)', inp('attest.minTournaments', A.minTournaments, 'number'))}${L('Турниры (этап 3) с (лет)', inp('attest.tournamentsMinAge', A.tournamentsMinAge ?? 9, 'number'))}${L('Турниры (этап 3) до (лет, включительно)', inp('attest.tournamentsMaxAge', A.tournamentsMaxAge ?? 15, 'number'))}
-  ${L('Посещаемость требуется до (лет, включительно)', inp('attest.attendMaxAge', A.attendMaxAge ?? 15, 'number'))}${L('Переходный период: посещаемость также считать с', `<input type="date" data-change="soft" value="${h(A.softFor === A.next ? A.softFrom || '' : '')}">`)}${L('Послабление на страйп', inp('attest.reliefCoef', A.reliefCoef, 'number', 'step="0.05"'))}${L('Пятое упражнение обязательно со сдач с (п. 1.7)', inp('attest.fifthFrom', A.fifthFrom || '', 'date'))}</div></details></div>`;
+  <details data-attrules open style="margin-top:10px"><summary style="cursor:pointer;padding:6px 0"><b>Правила допуска</b> <span class="small muted">— порог ${h(String(A.threshold ?? ''))}%${attestTournamentMinimum(A) ? ", турниров не меньше двух" : ", турниры не требуются"}, нажмите, чтобы изменить</span></summary><div class="fgrid" style="margin-top:8px">
+  ${L('Порог допуска, %', inp('attest.threshold', A.threshold, 'number'))}${L('Снять требование к турнирам для этой аттестации', `<input type="checkbox" data-change="attest-tournaments-off" ${attestTournamentMinimum(A) ? '' : 'checked'} ${A.next?.startsWith('2026-11') || !A.next ? 'disabled' : ''}>`)}${L('Турниры (этап 3) с (лет)', inp('attest.tournamentsMinAge', A.tournamentsMinAge ?? 9, 'number'))}${L('Турниры (этап 3) до (лет, включительно)', inp('attest.tournamentsMaxAge', A.tournamentsMaxAge ?? 15, 'number'))}
+  ${L('Посещаемость требуется до (лет, включительно)', inp('attest.attendMaxAge', A.attendMaxAge ?? 15, 'number'))}${L('Переходный период: посещаемость также считать с', `<input type="date" data-change="soft" value="${h(A.softFor === A.next ? A.softFrom || '' : '')}">`)}${L('Послабление на страйп', inp('attest.reliefCoef', A.reliefCoef, 'number', 'step="0.05"'))}</div></details></div>`;
 }
 function vTourn() {
   const ALL = [...(db.tourneys || [])].sort((x, y) => (y.date || '').localeCompare(x.date || ''));
@@ -12424,7 +12737,7 @@ function vTourn() {
   ${ctl}
   ${(() => { const nx = (db.settings.trips || []).filter(x => D.max(x.to || '', x.ext || '') >= ix.today).length; return `<details class="card no-print" data-tripsbox ${ui.tripsBox ? 'open' : ''} style="padding:12px 16px"><summary style="cursor:pointer"><b>Ближайшее соревнование и выезды</b> <span class="small muted">— ${nx ? 'предстоящих выездов: ' + nx : 'предстоящих выездов нет'}${db.settings.competition.name ? ' · ближайшее: ' + h(db.settings.competition.name) + (db.settings.competition.date ? ' ' + D.ru(db.settings.competition.date) : '') : ''}</span></summary><div style="margin-top:10px">${compSetupHTML().replace('<div class="card no-print" id="trips"><h2>Ближайшее соревнование и выезды</h2>', '<div>')}</div></details>`; })()}
   ${L.length ? `<div class="tcards">${L.map(card).join('')}</div>` : ALL.length ? '<div class="card"><div class="empty">За этот год турниров нет. Выберите другой год или «Все годы».</div></div>' : '<div class="card"><div class="empty">Турниров пока нет. Добавьте турнир, затем отметьте участников и места.</div></div>'}
-  <p class="small muted">Участие идёт в этап 3 аттестации (9–15 лет) вместе с отметками «с» в журнале: одна поездка или один турнир — одно участие, даже если отмечено и там, и здесь, и даже если человек выступал и в Gi, и в No-Gi. Места — для списка призёров, по каждому разделу отдельно.</p>`;
+  <p class="small muted">Для зачёта отметьте «Участвовал» или поставьте «с» в журнале. Один турнир считается один раз. Если за поездку было два турнира, подтвердите участие в каждом.</p>`;
 }
 function openTourn(id) {
   const T = id ? (db.tourneys || []).find(x => x.id === id) : { name: db.settings.competition.name || '', date: db.settings.competition.date || ix.today, city: db.settings.competition.city || '' };
@@ -12461,7 +12774,9 @@ function openTournPeople(id) {
         for (const k of d) if (!C.some(e => e.div === k)) C.push(tNewCat(T, a, k, legacy && d.length === 1 ? legacy.pl : ''));
         nc[id] = C; }
       else if (O.has(id)) nr[id] = v || ''; }
-    T.res = nr; T.cats = nc; for (const id of Object.keys(nc)) tSync(T, id); const n = Object.keys(nr).length; render.keepScroll = true; persist(`Участников: ${n}`);
+    T.res = nr; T.cats = nc; for (const id of Object.keys(nc)) tSync(T, id);
+    for (const id of Object.keys(T.attendance || {})) if (!(id in T.res)) delete T.attendance[id];
+    const n = Object.keys(nr).length; render.keepScroll = true; persist(`Участников: ${n}`);
   } });
   const q = $('#tp-q');
   q.addEventListener('input', () => { const v = norm(q.value.trim()); document.querySelectorAll('#dlg .tp-row').forEach(l => { l.style.display = !v || norm(l.querySelector('.who').textContent).includes(v) ? '' : 'none'; }); });
@@ -12779,7 +13094,8 @@ function stripPerson(d, id) {                   // удалить человек
   d.athletes = d.athletes.filter(x => x.id !== id); d.subs = d.subs.filter(p => p.athleteId !== id);
   d.awards = d.awards.filter(w => w.athleteId !== id); d.freezes = d.freezes.filter(f => f.athleteId !== id);
   d.tests = d.tests.filter(t => t.athleteId !== id); d.sessions.forEach(s => { if (s.marks) delete s.marks[id]; if (s.beforeCancelMarks) delete s.beforeCancelMarks[id]; });
-  d.log = (d.log || []).filter(x => x.aid !== id); (d.tourneys || []).forEach(T => { if (T.res) delete T.res[id]; if (T.cats) delete T.cats[id]; });
+  d.log = (d.log || []).filter(x => x.aid !== id);
+  (d.tourneys || []).forEach(T => { if (T.res) delete T.res[id]; if (T.cats) delete T.cats[id]; if (T.attendance) delete T.attendance[id]; });
   d.sessions.forEach(s => { if (s.trial) { delete s.trial[id]; if (!Object.keys(s.trial).length) delete s.trial; } });
   // №3: в ключах «сделано» и в плане на день — ФИО и текст пунктов, в т. ч. общих («нет отметки у … (Фамилия Имя, …)»)
   const nm = [A0 && shortName(A0), A0 && fullName(A0)].filter(x => x && x.trim().length > 2), has = t => nm.some(n => String(t || '').includes(n));
@@ -12804,7 +13120,7 @@ function setGroupDay(g, d, v, from) {           // №15: изменение д�
 }
 function normSched(g) {                           // убрать записи, не меняющие расписание; days = последнее расписание
   const H = g.schedHistory || [];
-  for (let i = H.length - 1; i > 0; i--) if (H[i].days.join() === H[i - 1].days.join()) H.splice(i, 1);
+  for (let i = H.length - 1; i > 0; i--) if (H[i].days.map(Number).join() === H[i - 1].days.map(Number).join()) H.splice(i, 1);
   if (H.length <= 1) { if (H.length) g.days = [...H[0].days]; delete g.schedHistory; } else g.days = [...H[H.length - 1].days];
 }
 function renameGroup(oldN, newN) {
@@ -13163,6 +13479,7 @@ const ACT = {
     if (!await ask('Удалить взвешивание ' + D.ru(el.dataset.date) + '?')) return;
     a.weighings = weighings(a).filter(w => w.date !== el.dataset.date); a.weight = a.weighings.length ? a.weighings[0].kg : ''; closeModal(); render.keepScroll = true; persist('Взвешивание удалено'); openWeigh(a.id); },
   'tourn-new': () => openTourn(null), 'tourn-edit': el => openTourn(el.dataset.id), 'tourn-people': el => openTournPeople(el.dataset.id), 'tourn-prize': () => openPrize(),
+  'tourn-attendance': el => openTournAttendance(el.dataset.id, el.dataset.aid),
   'tourn-del': async el => { const T = (db.tourneys || []).find(x => x.id === el.dataset.id); if (!T) return;
     const n = Object.keys(T.res || {}).length; if (!await ask(`Удалить турнир «${T.name}»${n ? ' и отметки участия (' + n + ')' : ''}? Участие перестанет учитываться в допуске к аттестации.`)) return;
     db.tourneys = db.tourneys.filter(x => x !== T); closeModal(); render.keepScroll = true; persist('Турнир удалён'); },
@@ -13288,6 +13605,9 @@ const ACT = {
   'athlete-report': el => openAthleteReport(el.dataset.id),
   'rep-range': el => { $('#dlg [name=from]').value = el.dataset.f; $('#dlg [name=to]').value = el.dataset.t; },
   'manual-admit': el => openManualAdmit(el.dataset.id),
+  'attest-report': el => openAttestReport(el.dataset.id),
+  'attest-outcome': el => openAttestOutcome(el.dataset.id, document.querySelector('#dlg-form select[name="period"]')?.value),
+  'attest-award': el => openAward(null, el.dataset.id, el.dataset.period),
   'subs-period': el => { const U = ui.subs, k = el.dataset.k; U.pAll = k === 'all';
     if (k !== 'all') { const r = subsPresetRange(k); U.pFrom = r[0]; U.pTo = r[1]; }
     U.filter = 'period'; rerender(); },   // 09.11.2026: кнопка периода сразу показывает оплаты этого периода в списке
@@ -13340,6 +13660,13 @@ const ACT = {
   'plan-word': () => { downloadBlob('D23_план_' + ix.today + '.docx', planDocx()); toast('План сохранён в Word (.docx)'); },
   'attn-undo': el => attnMark(el.dataset.key, false),
   'test-add': () => openTestAdd(), 'test-protocol': () => printProtocol(),
+  'attest-cert': el => { closeModal(); openAttestCert(el.dataset.id, el.dataset.cert); },
+  'attest-cert-del': async el => {
+    const a = ix.ath.get(el.dataset.id);
+    if (!a || !await ask('Удалить справку из расчёта аттестации?')) return;
+    a.attestCerts = (a.attestCerts || []).filter(c => c.id !== el.dataset.cert);
+    closeModal(); render.keepScroll = true; persist('Справка для аттестации удалена');
+  },
   'test-place-set': el => { const t = db.tests.find(x => x.id === el.dataset.id); if (!t) return; t.place = el.dataset.v; render.keepScroll = true; persist('Призёр: ' + t.place); },
   'test-del': async el => { if (!await ask('Удалить строку сдачи?')) return; db.tests = db.tests.filter(t => t.id !== el.dataset.id); render.keepScroll = true; persist(); },
   'set-test-date': el => { ui.attest.date = el.dataset.date; ui.attest.group = 'все'; },
@@ -14453,6 +14780,19 @@ async function onChange(e) {
   else if (k === 'tres') { const T = (db.tourneys || []).find(x => x.id === el.dataset.id), aid = el.dataset.aid, dv = el.dataset.div; if (!T || !T.res || !(aid in T.res)) return;
     if (dv) { const o = T.res[aid] && typeof T.res[aid] === 'object' ? { ...T.res[aid] } : {}; o[dv] = v; T.res[aid] = o; } else T.res[aid] = v;
     render.keepScroll = true; persist(v ? (dv ? tDivName(dv) + ': ' : '') + 'место ' + v : 'Сохранено'); }
+  else if (k === 'test-period') {
+    const t = db.tests.find(x => x.id === el.dataset.id); if (!t) return;
+    if (testOutsidePeriod(db.settings.attest, v === 'legacy' ? '' : v, t.date)) {
+      notice('На дату сдачи уже наступила следующая плановая аттестация.'); rerender(); return;
+    }
+    if (v === 'legacy') delete t.period; else t.period = v;
+    render.keepScroll = true; persist('Плановая аттестация сохранена');
+  }
+  else if (k === 'attest-tournaments-off') {
+    const A = db.settings.attest;
+    if (v) A.tournamentsOffFor = A.next; else delete A.tournamentsOffFor;
+    render.keepScroll = true; persist('Требование к турнирам обновлено');
+  }
   else if (k === 'test-fifth') { const t = db.tests.find(x => x.id === el.dataset.id); if (!t) return;
     const was = t.fifth === 'mon' ? 'mon' : 'leg', res = t.res || {};
     if (v !== was && res[was] != null && res[was] !== '') { el.value = was; notice('Пятое упражнение уже сдавалось — выбор после попытки не меняется. Если ошиблись при вводе, сначала очистите результат.'); return; }
@@ -14478,7 +14818,21 @@ async function onChange(e) {
   }
   else if (k === 'set') { const numPaths = ['attest.threshold', 'attest.minTournaments', 'attest.tournamentsMinAge', 'attest.tournamentsMaxAge', 'attest.attendMaxAge', 'attest.reliefCoef', 'defaultCount', 'copiesKeep', 'adultTarget', 'leadsKeep']; const isNum = numPaths.includes(el.dataset.path) || /^newbie\./.test(el.dataset.path) || (/^prices\./.test(el.dataset.path) && el.dataset.path !== 'prices.from');
     if (isNum && (String(v).trim() === '' || !(+v >= 0))) { notice('Нужно число не меньше нуля (поле не может быть пустым)'); rerender(); return; }   // №8
-    setPath(db.settings, el.dataset.path, isNum ? +v : v); render.keepScroll = true; persist('Сохранено'); }
+    if (el.dataset.path === 'attest.next' && db.settings.attest.next !== v) {
+      const A = db.settings.attest;
+      rememberAttestPeriod(A);
+      if (v && A.periods?.[v]) {
+        const {periods} = A;
+        db.settings.attest = { ...A.periods[v], periods };
+      } else {
+        A.next = v;
+        if (v && A.periods) {
+          const previous = Object.keys(A.periods).filter(d => d < v).sort().at(-1);
+          if (previous && previous > (A.prev || '')) A.prev = previous;
+        }
+      }
+    } else setPath(db.settings, el.dataset.path, isNum ? +v : v);
+    render.keepScroll = true; persist('Сохранено'); }
   else if (k === 'soft') { const A = db.settings.attest; A.softFrom = v; A.softFor = v ? A.next : ''; render.keepScroll = true; persist('Сохранено'); }
   else if (k === 'trip') { const x = db.settings.trips[+el.dataset.i]; if (!x) return;
     if (v && v <= x.to) { notice('Дата продления должна быть позже объявленной даты возвращения.'); rerender(); return; }
@@ -14499,7 +14853,8 @@ async function onChange(e) {
   else if (k === 'group-guest') { const g = db.settings.groups[+el.dataset.i]; if (!g) return; g.guest = v; render.keepScroll = true; persist(v ? 'Группа — для гостей' : 'Группа — обычная'); }
   else if (k === 'group-bysched') { db.settings.groups[+el.dataset.i].bySchedule = v; render.keepScroll = true; persist(v ? 'Посещаемость группы — по расписанию' : 'Посещаемость группы — по проведённым занятиям'); }
   else if (k === 'group-day') { const g = db.settings.groups[+el.dataset.i], from = ui.schedFrom || ix.today;
-    const how = setGroupDay(g, +el.dataset.d, v, from); render.keepScroll = true; persist(how === 'сразу' ? 'Расписание изменено' : 'Расписание «' + g.name + '» изменено с ' + D.ru(from)); }
+    if (!g || String(v).trim() === '' || !Number.isSafeInteger(+v) || +v < 0) { notice('Укажите целое число тренировок от нуля.'); rerender(); return; }
+    const how = setGroupDay(g, +el.dataset.d, +v, from); render.keepScroll = true; persist(how === 'сразу' ? 'Расписание изменено' : 'Расписание «' + g.name + '» изменено с ' + D.ru(from)); }
   else if (k === 'subsshow') { meta.subsShow = Object.assign({ n: '5', per: 'all' }, meta.subsShow || {}, { [el.dataset.k]: v }); writeMeta(); rerender(); }
   else if (k === 'lockmin') { meta.lockMin = +v; writeMeta(); rerender(); }
   else if (k === 'awaymin') { meta.awayMin = +v; writeMeta(); rerender(); }
