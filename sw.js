@@ -1,5 +1,5 @@
 // Club D23. В кэше хранятся файлы программы. База открывается из хранилища браузера.
-const RELEASE = '280';
+const RELEASE = '284';
 const CACHE = 'd23-app-v' + RELEASE;
 const TRANSITION_CACHE = 'd23-transition';
 const ROOT = new URL('./', self.registration.scope).href;

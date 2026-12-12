@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="ru"><head><meta charset="utf-8">
-<meta name="d23-release" content="280">
+<meta name="d23-release" content="284">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="theme-color" content="#1C1F23">
 <meta name="color-scheme" content="light dark">
@@ -530,6 +530,7 @@ body.kb-on .tabbar{display:none}
 }
 /* ===== журнал занятия (этап 2) ===== */
 .sess-bar{position:sticky;top:0;z-index:30;background:var(--bg);padding:10px 0 0;margin-bottom:12px;border-bottom:1px solid var(--line)}
+.sess-bar .sess-guests{font-weight:600;font-variant-numeric:tabular-nums}
 .sess-bar .progress{height:4px;border-radius:2px;background:var(--sunk);margin-top:10px;overflow:hidden}
 .sess-bar .progress i{display:block;height:100%;background:var(--accent-btn)}
 .sess-acts{margin-bottom:12px}
@@ -767,6 +768,44 @@ dialog.ask::backdrop{background:rgba(8,12,16,.55)}
 .btn.danger-fill{background:var(--bad-fill);border-color:var(--bad-fill);color:var(--on-fill)}
 .btn.danger-fill:hover{filter:brightness(1.08);background:var(--bad-fill)}
 @media (max-width:860px), (pointer:coarse) and (max-height:500px){dialog.ask{width:100%;max-width:100%;margin:auto 0 0;border-radius:20px 20px 0 0}.ask-f{padding-bottom:calc(20px + env(safe-area-inset-bottom,0px))}.ask-f .btn{flex:1}}
+dialog.edit-exit .ask-f{display:grid;grid-template-columns:minmax(0,1fr)}
+dialog.edit-exit .btn{white-space:normal}
+dialog.edit-exit h2{margin:0 0 10px;font-size:1.16rem}
+dialog.edit-exit p{margin:0}
+.finish-check{overflow-wrap:anywhere}
+.finish-check p{margin:0 0 12px}
+.finish-sums{background:var(--sunk);padding:8px 14px;border-radius:var(--r);margin-bottom:10px}
+.finish-sums>div,.finish-check li{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:6px 0}
+.finish-sums>div:first-child{border-bottom:1px solid var(--line);margin-bottom:5px;padding-bottom:10px}
+.finish-check b{font-variant-numeric:tabular-nums;white-space:nowrap}
+.finish-check summary{cursor:pointer;padding:12px 0;font-weight:600;min-height:44px}
+.finish-check h3{margin:12px 0 4px;font-size:1rem}
+.finish-check ul{list-style:none;margin:0;padding:0}
+.finish-check li{border-bottom:1px solid var(--line)}
+.finish-check small{display:block;color:var(--ink-2)}
+#dlg:has(.finish-check) .dlg-f{display:grid;grid-template-columns:auto minmax(0,1fr)}
+#dlg:has(.finish-check) .dlg-f .spacer{display:none}
+#dlg:has(.finish-check) .dlg-f .btn{white-space:normal;min-height:44px}
+#review-blanks{grid-column:1/-1}
+@media(max-width:360px){#dlg:has(.finish-check) .dlg-f{padding-inline:10px;gap:6px}
+#dlg:has(.finish-check) .dlg-f .btn{padding-inline:8px}}
+
+.notice-manual{display:block;max-width:100%;white-space:normal;overflow-wrap:anywhere;min-height:44px;margin-top:8px}
+.notice-check{overflow-wrap:anywhere}
+.notice-check h3{margin:0 0 8px;font-size:1.13rem}
+.notice-check p{margin:0 0 14px}
+.notice-check p:last-child{margin-bottom:0}
+#dlg:has(.notice-check) .dlg-h h2{overflow-wrap:anywhere}
+#dlg:has(.notice-check) .dlg-f .btn{min-height:44px;white-space:normal}
+#dlg .msg-choice{display:flex;gap:10px;align-items:flex-start;min-height:44px;padding:10px 0;cursor:pointer}
+#dlg .msg-choice input{flex:none;margin:1px 0 0}
+@media(max-width:520px){
+  .notice-manual{width:100%}
+  #dlg:has(.notice-check) .dlg-f{display:grid;grid-template-columns:auto minmax(0,1fr)}
+  #dlg:has(.notice-check) .dlg-f .spacer{display:none}
+  #dlg:has(.notice-check) .dlg-f .btn{padding-inline:8px}
+}
+
 /* экран PIN */
 .pin-screen{max-width:440px;margin:0 auto;min-height:100vh;display:flex;flex-direction:column;justify-content:center;padding:24px 16px}
 .pin-screen .card{padding:24px} .pin-ver{text-align:center;margin-top:12px}
@@ -5067,7 +5106,7 @@ async function bigInit() {
 }
 function bigGet(k) { return k === LS_DB ? big.saved?.raw : big.saved?.snaps; }
 window.addEventListener('beforeunload', e => {
-  if (saveFailed || savesPending) { e.preventDefault(); e.returnValue = ''; return; }
+  if (saveFailed || savesPending || unsavedInput()) { e.preventDefault(); e.returnValue = ''; return; }
 });
 function loadAll() {
   setTimeout(purgeEmptySessions, 0);
@@ -5672,6 +5711,7 @@ function renderNow(calculated) {
   if (logBaseFor !== db) logSetBase();
   if (undoFor !== db) { undoJson = JSON.stringify(db); undoFor = db; captureUndoPeriods(ix); }
   const { v, arg } = route();
+  if (ui.unmarkedSession && (v !== 'session' || arg !== ui.unmarkedSession)) endReview();
   const views = { plan: vPlan, today: vToday, journal: vJournal, session: vSession, people: vPeople, archive: vArchive, person: vPerson, subs: vSubs, cal: vCal, leads: vLeads, year: vYear, metrics: vMetrics, money: vMoney, attest: vAttest, tourn: vTourn, report: vReport, settings: vSettings, data: vData, more: vMore };
   const fn = views[v] || vToday;
   const navKey = v === 'plan' ? 'today' : v === 'session' ? 'journal' : v === 'person' || v === 'archive' ? 'people' : v === 'year' || v === 'metrics' ? 'report' : v;
@@ -5692,6 +5732,7 @@ function renderNow(calculated) {
   render.monthFocus = null; render.forceFocus = false;
   if (render.keepScroll) window.scrollTo(0, scroll); else window.scrollTo(0, 0);
   if (jm) fitMonth();
+  if (v === 'session' && ui.unmarkedSession === arg && !render.keepScroll) focusReviewList();
   render.keepScroll = false;
 }
 function rerender() { render.keepScroll = true; render(); }
@@ -5726,7 +5767,7 @@ function purgeEmptySessions() {          // открытые по ошибке �
   // техническая чистка: метку времени и номер версии не трогаем, иначе старые данные выглядят «свежими» (№1)
   if (db.sessions.length !== before) saveServiceData();
 }
-window.addEventListener('hashchange', () => { const d = document.getElementById('dlg'); if (d && d.open) d.close(); purgeEmptySessions(); render(); });
+window.addEventListener('hashchange', routeChanged);
 
 function welcomeHTML() {
   return `<main style="max-width:640px;margin:8vh auto;padding:0 16px">
@@ -5835,15 +5876,15 @@ function attentionCalc() {
       const sent = p.notified?.visitPlan, details = visitPlanWords(p, t);
       out.push({ tone: p.expectedPayOn && p.expectedPayOn < t ? 'bad' : 'warn', a,
         text: `${nm}: ${p.visitPlan.parentId ? 'доплата' : 'ждём оплату'} пакета «Разовые занятия до отъезда» — ${rub(p.amount)}${p.expectedPayOn ? ' · срок оплаты ' + D.ru(p.expectedPayOn) : ''}${sent ? ' · сообщено ' + D.ru(sent.at) : ''}`,
-        tpl: sent ? null : p.visitPlan.updated ? VISIT_PLAN_UPDATE.title : VISIT_PLAN_TEMPLATE.title, sub: p.id, paid: p.id, visitDetails: details });
+        tpl: sent ? null : p.visitPlan.updated ? VISIT_PLAN_UPDATE.title : VISIT_PLAN_TEMPLATE.title, sub: p.id, paid: p.id, noticeType: sent ? 'visitPlan' : '', visitDetails: details });
     }
     if (c.pendingSub && !c.pendingSub.visitPlan) {
       const n = c.pendingCalc ? c.pendingCalc.charged : 0;
       const isNew = !(ix.marks.get(a.id) || []).some(m => m.mark === '+' && m.date < c.pendingSub.waitFrom);   // 12.11.2026: вернувшийся (ходил раньше) — не новичок, 21 дня нет
       const nb = c.pendingSub.waitFrom && isNew && c.pendingCalc && c.pendingCalc.first ? D.add(c.pendingCalc.first, 21) : '';   // №12 (О12, К2): новичок — 21 день с первого посещения
-      if (nb && t < nb) out.push({ tone: 'warn', a, text: `${nm}: новичок, ждём оплату с ${D.ru(c.pendingCalc.first)} — оплатить до ${D.ru(nb)}${n ? ' (занятий ' + n + ')' : ''}${pendWarnTxt(c.pendingSub)}`, tpl: 'Новый абонемент — ждём оплату', sub: c.pendingSub.id, paid: c.pendingSub.id });
-      else if (nb) out.push({ tone: 'bad', a, text: `${nm}: новичок, 21 день с первого посещения (${D.ru(c.pendingCalc.first)}) прошёл, оплаты нет — долг ${n} ${plural(n, 'занятие', 'занятия', 'занятий')}${pendWarnTxt(c.pendingSub)}`, tpl: 'Новый абонемент — ждём оплату', sub: c.pendingSub.id, paid: c.pendingSub.id });
-      else out.push({ tone: 'bad', a, text: `${nm}: ждём оплату${c.pendingCalc && c.pendingCalc.first ? ' с ' + D.ru(c.pendingCalc.first) : ''}${n ? ', в долг ' + n + ' ' + plural(n, 'занятие', 'занятия', 'занятий') : ''}${pendWarnTxt(c.pendingSub)}`, tpl: 'Новый абонемент — ждём оплату', sub: c.pendingSub.id, paid: c.pendingSub.id });
+      if (nb && t < nb) out.push({ tone: 'warn', a, text: `${nm}: новичок, ждём оплату с ${D.ru(c.pendingCalc.first)} — оплатить до ${D.ru(nb)}${n ? ' (занятий ' + n + ')' : ''}${pendWarnTxt(c.pendingSub)}`, tpl: 'Новый абонемент — ждём оплату', sub: c.pendingSub.id, paid: c.pendingSub.id, noticeType: pendWarnTxt(c.pendingSub) ? 'end' : '' });
+      else if (nb) out.push({ tone: 'bad', a, text: `${nm}: новичок, 21 день с первого посещения (${D.ru(c.pendingCalc.first)}) прошёл, оплаты нет — долг ${n} ${plural(n, 'занятие', 'занятия', 'занятий')}${pendWarnTxt(c.pendingSub)}`, tpl: 'Новый абонемент — ждём оплату', sub: c.pendingSub.id, paid: c.pendingSub.id, noticeType: pendWarnTxt(c.pendingSub) ? 'end' : '' });
+      else out.push({ tone: 'bad', a, text: `${nm}: ждём оплату${c.pendingCalc && c.pendingCalc.first ? ' с ' + D.ru(c.pendingCalc.first) : ''}${n ? ', в долг ' + n + ' ' + plural(n, 'занятие', 'занятия', 'занятий') : ''}${pendWarnTxt(c.pendingSub)}`, tpl: 'Новый абонемент — ждём оплату', sub: c.pendingSub.id, paid: c.pendingSub.id, noticeType: pendWarnTxt(c.pendingSub) ? 'end' : '' });
     } else if (s && !pendingPlans.length) {
       const single = (+c.sub.count || 0) <= 1;
       if (s.remaining < 0 && !(c.debtDates || []).length) out.push({ tone: 'bad', a, text: `${nm}: долг ${-s.remaining} ${plural(-s.remaining, 'занятие', 'занятия', 'занятий')} сверх оплаты`, tpl: 'Долг по занятиям' });
@@ -5973,12 +6014,12 @@ function attentionCalc() {
   for (const ss of ix.sessionsSorted) {
     if (ss.cancelCharge || ss.date < fromM || ss.date > t || !ss.group || !Object.values(ss.marks).some(Boolean)) continue;
     const G = ix.group.get(ss.group); if (!everScheduled(G)) continue;           // «Разово», «Гость» — без расписания, не проверяем
-    let who = db.athletes.filter(a => a.status === 'занимается' && !perVisitOn(a, ss.date) && !ss.marks[a.id] && inGroupOn(a, ss.group, ss.date) && !pausedOn(a, ss.date)).filter(a => {
+    let who = db.athletes.filter(a => a.status === 'занимается' && !ss.marks[a.id] && inGroupOn(a, ss.group, ss.date) && !pausedOn(a, ss.date) && !optionalVisit(a, ss)).filter(a => {
       const c = ix.athCalc.get(a.id); return c.sub && (+c.sub.count || 0) > 1 && c.subCalc && !c.subCalc.notActive && !c.subCalc.pkg && c.subCalc.first <= ss.date; });   // 21.10.2026: у пакета разовых пропуск не списывается — отметку не требуем
     const gapNow = who.filter(a => { const g = noSubGap(a); return g && ss.date > g.end; });   // №34
     for (const a of gapNow) { const g = noSubGap(a); if (g.ack) continue; const e = gapMap.get(a.id) || { a, g, d: [], s: '' }; e.d.push(ss.date); e.s = ss.id; gapMap.set(a.id, e); }
     who = who.filter(a => !gapNow.includes(a) && !(sickOpen(a.id, ss.date) && sickSpent(a.id, ss.date)) && !waitFirst(a.id, ss.date));   // 29.10.2026: новый оплачен, ждёт первого посещения — тоже не просим   // 28.10.2026: болеет (дата «по» не внесена), а абонемент уже кончился — отметка ничего не меняет, не просим
-    if (who.length) out.push({ tone: 'warn', text: `${D.ru(ss.date)}, ${ss.group}: нет отметки у ${who.length} чел. (${who.slice(0, 4).map(shortName).join(', ')}${who.length > 4 ? '…' : ''}) — поставьте «+», «н» или «б»`, session: ss.id });
+    if (!ss.finished && who.length) out.push({ tone: 'warn', reviewIds: who.map(a => a.id), text: `${D.ru(ss.date)}, ${ss.group}${sessionsOn(ix, ss.date, ss.group).length > 1 ? ' · ' + sessionLabel(ss) : ''}: нет отметки у ${who.length} чел. (${who.slice(0, 4).map(shortName).join(', ')}${who.length > 4 ? '…' : ''}) — поставьте «+», «н» или «б»`, session: ss.id });
   }
   for (const { a, g, d, s } of gapMap.values()) out.push({ tone: 'warn', ended: true, a, text: `${shortName(a)}: нет отметки ${d.map(x => D.short(x)).join(', ')} — абонемент закончился ${D.ru(g.end)}, новый не оплачен. Его не было или отметку пропустили?`, session: s, nosub: a.id });   // №34
   { const from = D.max(D.add(t, -21), pStartOf(db));
@@ -6024,9 +6065,10 @@ function attnMark(key, on, save = true) {
   if (on) db.attnDone[key] = ix.today; else delete db.attnDone[key];
   if (!db.planLog || db.planLog.d !== ix.today) db.planLog = { d: ix.today, items: {} };
   if (!on) delete db.planLog.items[key];
-  if (on) { const it = attention().find(x => attnKey(x) === key), ty = it && it.tpl && NOTIFY_TPL[it.tpl];   // «Сделано» по сообщению об окончании или о сроке = сообщение отправлено
+  if (on) {
+    const it = attention().find(x => attnKey(x) === key);
     if (it) db.planLog.items[key] = { aid: it.a ? it.a.id : '', text: it.text, tone: it.tone, tpl: it.tpl || '', sub: it.sub || '', money: !!it.money, go: it.go || '' };
-    const sp = ty && it.a && notifySub(it.a.id, ty, it.sub); if (sp && !(notifyState(sp, ty) && !notifyState(sp, ty).stale)) markNotified(sp, ty); }
+  }
   if (save) { render.keepScroll = true; persist(on ? 'Отмечено как сделанное' : 'Возвращено в список'); }
 }
 /* 20.10.2026: кто сейчас на заморозке (болеет) — по сегодняшнему дню */
@@ -6113,6 +6155,87 @@ function attnVisitDates(details) {
   if (!details?.даты_разовых) return '';
   return `<p class="attn-visit-dates small"><b>${h(details.количество_разовых)}</b> · ${h(details.даты_разовых)}</p>`;
 }
+// Запись уведомления — отдельное действие. Обычное «Сделано» управляет только списком дел.
+function noticeAction(x) {
+  if (!x?.a || !x.tpl || x.receipt || x.taskRef) return null;
+  const type = visitPlanReminder(x.tpl) ? 'visitPlan' : NOTIFY_TPL[x.tpl];
+  if (!type) return null;
+  const p = notifySub(x.a.id, type, x.sub);
+  if (!p || p.athleteId !== x.a.id) return null;
+  const state = notifyState(p, type);
+  if (state && !state.stale && !(type === 'period' && ix.subCalc.get(p.id)?.earlyReturn !== p.notified.period.earlyReturn)) return null;
+  const r = ix.subCalc.get(p.id);
+  const pack = !!r?.pkg;
+  let label, question, confirm, result;
+  if (type === 'visitPlan') {
+    label = 'Уже отправил расчёт'; question = 'Вы уже отправили расчёт разовых занятий до отъезда?';
+    confirm = 'Да, отправил'; result = 'Отправка расчёта отмечена';
+  } else if (type === 'period') {
+    label = 'Уже сообщил срок'; question = 'Вы уже сообщили срок действия абонемента?';
+    confirm = 'Да, сообщил'; result = 'Сообщение о сроке отмечено';
+  } else if (p.pending) {
+    label = 'Уже напомнил об оплате'; question = 'Вы уже сообщили об ожидаемой оплате абонемента?';
+    confirm = 'Да, напомнил'; result = 'Напоминание об оплате отмечено';
+  } else if (type === 'finished') {
+    label = 'Уже сообщил об окончании'; question = pack ? 'Вы уже сообщили, что пакет разовых использован?' : 'Вы уже сообщили, что абонемент закончился?';
+    confirm = 'Да, сообщил'; result = 'Сообщение об окончании отмечено';
+  } else {
+    label = pack ? 'Уже предупредил о пакете' : 'Уже предупредил';
+    question = pack ? 'Вы уже предупредили, что пакет разовых заканчивается?' : 'Вы уже предупредили об окончании абонемента?';
+    confirm = 'Да, предупредил'; result = 'Предупреждение записано';
+  }
+  return { p, type, label, question, confirm, result };
+}
+function noticeButton(x, action) {
+  if (!action) return '';
+  return `<button type="button" class="btn sm notice-manual no-print" data-act="notice-confirm" data-key="${h(attnKey(x))}" data-sub="${h(action.p.id)}" aria-haspopup="dialog" aria-label="${h(action.label + ' · ' + fullName(x.a))}">${h(action.label)}</button>`;
+}
+// При отказе хранилища следующая отмена не должна возвращать незаписанное уведомление.
+function noticeRollback(p) {
+  const owner = db, request = saveRequest;
+  const before = { notified: p.notified, holiday: p.holidayPeriod, done: db.attnDone && { ...db.attnDone },
+    plan: db.planLog && { ...db.planLog, items: { ...db.planLog.items } }, log: db.log, undoJson, undoFor, undoPeriods };
+  return () => {
+    if (db !== owner || !db.subs.includes(p) || saveRequest > request + 1) return false;
+    if (before.notified) p.notified = before.notified; else delete p.notified;
+    if (before.holiday) p.holidayPeriod = before.holiday;
+    db.attnDone = before.done; db.planLog = before.plan; db.log = before.log;
+    undoJson = before.undoJson; undoFor = before.undoFor; undoPeriods = before.undoPeriods;
+    logSetBase(); render.ixKey = null;
+    return true;
+  };
+}
+function confirmTaskNotice(el) {
+  const key = el.dataset.key, x = attention().find(it => attnKey(it) === key && noticeAction(it)?.p.id === el.dataset.sub);
+  const action = noticeAction(x);
+  if (!action) { rerender(); return; }
+  const { p, type, question, confirm, result } = action;
+  const name = fullName(x.a), today = ix.today, request = saveRequest, title = shortName(x.a) + ': ';
+  const detail = x.text.startsWith(title) ? x.text.slice(title.length) : x.text;
+  const body = `<section class="notice-check"><h3>${h(name)}</h3><p>${h(detail[0]?.toUpperCase() + detail.slice(1))}</p>
+    <p>${h(question)}</p>${p.pending ? '<p class="small">Оплата останется в ожидании.</p>' : ''}</section>`;
+  modal('Подтвердить уведомление?', body, {
+    submit: confirm, watch: false,
+    async onSubmit() {
+      if (D.today() !== today || request !== saveRequest || staleTab || readRev() !== revMark ||
+          !db.subs.includes(p) || p.athleteId !== x.a.id || !attention().some(it => attnKey(it) === key && noticeAction(it)?.p === p)) {
+        closeModal(); render(); notice('Данные изменились. Откройте напоминание заново.'); return false;
+      }
+      const restore = noticeRollback(p);
+      // Напоминание о расчёте не заменяет подтверждение поступления денег.
+      if (type !== 'visitPlan') attnMark(key, true, false);
+      markNotified(p, type);
+      render.keepScroll = true;
+      const ok = await persist(name + ' — ' + result.toLowerCase() + ' ' + D.short(today));
+      if (!ok && restore()) {
+        closeModal(); render();
+        notice('Записать уведомление не удалось. Проверьте данные и повторите действие.');
+      }
+      return ok;
+    }
+  });
+  document.querySelector('#dlg .dlg-f [data-act=close]')?.focus({ preventScroll: true });
+}
 function attnItem(x, compact) {
   const aid = x.a && x.a.id, c = aid ? ix.athCalc.get(aid) || {} : {}, [title, body] = attnSplit(x);
   const B = (act, label, extra = '') => `<button class="btn sm" data-act="${act}"${extra}>${label}</button>`;
@@ -6127,7 +6250,7 @@ function attnItem(x, compact) {
     x.act === 'freeze-new' ? B('freeze-new', 'Оформить заморозку', ` data-id="${aid}"`) : '',
     x.brief ? B('brief-new', 'Инструктаж проведён', ` data-id="${x.brief}"`) : '',
     x.docs ? B('docs-edit', 'Документы', ` data-id="${x.docs}"`) : '',
-    x.session ? `<a class="btn sm" href="#session/${x.session}">${x.nosub ? 'Отметить' : 'Открыть занятие'}</a>` : '',
+    x.session ? `<a class="btn sm" href="#session/${x.session}" ${x.reviewIds ? 'data-act="review-session"' : ''}>${x.nosub ? 'Отметить' : 'Открыть занятие'}</a>` : '',
     x.nosub ? B('nosub-ack', 'Не был — не спрашивать до оплаты', ` data-id="${x.nosub}"`) : '',
     x.go ? `<a class="btn sm" href="${x.go}">Открыть</a>` : '',
     x.tripFor ? B('trip-for', 'Внести выезд', ` data-id="${h(x.tripFor)}"`) : '',
@@ -6142,8 +6265,9 @@ function attnItem(x, compact) {
     aid && !x.freeze && !x.nosub ? `<a class="btn sm ghost" href="#person/${aid}">Карточка</a>` : '',   // №34: «Отметить» и «Не был» — обе на виду
   ];
   const visitDates = attnVisitDates(x.visitDetails);
+  const action = noticeAction(x), manual = noticeButton(x, action);
   const undo = x.noticeType ? notifyUndoButton(x.sub, x.noticeType) : '';
-  const done = x.endSent || x.receipt ? '' : x.taskRef ? `<button class="done-cb" data-act="attn-done" data-key="${h(attnKey(x))}" aria-label="Задача выполнена" title="Выполнено — отметить задачу">✓</button>`
+  const done = action || x.noticeType || x.endSent || x.receipt ? '' : x.taskRef ? `<button class="done-cb" data-act="attn-done" data-key="${h(attnKey(x))}" aria-label="Задача выполнена" title="Выполнено — отметить задачу">✓</button>`
     : `<button class="done-cb" data-act="attn-done" data-key="${h(attnKey(x))}" aria-label="Сделано — убрать из списка" title="Сделано — убрать из списка, пока ситуация не изменится">✓</button>`;
   const ph = c.contact ? `<span class="ph">${telLink(c.contact)}${c.contactWho && c.contactWho !== 'сам' ? ' · ' + h(c.contactWho) : ''}</span>` : '';
   const fr = attnFresh(x);
@@ -6157,10 +6281,44 @@ function attnItem(x, compact) {
       ${x.endDate ? `<time datetime="${h(x.endDate)}" title="Дата окончания абонемента">${D.ru(x.endDate)}</time>` : ''}
       ${x.endNotifiedAt ? `<span class="warned">✉ предупреждён ${D.short(x.endNotifiedAt)}</span>` : ''}
       </div></div>` : '';
-    return `<article class="it compact ${x.tone}${x.taskRef ? ' is-task' : ''}${x.ended ? ' is-ended' : ''}${/ — предупреждён \d/.test(x.text) ? ' is-warned' : ''}${open ? ' open' : ''}${fr ? ' fresh' : ''}" data-it="${h(k)}"><div class="it-c"><div class="it-cm" role="button" tabindex="0" aria-expanded="${open}" title="Показать телефон и действия"><div class="it-h">${heading}<span class="it-more" aria-hidden="true">▾</span></div>${endSummary}<p class="it-t${endSummary ? ' it-end-details' : ''}">${attnTxt(body)}</p></div>${done}${balance ? `<div class="it-sent-side">${balance}${undo}</div>` : undo}</div>${visitDates}${actsHTML(acts)}</article>`;
+    return `<article class="it compact ${x.tone}${x.taskRef ? ' is-task' : ''}${x.ended ? ' is-ended' : ''}${/ — предупреждён \d/.test(x.text) ? ' is-warned' : ''}${open ? ' open' : ''}${fr ? ' fresh' : ''}" data-it="${h(k)}"><div class="it-c"><div class="it-cm" role="button" tabindex="0" aria-expanded="${open}" title="Показать телефон и действия"><div class="it-h">${heading}<span class="it-more" aria-hidden="true">▾</span></div>${endSummary}<p class="it-t${endSummary ? ' it-end-details' : ''}">${attnTxt(body)}</p></div>${done}${balance ? `<div class="it-sent-side">${balance}${undo}</div>` : undo}</div>${visitDates}${actsHTML(acts)}${manual}</article>`;
   }
   const head = `<div class="it-h">${heading}</div>`;
-  return `<article class="it ${x.tone}${x.taskRef ? ' is-task' : ''}${x.ended ? ' is-ended' : ''}${/ — предупреждён \d/.test(x.text) ? ' is-warned' : ''}${fr ? ' fresh' : ''}">${balance ? `<div class="it-sent-head">${head}${balance}</div>` : head}<p class="it-t">${attnTxt(body, undo)}</p>${visitDates}${actsHTML(acts, done)}</article>`;
+  return `<article class="it ${x.tone}${x.taskRef ? ' is-task' : ''}${x.ended ? ' is-ended' : ''}${/ — предупреждён \d/.test(x.text) ? ' is-warned' : ''}${fr ? ' fresh' : ''}">${balance ? `<div class="it-sent-head">${head}${balance}</div>` : head}<p class="it-t">${attnTxt(body, undo)}</p>${visitDates}${actsHTML(acts, done)}${manual}${x.noticeType === 'visitPlan' ? undo : ''}</article>`;
+}
+// Общие итоги для кнопки группы и открытой тренировки. Автосписание не является отметкой.
+function sessionAttendance(s) {
+  let present = 0, absent = 0, sick = 0, competing = 0, guests = 0, marked = 0, cancelled = 0;
+  for (const [id, mark] of Object.entries(s?.marks || {})) {
+    const athlete = ix.ath.get(id);
+    if (!mark || !athlete) continue;
+    marked++;
+    if (mark === '+') {
+      present++;
+      if (!inGroupOn(athlete, s.group, s.date)) guests++;
+    } else if (mark === 'н') absent++;
+    else if (mark === 'б') sick++;
+    else if (mark === 'с') competing++;
+    else if (mark === 'о') cancelled++;
+  }
+  return { present, absent, sick, competing, guests, marked, allCancelled: marked > 0 && cancelled === marked };
+}
+function sessionBar(s, total, remaining, onlyMissing, skipped) {
+  const { present, absent, sick, competing, guests, allCancelled } = sessionAttendance(s);
+  if (allCancelled) return '<div class="sess-bar no-print"><span class="chip muted">Занятие отменено</span></div>';
+  const arrived = `<span class="chip ok">Был ${present}</span>`;
+  if (s.group === 'Разово') return present ? `<div class="sess-bar no-print">${arrived}</div>` : '';
+  const counted = ix.autoCharges.get(s.id)?.size || 0;
+  const pct = total ? Math.round((total - remaining) / total * 100) : 0;
+  return `<div class="sess-bar no-print"><div class="row" style="gap:6px">
+    ${arrived}<span class="chip bad">Отсутствует ${absent}</span>
+    ${sick ? `<span class="chip sick">Болеет ${sick}</span>` : ''}
+    ${competing ? `<span class="chip">Соревнуются ${competing}</span>` : ''}
+    ${guests ? `<span class="small sess-guests">Из других групп — ${guests}</span>` : ''}
+    ${s.finished ? `<span class="chip ok">Занятие завершено</span>${counted ? `<span class="small">Учтено пропусков без отметки — ${counted}</span>` : ''}` : remaining ? `<button type="button" class="btn sm" data-act="session-missing" data-id="${s.id}" aria-pressed="${onlyMissing}">Осталось отметить · ${remaining}</button>` : skipped ? '<span class="chip ok">Обязательные отметки внесены</span>' : total ? '<span class="chip ok">Все отмечены</span>' : ''}
+    ${skipped && !s.finished ? `<span class="small">Разовые без отметки — ${skipped}</span>` : ''}
+    ${onlyMissing ? '<button type="button" class="btn sm" data-act="session-full">Показать всю группу</button>' : ''}
+  </div>${total && !s.finished ? `<div class="progress" aria-hidden="true"><i style="width:${pct}%"></i></div>` : ''}</div>`;
 }
 function vToday() {
   const t = ix.today, dw = D.dow(t);
@@ -6175,30 +6333,27 @@ function vToday() {
     const list = sessionsOn(ix, t, g);
     return (list.length ? list : [null]).map(s => {
       const name = (g || 'Без группы') + (s && (s.time || list.length > 1) ? ' · ' + sessionLabel(s, list) : '');
-      const marks = Object.entries(s?.marks || {}).filter(([id, mark]) => mark && ix.ath.has(id)).map(([, mark]) => mark);
+      const { present, absent, sick, competing, marked, allCancelled } = sessionAttendance(s);
       const counts = [];
       let status = '', tone = '';
       if (s?.cancelCharge) {
         status = 'Отменено без продления';
-      } else if (marks.length && marks.every(mark => mark === 'о')) {
+      } else if (allCancelled) {
         status = 'Занятие отменено';
       } else {
         if (s?.finished) { status = 'Завершено'; tone = 'complete'; }
-        const present = marks.filter(mark => mark === '+').length;
         if (g === 'Разово') {
           if (present) { counts.push('Был ' + present); tone = 'complete'; }
         } else {
           const { missing } = sessionProgress(s || { group: g, date: t, marks: {} });
           const remaining = missing.length;
-          if (marks.length) {
-            const absent = marks.filter(mark => mark === 'н').length;
-            const competing = marks.filter(mark => mark === 'с').length;
-            const sick = marks.filter(mark => mark === 'б').length;
-            counts.push('Был ' + present, 'Отсутствует ' + absent, 'Осталось ' + remaining);
+          if (marked) {
+            counts.push('Был ' + present, 'Отсутствует ' + absent);
+            if (!s?.finished) counts.push('Осталось ' + remaining);
             if (sick) counts.push('Болеет ' + sick);
             if (competing) counts.push('Соревнуются ' + competing);
           } else if (!status) status = remaining ? 'Осталось ' + remaining : 'Нет обязательных отметок';
-          if (!s?.finished) tone = remaining ? 'need' : marks.length ? 'complete' : '';
+          if (!s?.finished) tone = remaining ? 'need' : marked ? 'complete' : '';
         }
       }
       const label = ['Открыть занятие группы «' + name + '»', status, ...counts].filter(Boolean).join('. ');
@@ -6275,7 +6430,7 @@ function dayPlan() {
       if (L.length === 1) { P.todo.push(L[0]); continue; }
       const who = [...new Set(L.flatMap(it => (/\((.+)\) — поставьте/.exec(it.text) || [, ''])[1].replace(/…$/, '').split(', ')).filter(Boolean))];
       const dates = L.map(it => it.text.slice(0, 5));
-      P.todo.push({ x: { session: L[0].x.session }, key: L.map(it => it.key).join('\n'), tone: 'warn', done: L.every(it => it.done), fresh: L.some(it => it.fresh && !it.done),
+      P.todo.push({ x: { reviewList: L.map(it => it.x.session) }, key: L.map(it => it.key).join('\n'), tone: 'warn', done: L.every(it => it.done), fresh: L.some(it => it.fresh && !it.done),
         text: `${g}: нет отметок в ${L.length} занятиях (${dates.join(', ')}) у ${who.slice(0, 4).join(', ')}${who.length > 4 ? '…' : ''} — поставьте «+», «н» или «б»` });
     } }
   const log = db.planLog && db.planLog.d === t ? db.planLog.items || {} : {};
@@ -6335,8 +6490,10 @@ function planRow(it) {
   const x = it.x || {}, w = planWho(it), rc = x.recur;
   const name = rc ? rc.name : w.name, text = rc ? planRecurText(rc) : it.text;
   const fresh = it.fresh && !it.done;
+  const action = it.done ? null : noticeAction(x);
   const cb = rc ? `<button class="pl-cb" data-act="op-new" data-kind="out" data-cat="${h(rc.cat)}" data-rec="${h(rc.rec)}" data-period="${rc.ym}" data-amount="${rc.amt}" title="Оплачено — внести расход"></button>`
     : it.chk ? (it.done ? '<span class="pl-cb on">✓</span>' : `<button class="pl-cb" data-act="check-mark" data-src="${h(it.chk.src)}" data-id="${h(it.chk.id)}" title="Чек выбит"></button>`)
+    : action || x.noticeType || x.endSent ? ''
     : x.receipt ? '<span class="pl-cb" aria-hidden="true"></span>'
     : it.logged ? '<span class="pl-cb on" title="Сделано">✓</span>'
     : `<button class="pl-cb${it.done ? ' on' : ''}" data-act="plan-done" data-key="${h(it.key)}" title="${it.done ? 'Вернуть' : 'Сделано'}">${it.done ? '✓' : ''}</button>`;
@@ -6350,7 +6507,11 @@ function planRow(it) {
     x.brief ? `<button class="btn sm" data-act="brief-new" data-id="${h(x.brief)}">Инструктаж проведён</button>` : '',
     x.freeze ? `<button class="btn sm" data-act="freeze-edit" data-id="${h(x.freeze)}">Заморозка</button>` : '',
     x.docs ? `<button class="btn sm" data-act="docs-edit" data-id="${h(x.docs)}">Документы</button>` : '',
-    x.session ? `<a class="btn sm" href="#session/${h(x.session)}">Открыть</a>` : '',
+    x.reviewList ? x.reviewList.map(id => {
+      const s = db.sessions.find(row => row.id === id);
+      return s ? `<a class="btn sm" data-act="review-session" href="#session/${h(id)}">${D.short(s.date)} · ${h(sessionLabel(s))}</a>` : '';
+    }).join('') : '',
+    x.session ? `<a class="btn sm" href="#session/${h(x.session)}" ${x.reviewIds ? 'data-act="review-session"' : ''}>Открыть</a>` : '',
     x.go && !rc && !it.chk ? `<a class="btn sm" href="${h(x.go)}">Открыть</a>` : '',
     rc ? `<button class="btn sm" data-act="op-new" data-kind="out" data-cat="${h(rc.cat)}" data-rec="${h(rc.rec)}" data-period="${rc.ym}" data-amount="${rc.amt}">Оплачено</button>` : '',
     it.chk && !it.done ? checkMethodButton(it.chk) : '',
@@ -6362,7 +6523,7 @@ function planRow(it) {
     aid ? `<a class="btn sm ghost" href="#person/${h(aid)}">Карточка</a>` : '',
   ]);
   return `<li class="pl t-${it.tone || 'warn'}${it.done ? ' done' : ''}${fresh ? ' fresh' : ''}${x.taskRef ? ' is-task' : ''}${x.ended ? ' is-ended' : ''}">${cb}<div class="pl-b"><div class="pl-h">${name ? `<b>${h(name)}</b>` : ''}${fresh ? '<span class="it-new">новое</span>' : ''}${w.phone ? ` ${telLink(w.phone)}${w.rel ? ' <span class="small muted">' + h(w.rel) + '</span>' : ''}` : ''}${it.tone === 'bad' && !it.done ? ' <span class="chip bad">срочно</span>' : ''}</div>
-    <div class="pl-t">${attnTxt(text)}</div>${attnVisitDates(x.visitDetails)}${it.done || !btns ? '' : `<div class="pl-a">${btns}</div>`}</div></li>`;
+    <div class="pl-t">${attnTxt(text)}</div>${attnVisitDates(x.visitDetails)}${it.done || !btns ? '' : `<div class="pl-a">${btns}</div>`}${noticeButton(x, action)}${!it.done && x.noticeType ? notifyUndoButton(x.sub, x.noticeType) : ''}</div></li>`;
 }
 function vPlan() { meta.todayMode = 'plan'; writeMeta(); return vToday(); }   // адрес #plan — «Сегодня» с открытым планом
 function planBody(P) {                                    // «План на день» внутри карточки «Требует внимания»
@@ -6969,8 +7130,8 @@ function sessionMembers(s) {           // только состав выбран
   return db.athletes.filter(a => inGroupOn(a, s.group, s.date) && (((a.status === 'занимается' || a.status === 'приостановил') && !pausedOn(a, s.date)) || (a.status === 'кандидат' && s.date >= (a.candFrom || '')) || s.marks[a.id]))   // 19.11.2026: кандидат — с даты пробного   // на перерыве («приостановил») — не в списке, пока не вернулся
     .sort((a, b) => fullName(a).localeCompare(fullName(b), 'ru'));
 }
-function sessionOthers(s) {            // отмечены на занятии, но из других групп
-  const mem = new Set(sessionMembers(s).map(a => a.id));
+function sessionOthers(s, people = sessionMembers(s)) {            // отмечены на занятии, но из других групп
+  const mem = new Set(people.map(a => a.id));
   return Object.keys(s.marks).filter(id => !mem.has(id)).map(id => ix.ath.get(id)).filter(Boolean)
     .sort((a, b) => fullName(a).localeCompare(fullName(b), 'ru'));
 }
@@ -7003,9 +7164,125 @@ function markRow(s, a, showGroup) {
       const lb = d ? ['д', 'долг'] : tg && tg.kind === 'pkg' ? ['+', tg.n + '/' + tg.N] : tg ? ['р', 'разово'] : fr ? ['+0', 'бесплатно'] : [k, MARK_SHORT[k]];
       return `<button class="mk${m === k ? ' on' : ''}${d ? ' debt' : ''}" data-act="mark" data-sid="${s.id}" data-aid="${a.id}" data-m="${k}" aria-pressed="${m === k}" aria-label="${d ? 'был, не оплачено (долг)' : tg && tg.kind === 'pkg' ? 'был, пакет: ' + tg.n + ' из ' + tg.N : tg ? 'был, оплачено разово' : fr ? 'был, бесплатно (без абонемента)' : MARKS[k].label}"${d ? ' title="Был, посещение не оплачено. После оплаты станет «+»"' : ''}><b>${lb[0]}</b><span>${lb[1]}</span></button>`; }).join('')}</div></li>`;
 }
+// Для явного пропуска важен режим оплаты на дату занятия, в том числе отдельный пакет без флага в карточке.
+function optionalVisit(a, s) {
+  let pack = false, single = perVisitOn(a, s.date);
+  for (const p of ix.subsByAth.get(a.id) || []) {
+    if (p.onlyGroup && p.onlyGroup !== s.group) continue;
+    const r = ix.subCalc.get(p.id), stop = contractStop(a, p);
+    if (!r || (stop && s.date >= stop)) continue;
+    if (p.visitPlan || p.visitSession) {
+      const slots = p.visitPlan ? visitSlots(p.visitPlan) : [p.visitSession];
+      if (slots.some(m => slotMatches(m, { ...s, sid: s.id }, a))) {
+        if (p.visitPlan) pack = true; else single = true;
+      }
+      continue;
+    }
+    if ((r.first || p.start || p.payDate || p.waitFrom || '9999') > s.date || (r.end && r.end < s.date)) continue;
+    if (r.pkg) pack = true;
+    else if (+p.count === 1) single = true;
+    else if (!r.notActive && !perVisitOn(a, s.date)) return '';
+  }
+  return pack ? 'Пакет разовых' : single ? 'Разовая оплата' : '';
+}
 function sessionProgress(s, people = sessionMembers(s)) {
-  const eligible = people.filter(a => !perVisitOn(a, s.date) || s.marks[a.id]);
-  return { total: eligible.length, missing: eligible.filter(a => !s.marks[a.id]) };
+  const missing = [], optional = new Map();
+  for (const a of people) {
+    if (s.marks[a.id]) continue;
+    const kind = optionalVisit(a, s);
+    if (kind) optional.set(a.id, kind); else missing.push(a);
+  }
+  return { total: people.length - optional.size, missing, optional };
+}
+function reviewSession(id, ids) {
+  ui.unmarkedSession = id;
+  ui.reviewIds = ids ? new Set(ids) : null;
+  if (route().v === 'session' && route().arg === id) render();
+  else location.hash = '#session/' + encodeURIComponent(id);
+}
+function focusReviewList() {
+  const first = document.querySelector('main .jlist'), bar = document.querySelector('main .sess-bar');
+  if (first && bar) window.scrollBy(0, first.getBoundingClientRect().top - bar.offsetHeight - (parseFloat(getComputedStyle(bar).top) || 0) - 8);
+}
+function endReview() { ui.unmarkedSession = null; ui.reviewIds = null; }
+function completionPreview(s, people) {
+  const blanks = people.filter(a => !s.marks[a.id]);
+  if (!blanks.length) return [];
+  // Используем штатный расчёт на отдельной копии, не меняя текущую базу и историю отмены.
+  const temp = JSON.parse(JSON.stringify(db));
+  temp.sessions.find(row => row.id === s.id).finished = true;
+  const after = buildIndex(temp, ix.today);
+  return blanks.map(a => {
+    const charged = after.autoCharges.get(s.id)?.get(a.id);
+    const prior = ix.autoCharges.get(s.id)?.has(a.id);
+    let reason = '', balance = '';
+    if (charged) {
+      const pass = (after.subsByAth.get(a.id) || []).find(p => after.subCalc.get(p.id)?.autoSessions?.some(([sid]) => sid === s.id));
+      if (pass) {
+        const x = ix.subCalc.get(pass.id)?.remaining, y = after.subCalc.get(pass.id)?.remaining;
+        if (Number.isFinite(x) && Number.isFinite(y)) balance = x === y ? 'Остаток ' + y : x + ' → ' + y;
+      }
+      reason = prior ? 'Уже учтено' : 'Будет списано';
+    } else {
+      const away = (ix.subsByAth.get(a.id) || []).some(p => p.absence && p.absence.from <= s.date && p.absence.to >= s.date);
+      reason = optionalVisit(a, s) || (sickOn(a.id, s.date) ? 'Заморозка' : away ? 'Согласованное отсутствие' : 'Без списания');
+    }
+    return { name: fullName(a), reason, balance, sickCharge: charged === 'б' };
+  });
+}
+function showCompletion(s) {
+  const people = sessionMembers(s), { missing, optional } = sessionProgress(s, people);
+  const rows = completionPreview(s, people), groups = new Map();
+  for (const name of ['Будет списано', 'Уже учтено', 'Заморозка', 'Пакет разовых', 'Разовая оплата', 'Согласованное отсутствие', 'Без списания']) {
+    const list = rows.filter(x => x.reason === name);
+    if (list.length || name === 'Будет списано') groups.set(name, list);
+  }
+  const free = rows.filter(x => !['Будет списано', 'Уже учтено'].includes(x.reason));
+  const summary = [...groups].map(([name, list]) => `<div><span>${name}</span><b>${list.length}</b></div>`).join('');
+  const names = [...groups].filter(([, list]) => list.length).map(([name, list]) =>
+    `<h3>${name} · ${list.length}</h3><ul>${list.map(x => `<li><span>${h(x.name)}${x.sickCharge ? '<small>Болезнь со списанием</small>' : ''}</span><b>${h(x.balance)}</b></li>`).join('')}</ul>`).join('');
+  const body = `<section class="finish-check">
+    <p>${h(s.group)} · ${D.ru(s.date)} · ${h(sessionLabel(s))}</p>
+    ${rows.length ? `<div class="finish-sums"><div><strong>Без отметки</strong><b>${rows.length}</b></div>${summary}</div>${free.length ? `<p class="small">Без списания — ${free.length}.</p>` : ''}
+    ${groups.has('Уже учтено') ? '<p class="small">Уже учтённые пропуски повторно не спишутся.</p>' : ''}
+    <details><summary>Посмотреть по фамилиям</summary>${names}</details>` : '<p>Пустых отметок нет.</p>'}
+  </section>`;
+  const reviewed = saveRequest, today = ix.today;
+  modal('Завершить занятие?', body, {
+    submit: 'Завершить занятие', watch: false,
+    extraBtn: rows.length ? '<button type="button" class="btn" id="review-blanks">Проверить отметки</button>' : '',
+    async onSubmit() {
+      if (reviewed !== saveRequest || today !== D.today() || !db.sessions.includes(s) || s.finished || s.cancelCharge || staleTab || readRev() !== revMark) {
+        closeModal(); render(); notice('Данные или дата изменились. Откройте занятие и проверьте итоги заново.'); return false;
+      }
+      s.finished = true; endReview(); render.keepScroll = true;
+      return persist('Занятие завершено');
+    }
+  });
+  const check = document.getElementById('review-blanks');
+  if (check) {
+    check.onclick = () => {
+      closeModal();
+      if (s.group === 'Разово') { endReview(); render(); }
+      else reviewSession(s.id, missing.length ? null : optional.keys());
+    };
+    check.focus({ preventScroll: true });
+  }
+}
+async function fillMissing(s) {
+  if (!s || s.finished || s.cancelCharge) return;
+  if (staleTab || readRev() !== revMark) { notice('Данные изменились в другой вкладке. Обновите страницу.'); return; }
+  const { missing, optional } = sessionProgress(s);
+  let ill = 0;
+  for (const a of missing) {
+    const sick = sickOn(a.id, s.date);
+    if (sick) ill++;
+    s.marks[a.id] = sick ? 'б' : 'н';
+  }
+  const skipped = optional.size === 1 && [...optional.values()][0] === 'Пакет разовых' ? ' Пакет разовых пропущен.' : optional.size ? ' Разовые без отметки — ' + optional.size + '.' : '';
+  if (!missing.length) { toast('Все обязательные отметки поставлены.' + skipped); return; }
+  render.keepScroll = true;
+  await persist('Поставлено «н» — ' + (missing.length - ill) + ', «б» — ' + ill + '.' + skipped);
 }
 function vChargedCancellation(s) {
   const members = Object.keys(s.marks).map(id => ix.ath.get(id)).filter(Boolean)
@@ -7049,20 +7326,18 @@ function vSession(sid) {
   const s = db.sessions.find(x => x.id === sid);
   if (!s) return '<div class="card"><p>Занятие не найдено.</p><a class="btn" href="#journal">К посещениям</a></div>';
   if (s.cancelCharge) return vChargedCancellation(s);
-  const people = sessionMembers(s), extra = sessionOthers(s);
-  const v = people.map(a => s.marks[a.id] || ix.autoCharges.get(s.id)?.get(a.id)).filter(Boolean), c = m => v.filter(x => x === m).length;
+  const people = sessionMembers(s), extra = sessionOthers(s, people);
   const addable = db.athletes.filter(a => !people.includes(a) && !s.marks[a.id] && a.status !== 'ушёл').sort((a, b) => fullName(a).localeCompare(fullName(b), 'ru'));
   const hol = ix.holiday.get(s.date);
   const periodReminders = ix.holiday.has(s.date) ? attention().filter(x => x.holidaySessions?.some(entry => entry.id === s.id) && !db.attnDone?.[attnKey(x)]) : [];
   const openExtra = !s.group || ui.openOthers === s.id;
-  const { total, missing } = sessionProgress(s, people), none = missing.length;
-  const onlyMissing = ui.unmarkedSession === s.id && !!s.group;
-  const pct = total ? Math.round((total - none) / total * 100) : 0;
+  const { total, missing, optional } = sessionProgress(s, people), none = missing.length;
+  const onlyMissing = ui.unmarkedSession === s.id && !s.finished && !!s.group && s.group !== 'Разово';
   const cancelled = Object.values(s.marks).some(x => x === 'о'), sameDay = sessionsOn(ix, s.date, s.group);
   return `<div class="topline"><div style="min-width:0;flex:1"><a href="#journal" class="small no-print">← Посещения</a><h1>${D.ru(s.date)}, ${DOW_FULL[D.dow(s.date)]}${s.time || sameDay.length > 1 ? ' · ' + h(sessionLabel(s, sameDay)) : ''}</h1>
     <select data-change="session-group" data-id="${s.id}" aria-label="Группа занятия" style="width:auto;max-width:100%">${opt('', s.group, '— выберите группу —')}${db.settings.groups.map(g => opt(g.name, s.group)).join('')}</select></div></div>
-  ${s.group ? `<div class="sess-bar no-print"><div class="row" style="gap:6px"><span class="chip ok">был ${c('+')}</span><span class="chip bad">не был ${c('н')}</span><span class="chip sick">болел ${c('б')}</span>${none ? `<button type="button" class="btn sm" data-act="session-missing" data-id="${s.id}" aria-pressed="${onlyMissing}">Не отмечено · ${none}</button>` : total ? '<span class="chip ok">Все отмечены</span>' : ''}${onlyMissing ? `<button type="button" class="btn sm" data-act="session-full">Показать всю группу</button>` : ''}</div><div class="progress" aria-hidden="true"><i style="width:${pct}%"></i></div></div>` : ''}
-  <div class="row no-print sess-acts" ${onlyMissing ? 'style="display:none"' : ''}><button class="btn" data-act="mark-all" data-id="${s.id}" data-m="+">Все были</button><button class="btn" data-act="cand-new" data-group="${h(s.group)}" data-date="${s.date}" data-sid="${h(s.id)}" title="Новый человек на пробном занятии — кандидат">＋ Пробное</button><button class="btn" data-act="mark-rest" data-id="${s.id}" title="Тем, кто на заморозке, поставится «б»">Остальным «н»</button>
+  ${s.group ? sessionBar(s, total, none, onlyMissing, optional.size) : ''}
+  <div class="row no-print sess-acts" ${onlyMissing ? 'style="display:none"' : ''}><button class="btn" data-act="mark-all" data-id="${s.id}" data-m="+">Все были</button><button class="btn" data-act="cand-new" data-group="${h(s.group)}" data-date="${s.date}" data-sid="${h(s.id)}" title="Новый человек на пробном занятии — кандидат">＋ Пробное</button><button class="btn" data-act="mark-rest" data-id="${s.id}" title="Поставить «н», при заморозке — «б». Разовые останутся без отметки" ${s.finished || !none ? 'disabled' : ''}>Заполнить оставшихся</button>
     <details class="menu"><summary class="btn" aria-label="Другие действия с занятием">Ещё ⋯</summary><div class="menu-pop">${cancelled ? `<button class="btn" data-act="cancel-undo" data-id="${s.id}" title="Убрать отметки «о» у всех">Снять отмену занятия</button>` : `<button class="btn" data-act="mark-all" data-id="${s.id}" data-m="о">Занятие отменено</button>`}${s.group ? `<button class="btn" data-act="cancel-charge" data-id="${h(s.id)}">Отменить без продления</button>` : ''}<button class="btn" data-act="brief-session" data-id="${s.id}" title="Отметить инструктаж по ТБ тем, кто на занятии">Инструктаж по ТБ</button></div></details></div>
   <div class="row no-print"><button class="btn sm" data-act="session-time" data-id="${h(s.id)}">Время занятия</button>
   ${s.group ? `<button class="btn sm" data-act="session-new" data-id="${h(s.id)}">Добавить занятие на эту дату</button>` : ''}
@@ -7081,11 +7356,11 @@ function vSession(sid) {
     return (L.length ? `<p class="small" style="margin:8px 0;line-height:1.9">${L.join('<br>')}</p>` : '')
       + (P.length ? `<details class="small" data-pausebox ${ui.pauseBox ? 'open' : ''} style="margin:8px 0"><summary style="cursor:pointer">На перерыве: ${P.length} ${plural(P.length, 'человек', 'человека', 'человек')}</summary><div style="margin-top:6px;line-height:1.9">${P.join('<br>')}</div></details>` : ''); })()}
   <details class="legend-d no-print"><summary>Что значат отметки</summary><div class="legend"><span><b style="background:var(--ok-fill)">+</b>был</span><span><b style="background:var(--bad-fill)">н</b>не был, списывается</span><span><b style="background:var(--bad-fill)">д</b>был, не оплачено (долг); после оплаты — «+»</span><span><b style="background:var(--sunk);color:var(--ink-2);width:auto;padding:0 4px">+0</b>был, бесплатно (в карточке «Без абонемента»)</span><span><b style="background:var(--sick-fill)">б</b>болел, справки нет</span><span><b style="background:var(--sick-fill)">бс</b>болел, справка внесена — не списывается, в аттестации посещение</span><span><b style="background:var(--cancel-fill)">о</b>отменено клубом</span><span><b style="background:var(--cancel-fill);width:auto;padding:0 4px">${CANCEL_CHARGED}</b>отменено без продления</span><span><b style="background:var(--comp-fill)">с</b>соревнования</span><span class="muted">пустая клетка на состоявшемся занятии в расчёте абонемента = «н»</span></div></details>
-  ${s.group ? `<div class="card flat"><ul class="list jlist">${(onlyMissing ? missing : people).map(a => markRow(s, a, false)).join('') || (onlyMissing ? '<li class="empty">Нет спортсменов без отметки.</li>' : '<li class="empty">В группе нет занимающихся. Добавьте человека ниже или выберите другую группу.</li>')}</ul></div>` : ''}
-  ${!onlyMissing && extra.length ? `<details class="card flat" ${openExtra ? 'open' : ''}><summary style="padding:12px 16px;cursor:pointer;min-height:44px"><b>${s.group ? 'Из других групп на этом занятии' : 'Отмечены на занятии'}: ${extra.length}</b>${extra.length > 1 ? ` <button class="btn sm no-print" data-act="move-own" data-sid="${s.id}" style="margin-left:8px">Перенести всех в их группы</button>` : ''}</summary>
+  ${s.group ? `<div class="card flat"><ul class="list jlist">${(onlyMissing ? (ui.reviewIds ? people.filter(a => !s.marks[a.id] && ui.reviewIds.has(a.id)) : missing) : people).map(a => markRow(s, a, false)).join('') || (onlyMissing ? '<li class="empty">Нет спортсменов без отметки.</li>' : '<li class="empty">В группе нет занимающихся. Добавьте человека ниже или выберите другую группу.</li>')}</ul></div>` : ''}
+  ${!onlyMissing && extra.length ? `<details class="card flat" ${openExtra ? 'open' : ''}><summary style="padding:12px 16px;cursor:pointer;min-height:44px"><b>${s.group ? 'Отметки спортсменов из других групп' : 'Отмечены на занятии'}: ${extra.length}</b>${extra.length > 1 ? ` <button class="btn sm no-print" data-act="move-own" data-sid="${s.id}" style="margin-left:8px">Перенести всех в их группы</button>` : ''}</summary>
   <p class="small muted" style="padding:0 16px">Если отметку поставили не в ту группу, «Перенести» переставит её на занятие группы человека за эту же дату. Если человек действительно приходил в эту группу — ничего не делайте.</p><ul class="list jlist" style="border-top:1px solid var(--line)">${extra.map(a => markRow(s, a, true)).join('')}</ul></details>` : ''}
   <div class="card no-print"><h3>Гость или человек из другой группы</h3><div class="row"><select id="add-to-session" aria-label="Кого добавить на занятие" style="flex:1 1 260px;min-width:0">${opt('', '', 'Выберите спортсмена…')}${addable.map(a => opt(a.id, '', fullName(a) + (a.group ? ' — ' + a.group : ''))).join('')}</select>
-  <button class="btn" data-act="session-add" data-id="${s.id}">Добавить</button></div>
+  <button class="btn" data-act="session-add" data-id="${s.id}">Добавить и отметить +</button></div>
   <div class="row" style="margin-top:12px;justify-content:flex-end"><button class="btn danger sm" data-act="session-del" data-id="${s.id}">Удалить занятие</button></div></div>
   <div class="actbar show-m no-print"><a class="btn primary" href="#today">Готово</a></div>`;
 }
@@ -7528,7 +7803,7 @@ function personSummary(a, c, freezes) {
     if (!left && !s.notActive && (+c.sub.count || 0) > 1) {          // ушёл — сообщать о сроке и окончании уже некому
       const q = notifyState(c.sub, 'period'), e = notifyState(c.sub, 'end'), sid = c.sub.id;
       const btns = (ty, tpl) => `<span class="row no-print" style="gap:6px;margin-top:4px"><button class="btn sm" data-act="msg" data-id="${a.id}" data-sub="${sid}" data-tpl="${tpl}">Написать</button><button class="btn sm ghost" data-act="notify-mark" data-sub="${sid}" data-type="${ty}" title="Сообщение отправлено не из программы">Уже отправил</button></span>`;
-      if (!s.pkg && (q || s.first >= (db.settings.notifyFrom || '9999'))) L.push(['Срок сообщён', q ? '✓ ' + D.ru(q.at) + (q.stale ? ` <span class="chip warn">срок изменился: теперь до ${D.ru(q.now)}</span><br><span class="small">было до ${D.ru(q.end)}${h(periodWhy(c.sub, s, q))}</span>` + btns('period', 'Абонемент продлён') : '')
+      if (!s.pkg && (q || s.first >= (db.settings.notifyFrom || '9999'))) L.push(['Срок сообщён', q ? '✓ ' + D.ru(q.at) + ' ' + notifyUndoButton(sid, 'period') + (q.stale ? ` <span class="chip warn">срок изменился: теперь до ${D.ru(q.now)}</span><br><span class="small">было до ${D.ru(q.end)}${h(periodWhy(c.sub, s, q))}</span>` + btns('period', 'Абонемент продлён') : '')
         : (s.first >= (db.settings.notifyFrom || '9999') ? '<span class="muted">не отмечено</span>' + btns('period', 'Абонемент активирован') : '<span class="muted">—</span>')]);
       if (s.remaining <= 0 && !c.nextSub) {
         const final = endNotice(c.sub, s);
@@ -7617,14 +7892,132 @@ function applySections() {                         // разделы карто�
 }
 
 /* ---------- модальные окна ---------- */
+// Защита ввода. Снимок полей существует только в памяти открытой формы.
+const editBases = new WeakMap();
+let exitQuestion = null;
+function editValues(form, fields) {
+  const values = [];
+  for (const e of form.querySelectorAll(fields)) {
+    if (e.matches('[type=search],[type=password],.ath-pick input,[data-gm-sent]')) continue;
+    const value = e.multiple && e.selectedOptions ? Array.from(e.selectedOptions, o => o.value)
+      : /^(radio|checkbox)$/.test(e.type) ? [e.checked, e.value] : e.value;
+    values.push([e.name || e.id, value, e.validity.badInput]);
+  }
+  return JSON.stringify(values);
+}
+function watchForm(form, fields) {
+  // Дать обработчикам формы подставить тариф, даты и текст сообщения.
+  queueMicrotask(() => {
+    if (!form.isConnected) return;
+    editBases.set(form, { fields, initial: editValues(form, fields) });
+  });
+}
+function formChanged(form) {
+  const base = editBases.get(form);
+  return !!base && base.initial !== editValues(form, base.fields);
+}
+function activeForm() { return document.querySelector('#dlg[open] #dlg-form'); }
+function confirmExit(leave, stay) {
+  if (exitQuestion) return;
+  const form = activeForm(), box = form?.querySelector('.dlg-b'), top = box?.scrollTop;
+  const field = form?.lastEdit || document.activeElement;
+  const question = document.createElement('dialog');
+  exitQuestion = question;
+  question.className = 'ask edit-exit';
+  question.setAttribute('aria-labelledby', 'exit-title');
+  question.setAttribute('aria-describedby', 'exit-text');
+  question.innerHTML = '<div class="ask-b"><h2 id="exit-title">Есть несохранённые изменения</h2>' +
+    '<p id="exit-text">Если выйти сейчас, введённые данные будут потеряны.</p></div>' +
+    '<div class="ask-f"><button type="button" class="btn primary" autofocus>Продолжить ввод</button>' +
+    '<button type="button" class="btn danger">Выйти без сохранения</button></div>';
+  const finish = discard => {
+    if (exitQuestion !== question) return;
+    question.close();
+    question.remove();
+    exitQuestion = null;
+    if (form && form !== activeForm()) return;
+    if (discard) { leave(); return; }
+    if (stay) stay();
+    if (field?.isConnected) field.focus({ preventScroll: true });
+    if (box) box.scrollTop = top;
+  };
+  question.querySelector('.primary').onclick = () => finish(false);
+  question.querySelector('.danger').onclick = () => finish(true);
+  question.oncancel = e => { e.preventDefault(); finish(false); };
+  document.body.appendChild(question);
+  question.showModal();
+}
+// При касании «Отмена» не перестраиваем панель между mousedown и click.
+document.addEventListener('mousedown', e => {
+  if (e.target.closest('body.kb-on #dlg .dlg-f [data-act=close]')) e.preventDefault();
+});
+function requestClose() {
+  if (dlgBusy) return;
+  if (formChanged(activeForm())) confirmExit(closeModal);
+  else closeModal();
+}
+// Поля на странице, которые обычно сохраняются по change (в том числе цены).
+// Пока фокус в поле, переход по истории может произойти до change.
+const inlineKeys = new Set(('set tpl group-name group-day group-cap sources leave-reasons belts coach-more ' +
+  'trialfree norm cal-set soft fin fincat finacc finrec test-res test-place test-relief').split(' '));
+let pendingField = null;
+document.addEventListener('input', e => {
+  const el = e.target;
+  if (el.form?.id === 'dlg-form') {
+    el.form.lastEdit = el;
+    if (el.name && el.name !== 'athleteId') el.form.payEdits = true;
+  }
+  else if (el.closest('main') && inlineKeys.has(el.dataset.change) && el.matches('textarea,input:not([type=checkbox]):not([type=radio])'))
+    pendingField = el;
+}, true);
+// При открытии вопроса браузер снимает фокус. Нельзя считать это согласием на запись.
+const deferredChanges = new WeakSet();
+document.addEventListener('focusout', e => {
+  if (exitQuestion || !deferredChanges.delete(e.target) || pendingField !== e.target) return;
+  if (e.target.value !== e.target.defaultValue) e.target.dispatchEvent(new Event('change', { bubbles: true }));
+});
+function inlineChanged() {
+  const el = pendingField;
+  return (el?.isConnected && (el.validity.badInput || el.value !== el.defaultValue)) ||
+    Array.from(document.querySelectorAll('main #hol-date,main #hol-reason,main input[name=wq]')).some(e => e.value !== e.defaultValue);
+}
+function unsavedInput() { return formChanged(activeForm()) || inlineChanged(); }
+function routeChanged(event) {
+  const navigate = () => {
+    pendingField = null;
+    closeModal();
+    purgeEmptySessions();
+    render();
+  };
+  if (exitQuestion) { history.pushState(null, '', event.oldURL); exitQuestion.querySelector('.primary').click(); return; }
+  if (!unsavedInput()) { navigate(); return; }
+  if (dlgBusy || document.querySelector('dialog.ask[open]')) {
+    history.pushState(null, '', event.oldURL);
+    return;
+  }
+  // hashchange приходит уже после перехода. До решения оставляем DOM и данные как есть.
+  confirmExit(navigate, () => history.pushState(null, '', event.oldURL));
+}
+// Действия, заменяющие редактор другим окном без отправки его формы.
+const switchEditors = new Set(['msg','sub-paid','visit-plan-new','visit-plan-edit','freeze-mark',
+  'freeze-nocert','freeze-nocert-undo','attest-cert','attest-award','lead-convert','cash-plan-cancel']);
+function switchingWithChanges(button) {
+  const form = button.closest('#dlg-form');
+  if (!form || !switchEditors.has(button.dataset.act) || !formChanged(form)) return false;
+  // При переходе к пакету выбранный спортсмен переносится, введённые вручную условия — нет.
+  if (button.dataset.act === 'visit-plan-new' && !form.payEdits) return false;
+  return true;
+}
 let dlgSubmit = null, dlgBusy = false;
-function modal(title, body, { submit = 'Сохранить', onSubmit, extraBtn = '', wide = false, closeText = '' } = {}) {
+function modal(title, body, { submit = 'Сохранить', onSubmit, extraBtn = '', wide = false, closeText = '', watch = !!onSubmit } = {}) {
   let d = document.getElementById('dlg');
   if (!d) { d = document.createElement('dialog'); d.id = 'dlg'; document.body.appendChild(d); }
   d.style.width = wide ? 'min(900px,96vw)' : '';
   d.innerHTML = `<form method="dialog" id="dlg-form"><div class="dlg-h"><h2>${h(title)}</h2><button type="button" class="btn ghost" data-act="close" aria-label="Закрыть">✕</button></div>
   <div class="dlg-b">${body}</div><div class="dlg-f">${extraBtn}<span class="spacer"></span><button type="button" class="btn" data-act="close">${h(closeText || (onSubmit ? 'Отмена' : 'Закрыть'))}</button>${onSubmit ? `<button type="submit" class="btn primary">${h(submit)}</button>` : ''}</div></form>`;
   dlgSubmit = onSubmit || null;
+  d.oncancel = e => { e.preventDefault(); requestClose(); };
+  if (watch) watchForm(d.querySelector('form'), typeof watch === 'string' ? watch : 'input,textarea,select');
   d.showModal();
   dateClear(d);
   const asel = d.querySelector('.dlg-b select[name=athleteId]'), apIn = asel ? athleteSearch(asel) : null;
@@ -7690,7 +8083,11 @@ function athleteSearch(sel) {                     // 20.10.2026: одно пол
   x.addEventListener('click', () => { inp.value = ''; search(); inp.focus(); });
   return inp;
 }
-function closeModal() { const d = document.getElementById('dlg'); if (d && d.open) d.close(); }
+function closeModal() {
+  const d = document.getElementById('dlg');
+  if (exitQuestion) { exitQuestion.close(); exitQuestion.remove(); exitQuestion = null; }
+  if (d?.open) { editBases.delete(d.querySelector('form')); d.close(); }
+}
 document.addEventListener('submit', e => {
   if (e.target.id !== 'dlg-form') return;
   e.preventDefault();
@@ -7719,7 +8116,7 @@ function personForm(a) {
   ${F('fatherName', 'ФИО отца', a.fatherName)}${F('fatherPhone', 'Телефон отца', a.fatherPhone, 'tel')}${FS('mainContact', 'Основной контакт', [['', 'автоматически'], 'мать', 'отец', 'спортсмен'], a.mainContact)}
   <label class="row wide" style="gap:8px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--sunk)"><input type="checkbox" name="otherTeam" ${a.otherTeam ? 'checked' : ''} style="width:20px;height:20px"><span><b>Другая команда</b> — занимается в клубе, но не член команды D23: к аттестации не допускается, в заявку на турнир не попадает.</span></label>
   ${F('teamName', 'Название команды (если другая)', a.teamName || '')}
-  ${a.id ? '' : `  <label class="row wide" style="gap:8px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--sunk)"><input type="checkbox" name="payPerVisit" ${a.payPerVisit ? 'checked' : ''} style="width:20px;height:20px"><span><b>Оплата разово</b> — ходит в группу, но платит за каждое посещение. В журнале ставится только «+», пропуски не отмечаются и не списываются, «Остальным «н»» его пропускает; в допуске к аттестации пропуск — пустая клетка на проведённом занятии его группы. Неоплаченные посещения видны как долг.</span></label>
+  ${a.id ? '' : `  <label class="row wide" style="gap:8px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--sunk)"><input type="checkbox" name="payPerVisit" ${a.payPerVisit ? 'checked' : ''} style="width:20px;height:20px"><span><b>Оплата разово</b> — ходит в группу, но платит за каждое посещение. В журнале ставится только «+», пропуски не отмечаются и не списываются. «Заполнить оставшихся» его пропускает. В допуске к аттестации пропуск — пустая клетка на проведённом занятии его группы. Неоплаченные посещения видны как долг.</span></label>
   ${F('payPerVisitFrom', 'Оплата разово — с даты (пусто — за всё время)', a.payPerVisitFrom || '', 'date')}
   <p class="small muted wide" style="margin:-4px 0 0">Отметки до этой даты считаются как при абонементе. Если человек переходит с абонемента на разовую оплату — при включении галочки подставится сегодняшняя дата.</p>
   <label class="row wide" style="gap:8px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--sunk)"><input type="checkbox" name="noSub" ${a.noSub ? 'checked' : ''} style="width:20px;height:20px"><span><b>Без абонемента</b> — занимается бесплатно или по особой договорённости. Программа не будет напоминать об оплате.</span></label>
@@ -7860,7 +8257,9 @@ function twinWire(root, excl = '') {
   form.addEventListener('input', e => { if (/^(last|first|birth|phone|motherPhone|fatherPhone)$/.test(e.target.name || '')) run(); });
   form.addEventListener('change', e => { if (e.target.name === 'birth') run(); });
   box.addEventListener('click', e => { const btn = e.target.closest('[data-twin]'); if (!btn) return; e.preventDefault(); e.stopPropagation();
-    if (btn.dataset.twin === 'no') { ok.add(btn.dataset.id); run(); } else twinUse(btn.dataset.id); });
+    if (btn.dataset.twin === 'no') { ok.add(btn.dataset.id); run(); }
+    else if (formChanged(form)) confirmExit(() => twinUse(btn.dataset.id));
+    else twinUse(btn.dataset.id); });
   run();
 }
 function twinUse(id) {
@@ -8295,6 +8694,11 @@ function openSub(id, athleteId, recordPayment = false) {
     },
   });
   bindPaymentForm(p);
+  const payForm = $('#dlg-form');
+  payForm.addEventListener('change', e => {
+    if (e.target.name && e.target.name !== 'athleteId') payForm.payEdits = true;
+  });
+  payForm.addEventListener('click', e => { if (e.target.closest('[data-acc]')) payForm.payEdits = true; });
   if (exact) {
     const form = $('#dlg-form');
     for (const name of ['count', 'amount', 'start', 'refundPrice', 'bonus', 'bonusNote']) form.elements[name].readOnly = true;
@@ -8536,12 +8940,13 @@ function notifyState(p, type) {                   // null — не отмече�
   return { type, at: n.at, end: n.end, now: (r && r.end) || '', stale: ch && !hold, hold };
 }
 function notifyUndoButton(subId, type) {
-  const title = type === 'receipt' ? 'Снять отметку об отправке подтверждения оплаты'
+  const title = type === 'visitPlan' ? 'Снять отметку об отправке расчёта' : type === 'period' ? 'Снять отметку о сообщении срока'
+    : type === 'receipt' ? 'Снять отметку об отправке подтверждения оплаты'
     : type === 'finished' ? 'Снять отметку «Об окончании сообщено»' : 'Снять отметку «Предупреждён»';
   return `<button type="button" class="notice-undo no-print" data-act="notify-undo" data-sub="${h(subId)}" data-type="${type}" title="${title}" aria-label="${title}"><span aria-hidden="true">↶</span></button>`;
 }
 function undoEndNotice(p, type) {
-  if (type !== 'end' && type !== 'finished') return;
+  if (!['end','finished','period','visitPlan'].includes(type)) return;
   const record = p.notified?.[type];
   if (!record) return;
   const last = p.notified.lastPeriod;
@@ -8551,10 +8956,10 @@ function undoEndNotice(p, type) {
   delete p.notified[type];
 
   // Снять «Сделано» с вернувшегося напоминания и убрать старую строку из плана.
-  const reopen = new Set(attentionCalc().filter(x => x.sub === p.id && ['end', 'finished'].includes(NOTIFY_TPL[x.tpl])).map(attnKey));
+  const reopen = new Set(attentionCalc().filter(x => x.sub === p.id && (visitPlanReminder(x.tpl) ? 'visitPlan' : NOTIFY_TPL[x.tpl]) === type).map(attnKey));
   const log = db.planLog?.items || {};
   for (const [key, item] of Object.entries(log)) {
-    if (item.aid === p.athleteId && NOTIFY_TPL[item.tpl] === type &&
+    if (item.aid === p.athleteId && (visitPlanReminder(item.tpl) ? 'visitPlan' : NOTIFY_TPL[item.tpl]) === type &&
         (item.sub ? item.sub === p.id : notifySub(item.aid, type) === p)) reopen.add(key);
   }
   for (const key of reopen) {
@@ -8623,36 +9028,37 @@ function readyMessage(text) {
 async function msgSent() {                         // отметка отправки и закрытие задачи сохраняются одним действием
   const ctx = msgCtx;
   const rc = $('#msg-rec'), tp = $('#msg-tpl');
+  ctx.taskOnly = false;
   const template = ctx?.templates[+tp?.value];
   if (template?.title === PAYMENT_RECEIPT_TITLE) {
     const p = notifySub(ctx.aid, 'receipt', ctx.subId);
     return rc?.checked ? savePaymentReceipt(p, true, $('#msg-text').value) : null;
   }
-  let receiptChange;
+  const kind = template && messageMarkType(template.title);
+  const related = kind && notifySub(ctx.aid, kind, ctx.subId);
+  const restore = related && noticeRollback(related);
   if (rc?.checked && template) {
-    const type = messageMarkType(template.title), p = type && notifySub(ctx.aid, type, ctx.subId);
+    const type = kind, p = related;
     const previous = p && notifyState(p, type);
     if (p && (!previous || previous.at !== ix.today || previous.stale)) {
       markNotified(p, type); ctx.pending = true;
     }
     if (type === 'period' && receiptPending(p) &&
         /(?:^|[.!\n])\s*(?:абонемент оплачен|оплата получена)[ \t]*(?:[.!]|\n|$)/iu.test($('#msg-text').value)) {
-      const previous = p.notified;
       recordPaymentReceipt(p, ix.today);
-      receiptChange = { p, previous, changed: p.notified };
       ctx.pending = true;
     }
   }
   const cb = $('#msg-done');
   if (msgAttnKey && cb?.checked && !visitPlanReminder(template?.title) && !db.attnDone?.[msgAttnKey]) {
+    ctx.taskOnly = !ctx.pending && !!template && !!messageMarkType(template.title) && !rc?.checked;
     attnMark(msgAttnKey, true, false); ctx.pending = true;
   }
   if (!ctx?.pending) return null;
   render.keepScroll = true;
   const saved = await persist();
-  if (!saved && receiptChange && receiptChange.p.notified === receiptChange.changed) {
-    receiptChange.p.notified = receiptChange.previous;
-    render.ixKey = null; render();
+  if (!saved && restore && restore()) {
+    ctx.pending = false; render();
   }
   return saved;
 }
@@ -8685,12 +9091,12 @@ function openMsg(aid, tplTitle, extra = {}, subId = null, attnK = '') {
   <p id="msg-problem" class="small muted" aria-live="polite"></p><div class="row msg-send" style="gap:8px;margin-top:10px;flex-wrap:wrap;align-items:center"><span class="small muted">Отправить:</span>${mobileUA() ? '<a class="btn primary" id="msg-max" target="_blank" rel="noopener" title="Откроется MAX: выберите чат родителя — текст уже вставлен">MAX</a>' : ''}${phone ? '<a class="btn" id="msg-sms">SMS</a>' : ''}</div>
   ${mobileUA() ? '' : '<p class="small muted" style="margin:6px 0 0">MAX на компьютере не принимает готовый текст — нажмите «Скопировать» и вставьте в чат MAX.</p>'}
   <div class="row" style="gap:8px;flex-wrap:wrap;margin:10px 0"><button type="button" class="btn${mobileUA() ? '' : ' primary'}" data-act="msg-copy">Скопировать</button><button type="button" class="btn" data-act="msg-confirm">Отправлено</button>${navigator.share ? '<button type="button" class="btn" data-act="msg-share">Поделиться…</button>' : ''}</div>
-  <label class="row small" id="msg-rec-l" style="gap:8px;margin-top:8px"><input type="checkbox" id="msg-rec" checked style="width:20px;height:20px"> <span id="msg-rec-t"></span></label>
-  ${attnK && !visitPlanReminder(tplTitle) ? '<label class="row small" style="gap:8px;margin-top:8px"><input type="checkbox" id="msg-done" checked style="width:20px;height:20px"> При нажатии «Отправлено» закрыть задачу в «Требует внимания»</label>' : ''}
+  <label class="msg-choice small" id="msg-rec-l"><input type="checkbox" id="msg-rec" checked style="width:20px;height:20px"> <span id="msg-rec-t"></span></label>
+  ${attnK && !visitPlanReminder(tplTitle) ? '<label class="msg-choice small"><input type="checkbox" id="msg-done" checked style="width:20px;height:20px"><span>Закрыть задачу в «Требует внимания»</span></label>' : ''}
   ${tplTitle === VISIT_PLAN_UPDATE.title && subId ? `<button type="button" class="btn" data-act="sub-paid" data-id="${h(subId)}">Внести оплату с учётом изменений</button>` : ''}
   <p id="msg-receipt-help" class="small muted" hidden>После отправки в MAX или SMS вернитесь сюда и нажмите «Отправлено». Отметка появится в карточке спортсмена.</p>
   <p class="small muted">Переписку сохраняйте — она подтверждает, что клиент уведомлён. Шаблоны меняются в настройках.</p>`;
-  modal('Сообщение', body);
+  modal('Сообщение', body, { watch: '#msg-text' });
   const upd = () => { const t = $('#msg-text').value, e = encodeURIComponent(t), set = (id, u) => { const x = $(id); if (x) { if (messageProblem(t)) x.removeAttribute('href'); else x.href = u; } };   // 28.10.2026: MAX, Telegram, WhatsApp — текст уже вставлен
     $('#msg-problem').textContent = messageProblem(t);
     set('#msg-sms', 'sms:+7' + phone + '?body=' + e); set('#msg-max', 'https://max.ru/:share?text=' + e); };   // Telegram и WhatsApp — нет: серверы за рубежом, а Политика (п. 7.4) трансграничную передачу исключает
@@ -8964,7 +9370,7 @@ function openAttestReport(aid) {
   const selected = periods.includes(db.settings.attest.next) ? db.settings.attest.next : periods[0];
   modal('Отчёт об аттестации', `<p><b>${h(fullName(a))}</b></p>
     ${FS('period', 'Плановая аттестация', periods.map(d => [d, D.ru(d)]), selected, 'required')}`, {
-    submit: 'Печать',
+    watch: false, submit: 'Печать',
     extraBtn: `<button type="button" class="btn" data-act="attest-outcome" data-id="${h(aid)}">Внести итог</button>`,
     onSubmit(fd) {
       if (!periods.includes(fd.period)) return false;
@@ -11324,7 +11730,7 @@ function openGroupMsg(group) {
       <label class="f"><span>Новое время занятия</span><input type="time" id="gm-new-time"></label>
     </div>
     <label class="f" style="margin-top:10px"><span>Текст ({имя}, {фи} и другие подстановки заполнятся для каждого)</span><textarea id="gm-text" style="min-height:120px"></textarea></label>
-    <div id="gm-list" style="margin-top:12px"></div>`, { wide: true, extraBtn: '<button type="button" class="btn" data-act="gm-copy-all">Скопировать общий текст</button><button type="button" class="btn" data-act="gm-phones">Скопировать номера</button>' });
+    <div id="gm-list" style="margin-top:12px"></div>`, { wide: true, watch: '#gm-text,#gm-date,#gm-move input', extraBtn: '<button type="button" class="btn" data-act="gm-copy-all">Скопировать общий текст</button><button type="button" class="btn" data-act="gm-phones">Скопировать номера</button>' });
   const fillText = () => { const x = T[+$('#gm-tpl').value]; $('#gm-text').value = x ? x.text : ''; };
   const people = () => db.athletes.filter(a => (a.status === 'занимается' || (st.paused && a.status === 'приостановил')) && inGroupOn(a, st.group, ix.today)).sort((a, b) => fullName(a).localeCompare(fullName(b), 'ru'));
   const groupFields = () => ({
@@ -11676,7 +12082,7 @@ async function exportData(newDir) {
 }
 /* 24.10.2026: «Поделиться копией» — системное меню телефона (Яндекс Диск, Telegram, почта…). Android отправляет только «простые» типы файлов,
    поэтому там копия уходит как «…json.txt» — внутри тот же JSON, программа её загружает так же */
-const APP_VER = '11.12.2026 (v280)';   // показывается в «Данные» и на экране PIN — чтобы видеть, обновилась ли программа
+const APP_VER = '12.12.2026 (v284)';   // показывается в «Данные» и на экране PIN — чтобы видеть, обновилась ли программа
 function canShareFiles() { try { return !!(navigator.share && navigator.canShare && navigator.canShare({ files: [new File(['{}'], 'x.txt', { type: 'text/plain' })] })); } catch (e) { return false; } }
 async function shareCopy() {
   const json = await exportPayload(), name = copyName(false), android = /Android/i.test(navigator.userAgent);
@@ -12112,7 +12518,7 @@ function openBlank() {
   ${FS('layout', 'Колонки справа', [['sub', 'Учёт абонемента: Текущий, Продление, Количество, Следующий месяц, О.пр, Дата, Н.Бн'], ['notes', 'Примечания — одна широкая колонка (в 1,5 раза шире ФИО)']], db.settings.blankLayout || 'sub', 'style="max-width:100%"')}
   <label class="row" style="gap:8px;margin-top:10px"><input type="checkbox" name="filled" style="width:20px;height:20px"> Заполнить уже поставленные отметки (для прошедшего месяца)</label>
   <p class="small muted" id="blank-info" style="margin-top:10px"></p>`;
-  modal('Бланк для печати', body, { submit: 'Печать', onSubmit(fd) {
+  modal('Бланк для печати', body, { watch: false, submit: 'Печать', onSubmit(fd) {
     const rp = Math.min(30, Math.max(0, Math.round(+fd.rightPad) || 0));
     const lay = fd.layout === 'notes' ? 'notes' : 'sub', rh = Math.min(20, Math.max(5, Math.round((+String(fd.rowH).replace(',', '.') || 7) * 2) / 2));
     const pp = Math.min(blankMaxRows(rh), Math.max(1, Math.round(+fd.perPage) || 22));
@@ -12205,7 +12611,7 @@ function openAthleteReport(aid) {
     .filter(x => x[1]).map(([l, f, t]) => `<button type="button" class="btn sm" data-act="rep-range" data-f="${f}" data-t="${t}">${l}</button>`).join('')}</div>`;
   const fr = ix.sessionsSorted.length ? ix.sessionsSorted[0].date : '';
   if (fr) body += `<p class="small muted" style="margin-top:10px">Отметки в программе есть с ${D.ru(fr)}.</p>`;
-  modal('Посещаемость за период', body, { submit: 'Распечатать', onSubmit(fd) {
+  modal('Посещаемость за период', body, { watch: false, submit: 'Распечатать', onSubmit(fd) {
     if (fd.from > fd.to) { notice('Дата «с» позже даты «по»'); return false; }
     printAthleteReport(aid, fd.from, fd.to);
   } });
@@ -12969,7 +13375,7 @@ function openTournReport(tid) {
   document.getElementById('tr-word').onclick = () => { downloadBlob(`D23_турнир_${(T.name || 'турнир').replace(/[\\/:*?"<>|]+/g, ' ').trim()}_${T.date || ''}.docx`, docxBlob(htmlDocx(tReportHTML(T, only, RS())))); toast('Отчёт сохранён в Word (.docx)'); };
 }
 function openPrize() {
-  modal('Призёры за период', `<div class="fgrid">${F('from', 'С', ix.today.slice(0, 4) + '-01-01', 'date', 'required')}${F('to', 'По', ix.today, 'date', 'required')}</div>`, { submit: 'Печать', onSubmit(fd) {
+  modal('Призёры за период', `<div class="fgrid">${F('from', 'С', ix.today.slice(0, 4) + '-01-01', 'date', 'required')}${F('to', 'По', ix.today, 'date', 'required')}</div>`, { watch: false, submit: 'Печать', onSubmit(fd) {
     const L = (db.tourneys || []).filter(T => T.date >= fd.from && T.date <= fd.to).sort((x, y) => x.date.localeCompare(y.date));
     const rows = []; let part = 0;
     for (const T of L) for (const [aid, v] of Object.entries(T.res || {})) { const a = ix.ath.get(aid); if (!a) continue; part++; for (const e of tEntries(v)) if (e.pl) rows.push({ T, a, pl: e.pl, div: e.div }); }
@@ -13187,7 +13593,7 @@ function renameGroup(oldN, newN) {
   db.athletes.forEach(a => (a.transfers || []).forEach(t => { if (t.from === oldN) t.from = newN; if (t.to === oldN) t.to = newN; }));
 }
 const ACT = {
-  'close': () => closeModal(),
+  'close': requestClose,
   'today-urgent': () => {
     const showUrgent = () => {
       const urgent = document.getElementById('today-urgent');
@@ -13541,11 +13947,16 @@ const ACT = {
   },
   'session-time': el => { const s = db.sessions.find(s => s.id === el.dataset.id); if (s) editSessionTime(s.date, s.group, s); },
   'session-reconcile': el => { const s = db.sessions.find(s => s.id === el.dataset.id); if (s) return moveSession(s, s.group); },
+  'review-session': el => {
+    const id = el.hash.slice('#session/'.length);
+    const task = attention().find(x => x.session === id && x.reviewIds);
+    reviewSession(id, task?.reviewIds);
+  },
   'session-finish': async el => {
     const s = db.sessions.find(s => s.id === el.dataset.id);
     if (!s || s.date > ix.today || s.cancelCharge) return;
-    if (!s.finished && !await ask('Занятие состоялось? Пустые отметки будут учтены при списании по обычным абонементам.')) return;
-    s.finished = !s.finished; render.keepScroll = true; await persist(s.finished ? 'Занятие завершено' : 'Завершение снято');
+    if (!s.finished) { showCompletion(s); return; }
+    s.finished = false; endReview(); render.keepScroll = true; await persist('Завершение снято');
   },
   'journal-page': el => {
     ui.journal.history.page += Number(el.dataset.step);
@@ -13553,8 +13964,8 @@ const ACT = {
   },
   'jtab': el => { ui.journal.tab = el.dataset.tab; rerender(); },
   'jmonth': el => { ui.journal.month = el.dataset.m; render.forceFocus = true; rerender(); },
-  'session-missing': el => { ui.unmarkedSession = ui.unmarkedSession === el.dataset.id ? null : el.dataset.id; rerender(); },
-  'session-full': () => { ui.unmarkedSession = null; rerender(); },
+  'session-missing': el => { if (ui.unmarkedSession === el.dataset.id) { endReview(); rerender(); } else reviewSession(el.dataset.id); },
+  'session-full': () => { endReview(); rerender(); },
   'mark': async el => { const s = db.sessions.find(x => x.id === el.dataset.sid); if (!s) return;
     const cur = s.marks[el.dataset.aid];
     if (cur === el.dataset.m) delete s.marks[el.dataset.aid]; else s.marks[el.dataset.aid] = el.dataset.m;
@@ -13584,14 +13995,12 @@ const ACT = {
     setTimeout(() => undoToast(m === 'о' ? 'Занятие отменено' : 'Отмечено', () => { s.marks = JSON.parse(before); render.keepScroll = true; persist('Отметки возвращены'); }), 0);
     const askE = [];
     sessionMembers(s).forEach(a => { if (m === 'о') { if (!perVisitOn(a, s.date)) s.marks[a.id] = m; } else if (!s.marks[a.id] && !perVisitOn(a, s.date) && !(m === '+' && (a.status === 'приостановил' || a.status === 'кандидат'))) { s.marks[a.id] = sickOn(a.id, s.date) ? 'б' : m; if (s.marks[a.id] === '+') askE.push(a.id); } }); render.keepScroll = true; persist(); endedAsk(askE, s.date); },
-  'mark-rest': el => { const s = db.sessions.find(x => x.id === el.dataset.id); const before = JSON.stringify(s.marks);
-    setTimeout(() => undoToast('Остальным поставлено «н»', () => { s.marks = JSON.parse(before); render.keepScroll = true; persist('Отметки возвращены'); }), 0);
-    sessionMembers(s).forEach(a => { if (!s.marks[a.id] && !perVisitOn(a, s.date)) s.marks[a.id] = sickOn(a.id, s.date) ? 'б' : 'н'; }); render.keepScroll = true; persist(); },
+  'mark-rest': el => fillMissing(db.sessions.find(s => s.id === el.dataset.id)),
   'session-add': async el => {
     const id = $('#add-to-session').value, s = db.sessions.find(x => x.id === el.dataset.id);
     if (!id || !s) return;
     debtRemind(id, s.date); s.marks[id] = '+'; ui.openOthers = s.id; render.keepScroll = true;
-    if (!await persist('Добавлен на занятие')) return;
+    if (!await persist('Спортсмен отмечен как присутствующий.')) return;
     if (outsideVisitPlan(s, id)) openOutsideVisit(s, id); else endedAsk([id], s.date);
   },
   'session-del': async el => { const s = db.sessions.find(x => x.id === el.dataset.id); const n = Object.keys(s.marks).length;
@@ -13696,10 +14105,12 @@ const ACT = {
       const saved = await msgSent();
       if (saved === false) { notice('Отметку об отправке не удалось сохранить. Повторите подтверждение.'); return; }
       if (form.isConnected) closeModal();
-      if (saved) toast('Отправка подтверждена');
+      if (saved) toast(msgCtx?.taskOnly ? 'Задача закрыта. Уведомление в карточке не отмечено.' : 'Отправка подтверждена');
+      else if (form.querySelector('#msg-done') && !form.querySelector('#msg-done').checked && !form.querySelector('#msg-rec').checked) toast('Карточка и задача без изменений.');
     } finally { el.disabled = false; }
   },
   'msg-copy': () => { const t = $('#msg-text'); if (!readyMessage(t.value)) return; t.select(); (navigator.clipboard ? navigator.clipboard.writeText(t.value) : Promise.reject()).then(() => { toast('Скопировано. После отправки нажмите «Отправлено».'); }).catch(() => { if (document.execCommand('copy')) { toast('Скопировано. После отправки нажмите «Отправлено».'); } }); },
+  'notice-confirm': confirmTaskNotice,
   'attn-done': el => attnMark(el.dataset.key, true),
   'plan-done': el => { const K = el.dataset.key.split('\n'), dm = attnDoneMap(), on = !K.every(k => dm[k] === ix.today); K.forEach(k => attnMark(k, on)); },
   'plan-print': () => openPrint('План на ' + D.ru(ix.today), planDoc(), 'h3{margin:12pt 0 3pt}table{border-collapse:collapse;width:100%}td{border:1px solid #000;padding:3pt 5pt;vertical-align:top}'),
@@ -14744,6 +15155,11 @@ document.addEventListener('toggle', e => {
 document.addEventListener('click', e => {
   const act = e.target.closest('[data-act]');
   if (act && !(act.tagName === 'INPUT' || act.tagName === 'SELECT')) {
+    if (switchingWithChanges(act)) {
+      e.preventDefault();
+      confirmExit(() => { if (act.isConnected) Promise.resolve(ACT[act.dataset.act](act, e)).catch(showError); });
+      return;
+    }
     const fn = ACT[act.dataset.act];
     if (fn) { e.preventDefault(); try { const r = fn(act, e); if (r && typeof r.catch === 'function') r.catch(showError); } catch (err) { showError(err); } }
     if (act.dataset.go) location.hash = act.dataset.go;
@@ -14955,7 +15371,13 @@ async function onChange(e) {
   else if (k === 'finrec') { const r = finS(db).recur[+el.dataset.i]; if (!r) return; const kk = el.dataset.k;
     r[kk] = kk === 'amount' ? Math.max(0, Math.round(+v || 0)) : kk === 'day' ? Math.min(31, Math.max(1, Math.round(+v || 1))) : ['off', 'ahead', 'estimated'].includes(kk) ? !!v : v; render.keepScroll = true; persist('Сохранено'); }
 }
-function safeChange(e) { try { const r = onChange(e); if (r && typeof r.catch === 'function') r.catch(showError); } catch (err) { showError(err); } }
+function safeChange(e) {
+  if (e.type === 'change' && pendingField === e.target) {
+    if (exitQuestion) { deferredChanges.add(e.target); return; }
+    deferredChanges.delete(e.target);
+    pendingField = null;
+  }
+  try { const r = onChange(e); if (r && typeof r.catch === 'function') r.catch(showError); } catch (err) { showError(err); } }
 function showError(err) { console.error(err); notice('Ошибка: ' + (err && err.message || err) + '\nДействие не выполнено. Если повторяется — сохраните копию данных и опишите, что нажимали.'); }
 document.addEventListener('change', safeChange);
 document.addEventListener('toggle', e => {
