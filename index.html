@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="ru"><head><meta charset="utf-8">
-<meta name="d23-release" content="284">
+<meta name="d23-release" content="287">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="theme-color" content="#1C1F23">
 <meta name="color-scheme" content="light dark">
@@ -666,6 +666,19 @@ body.jfs .card.flat.scroll.mscroll{max-height:calc(100vh - 48px)!important;max-h
 .it-h b{font-size:1.0625rem}
 .it-h .ph{font-size:.9375rem;color:var(--ink-2)}
 .it-t{margin:4px 0 10px;line-height:1.45}
+.visit-payment{display:flex;flex-direction:column;gap:4px;line-height:1.34;overflow-wrap:anywhere;margin-top:3px;font-variant-numeric:tabular-nums}
+.visit-payment-title{font-size:.9rem;color:var(--ink-2)}
+.visit-payment-due{display:flex;flex-wrap:wrap;gap:2px 12px;align-items:baseline}
+.visit-payment-due strong{font-size:1rem}
+.visit-payment-due strong span{display:inline-block;max-width:100%}
+.visit-payment-due > span{font-size:.94rem;font-weight:600}
+.visit-payment-status{display:flex;align-items:center;gap:8px;font-size:.91rem;font-weight:600;color:var(--ink-2)}
+.visit-payment-status span{min-width:0}
+.visit-payment-status svg{margin-right:5px;vertical-align:-.24em}
+.visit-payment-status .notice-undo{margin-inline-start:auto}
+.visit-payment-status .notice-undo,.it-c:has(.visit-payment) > .notice-undo{inline-size:40px;block-size:40px}
+.it-cm:has(.visit-payment) .it-h b,.pl-b:has(.visit-payment) .pl-h b{overflow-wrap:anywhere;min-width:0}
+.visit-payment time{white-space:nowrap}
 .attn-visit-dates{margin:6px 0 2px;color:var(--ink);line-height:1.35;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
 .it.compact:not(.open)>.attn-visit-dates{display:none}
 .it-a{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
@@ -1139,8 +1152,26 @@ details.tdet[open] > summary::after{transform:rotate(-135deg)}
 .visit-plan-dates{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(130px,100%),1fr));gap:2px 12px}
 .visit-plan-dates label{min-height:var(--tap);cursor:pointer;font-variant-numeric:tabular-nums}
 .visit-plan-dates input,.visit-plan-preview input[type="checkbox"]{inline-size:18px;block-size:18px;flex:none}
-.visit-plan-preview output{display:block;margin-top:8px;font-weight:750;color:var(--ink);font-variant-numeric:tabular-nums}
-#dlg:has(.visit-plan-preview) .dlg-f button[type="submit"]{white-space:normal}
+.visit-plan-preview fieldset{min-width:0}
+.visit-plan-rate{margin:8px 0 0}
+#dlg:has(.visit-plan-preview) .dlg-f{flex:none;display:grid;grid-template-columns:auto minmax(0,1fr);align-items:stretch}
+#dlg:has(.visit-plan-preview) .dlg-f .spacer{display:none}
+#dlg:has(.visit-plan-preview) .dlg-f .btn{min-width:0;white-space:normal;overflow-wrap:anywhere;line-height:1.3;min-height:44px;padding:5px 10px}
+body.kb-on #dlg:has(.visit-plan-preview) .dlg-f:has(#kb-hide){grid-template-columns:auto auto minmax(0,1fr)}
+.visit-plan-total{grid-column:1/-1;grid-row:1;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:2px 12px;font-variant-numeric:tabular-nums;font-weight:650;line-height:1.35;overflow-wrap:anywhere}
+.visit-plan-total strong{font-size:1.0625rem}
+.visit-plan-total [data-visit-pay-by]{font-size:.9375rem}
+.visit-plan-total:empty{display:none}
+.visit-plan-saved{padding:9px 12px;border-radius:var(--r-s);margin-bottom:12px;background:var(--surface-2);font-size:.9375rem;line-height:1.4;overflow-wrap:anywhere}
+.visit-plan-saved strong{display:block}
+@media(max-width:380px){
+  #dlg:has(.visit-plan-preview) .dlg-f{gap:6px;padding-inline:10px}
+  #dlg:has(.visit-plan-preview) .dlg-f .btn{padding-inline:6px}
+}
+@media(min-width:861px){
+  #dlg:has(.visit-plan-preview) .dlg-f{grid-template-columns:minmax(0,1fr) auto}
+  #dlg:has(.visit-plan-preview) .dlg-f [data-act=close]{justify-self:end}
+}
 /* Основные вкладки */
 .page-head{align-items:center;gap:10px 16px;padding-bottom:12px;border-bottom:1px solid var(--line)}
 .page-head h1{margin:0;font-size:clamp(1.375rem, 3vw, 1.75rem)}
@@ -1297,6 +1328,19 @@ details.tdet[open] > summary::after{transform:rotate(-135deg)}
 @media (max-width:380px){.forecast-results .stat{padding:8px;font-size:.875rem}.forecast-results .stat b{font-size:1.25rem}}
 .fold-card.card{padding:0;min-width:0;margin-bottom:8px}
 .fold-card > summary{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:var(--tap);padding:10px 14px;cursor:pointer;list-style:none;font-weight:700;line-height:1.3;overflow-wrap:anywhere}
+.ops-summary{pointer-events:none;display:flex;flex:1;min-width:0;align-items:center;gap:6px 12px;flex-wrap:wrap}
+.ops-summary > span{min-width:0;max-width:100%;overflow-wrap:anywhere}
+.ops-info,.ops-tag{font-size:.875rem;line-height:1.45;font-weight:500;color:var(--ink-2)}
+.ops-tag{padding:3px 9px;border-radius:6px;font-weight:600;background:var(--accent-soft);color:var(--ink)}
+[data-money-fold="ops-filters"][open] .ops-summary :is(.ops-info,.ops-tag){display:none}
+[data-money-fold="ops-filters"] :is(select,.cat-menu,.cat-menu > summary){max-width:100%;min-width:0}
+[data-money-fold="ops-filters"] .cat-menu > summary{white-space:normal;overflow-wrap:anywhere}
+.ops-empty{display:flex;flex-direction:column;gap:6px;align-items:center;min-width:0;text-align:center;white-space:normal;overflow-wrap:anywhere;padding:16px 6px;color:var(--ink-2)}
+.ops-empty b{font-size:1rem;color:var(--ink);max-width:100%}
+.ops-empty .btn{margin-top:6px;min-height:var(--tap);white-space:normal}
+[data-money-fold="ops-list"] .show-m .empty{display:block}
+[data-money-fold="ops-filters"],[data-money-fold="ops-list"]{scroll-margin-top:72px}
+[data-money-fold="ops-list"] td .ops-empty{width:0;min-width:100%}
 .fold-card > summary::-webkit-details-marker{display:none}
 .fold-card > summary::after{content:"";flex:none;width:8px;height:8px;border:solid var(--ink-3);border-width:0 2px 2px 0;transform:translateY(-2px) rotate(45deg)}
 .fold-card[open] > summary::after{transform:translateY(2px) rotate(225deg)}
@@ -4390,7 +4434,9 @@ function openVisitPlan(aid = '', edit = '') {
     </div><div id="visit-plan-preview" class="visit-plan-preview"></div>
     <p class="small muted">Пакет списывается за фактическое посещение выбранных занятий.</p>`;
   let quote, selected = new Set(), initialized = false;
-  modal(VISIT_PLAN_TEMPLATE.title, body, { submit: 'Сохранить и подготовить сообщение', async onSubmit(fd) {
+  modal(VISIT_PLAN_TEMPLATE.title, body, { submit: 'Сохранить и подготовить сообщение',
+    extraBtn: '<output class="visit-plan-total" aria-live="polite" aria-atomic="true"></output>',
+    async onSubmit(fd) {
     if (staleTab || readRev() !== revMark) { notice('Данные обновлены в другом окне. Обновите программу перед сохранением.'); return false; }
     const q = visitPlanQuote(ix, fd.athleteId, fd.from, fd.departure, !!fd.includeDeparture, fd.group);
     if (q.error) { notice(q.error); return false; }
@@ -4398,7 +4444,7 @@ function openVisitPlan(aid = '', edit = '') {
     if (!dates.length) { notice('Выберите хотя бы одно занятие.'); return false; }
     const conflict = visitPlanConflict(ix, fd.athleteId, dates[0], q.through, p);
     if (conflict) { notice(conflict.pending ? 'У спортсмена уже есть ожидаемая оплата. Проверьте её в карточке спортсмена.' : 'Выбранный период пересекается с другой оплатой. Проверьте абонементы спортсмена.'); return false; }
-    const t = p || { id: uid('p') }, a = ix.ath.get(fd.athleteId);
+    const t = p ? { ...p } : { id: uid('p') }, a = ix.ath.get(fd.athleteId);
     const last = [...(ix.subsByAth.get(a.id) || [])].reverse().find(x => x.acc);
     const amount = q.unit * dates.length / 100;
     const plan = { ...q, slots, dates, updated: !!prev.updated };
@@ -4409,24 +4455,46 @@ function openVisitPlan(aid = '', edit = '') {
     Object.assign(t, { athleteId: a.id, count: dates.length, start: dates[0], pending: true, pkg: true, amount,
       payDate: '', expectedPayOn: dates[0], payDateFirm: true, onlyGroup: '', acc: last?.acc || finS(db).defAcc,
       note: t.note || '', visitPlan: plan });
-    if (!p) { db.subs.push(t); p = t; }
+    const owner = db, request = saveRequest;
+    const before = { subs: db.subs, log: db.log, undoJson, undoFor, undoPeriods };
+    if (p && !db.subs.includes(p)) { notice('Данные изменились. Откройте расчёт заново.'); return false; }
+    db.subs = p ? db.subs.map(row => row === p ? t : row) : [...db.subs, t];
     render.keepScroll = true;
-    if (!await persist('Ожидаемая оплата разовых сохранена')) return false;
-    setTimeout(() => openMsg(a.id, plan.updated ? VISIT_PLAN_UPDATE.title : VISIT_PLAN_TEMPLATE.title, {}, t.id), 50);
+    save.disabled = true;
+    if (!await persist('Ожидаемая оплата разовых сохранена')) {
+      // Не оставляем неудачную попытку в списке оплат или в данных для отмены.
+      if (db === owner && saveRequest <= request + 1 && db.subs.includes(t)) {
+        db.subs = before.subs; db.log = before.log;
+        undoJson = before.undoJson; undoFor = before.undoFor; undoPeriods = before.undoPeriods;
+        logSetBase(); render.ixKey = null; render();
+      }
+      if (form.isConnected) total();
+      if (!staleTab) notice('Пакет не сохранён. Проверьте данные и повторите сохранение.');
+      return false;
+    }
+    if (form.isConnected && form.closest('dialog')?.open && db === owner && db.subs.includes(t)) {
+      closeModal();
+      openMsg(a.id, plan.updated ? VISIT_PLAN_UPDATE.title : VISIT_PLAN_TEMPLATE.title, {}, t.id, '', true);
+    }
+    return false;
   } });
   const form = $('#dlg-form'), fields = form.elements, preview = $('#visit-plan-preview');
+  const summary = form.querySelector('.visit-plan-total'), save = form.querySelector('[type=submit]');
   function total() {
-    const n = selected.size, amount = n * (quote.unit || 0) / 100;
-    preview.querySelector('output').textContent = n ? `${n} ${plural(n, 'занятие', 'занятия', 'занятий')} × ${rub(quote.unit / 100)} = ${rub(amount)}` : 'Выберите занятия.';
-    const first = quote.slots.find(slot => selected.has(slotKey(slot)))?.date;
-    const deadline = preview.querySelector('[data-visit-pay-by]');
-    deadline.textContent = first ? 'Срок оплаты — ' + D.ru(first) + '.' : '';
-    deadline.hidden = !first;
+    const n = selected.size, first = quote.slots.find(slot => selected.has(slotKey(slot)))?.date;
+    save.disabled = !first;
+    if (!first) { summary.textContent = 'Выберите хотя бы одно занятие.'; return; }
+    const amount = n * quote.unit / 100;
+    const by = first.slice(0, 4) === ix.today.slice(0, 4) ? D.short(first) : D.ru(first);
+    summary.innerHTML = `<strong>${n} ${plural(n, 'занятие', 'занятия', 'занятий')} · ${rub(amount)}</strong>
+      <span data-visit-pay-by>Оплатить до <time datetime="${h(first)}">${h(by)}</time></span>`;
   }
   function update() {
     quote = visitPlanQuote(ix, fields.athleteId.value, fields.from.value, fields.departure.value, fields.includeDeparture.checked, fields.group.value);
     if (quote.error || !quote.dates.length) {
       selected = new Set();
+      summary.textContent = '';
+      save.disabled = true;
       preview.innerHTML = `<p class="small muted" role="status">${h(quote.error || 'В этом периоде занятий по расписанию нет.')}</p>`;
       return;
     }
@@ -4434,7 +4502,7 @@ function openVisitPlan(aid = '', edit = '') {
     selected = new Set(quote.slots.filter(slot => !excluded.has(slotKey(slot)) && (initialized || !prev.dates ||
       visitSlots(prev).some(old => old.sid ? old.sid === slot.sid : old.date === slot.date))).map(slotKey));
     initialized = true;
-    preview.innerHTML = `<fieldset><legend>Занятия</legend><div class="visit-plan-dates">${quote.slots.map(slot => `<label class="row"><input type="checkbox" data-visit-date value="${h(slotKey(slot))}" ${selected.has(slotKey(slot)) ? 'checked' : ''}> ${h(D.ru(slot.date) + (slot.time ? ' · ' + slot.time : slot.sid && quote.dates.filter(d => d === slot.date).length > 1 ? ' · ' + sessionLabel(sessionsOn(ix, slot.date, slot.group).find(s => s.id === slot.sid)) : ''))}</label>`).join('')}</div></fieldset><output aria-live="polite"></output><p class="small muted" data-visit-pay-by aria-live="polite"></p>`;
+    preview.innerHTML = `<fieldset><legend>Занятия</legend><div class="visit-plan-dates">${quote.slots.map(slot => `<label class="row"><input type="checkbox" data-visit-date value="${h(slotKey(slot))}" ${selected.has(slotKey(slot)) ? 'checked' : ''}> ${h(D.ru(slot.date) + (slot.time ? ' · ' + slot.time : slot.sid && quote.dates.filter(d => d === slot.date).length > 1 ? ' · ' + sessionLabel(sessionsOn(ix, slot.date, slot.group).find(s => s.id === slot.sid)) : ''))}</label>`).join('')}</div></fieldset><p class="visit-plan-rate small">Тариф за занятие — ${rub(quote.unit / 100)}</p>`;
     total();
   }
   form.addEventListener('change', e => {
@@ -5876,7 +5944,8 @@ function attentionCalc() {
       const sent = p.notified?.visitPlan, details = visitPlanWords(p, t);
       out.push({ tone: p.expectedPayOn && p.expectedPayOn < t ? 'bad' : 'warn', a,
         text: `${nm}: ${p.visitPlan.parentId ? 'доплата' : 'ждём оплату'} пакета «Разовые занятия до отъезда» — ${rub(p.amount)}${p.expectedPayOn ? ' · срок оплаты ' + D.ru(p.expectedPayOn) : ''}${sent ? ' · сообщено ' + D.ru(sent.at) : ''}`,
-        tpl: sent ? null : p.visitPlan.updated ? VISIT_PLAN_UPDATE.title : VISIT_PLAN_TEMPLATE.title, sub: p.id, paid: p.id, noticeType: sent ? 'visitPlan' : '', visitDetails: details });
+        tpl: sent ? null : p.visitPlan.updated ? VISIT_PLAN_UPDATE.title : VISIT_PLAN_TEMPLATE.title, sub: p.id, paid: p.id, noticeType: sent ? 'visitPlan' : '', visitDetails: details,
+        visitPayment: { amount: p.amount, by: p.expectedPayOn || p.visitPlan.dates?.[0] || '', extra: !!p.visitPlan.parentId, confirmed: !!sent, sentAt: sent?.at } });
     }
     if (c.pendingSub && !c.pendingSub.visitPlan) {
       const n = c.pendingCalc ? c.pendingCalc.charged : 0;
@@ -6149,8 +6218,22 @@ function quietSave() {                               // записать слу�
   if (!savesPending && !saveFailed) { saveServiceData(); if (undoFor === db) undoJson = JSON.stringify(db); }
 }
 function mergeSeen(a, b) { const o = { ...(a || {}) }; for (const [k, d] of Object.entries(b || {})) if (!o[k] || d < o[k]) o[k] = d; return o; }
-function attnFresh(x) { if (/ — предупреждён \d/.test(x.text)) return false;   // уже написали клиенту — не «новое»
+function attnFresh(x) {
+  if (x.visitPayment?.confirmed) return false;
+  if (/ — предупреждён \d/.test(x.text)) return false;   // уже написали клиенту — не «новое»
   const d = db.attnSeen && db.attnSeen[attnKey(x)]; return !!d && d >= D.add(ix.today, -1); }
+// Состояние отправки и ожидание денег независимы. Даты занятий остаются в подробностях.
+function visitPaymentHTML(x, undo = '') {
+  const bill = x.visitPayment;
+  if (!bill) return '';
+  const date = d => `<time datetime="${h(d)}">${d.slice(0,4) === ix.today.slice(0,4) ? D.short(d) : D.ru(d)}</time>`;
+  const icon = '<svg aria-hidden="true" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="m3 6 9 7 9-7"/></svg>';
+  const status = bill.confirmed ? icon + 'Расчёт отправлен' + (bill.sentAt ? ' ' + date(bill.sentAt) : '') : 'Отправка не подтверждена';
+  const due = bill.by ? `<span>${x.tone === 'bad' ? 'Просрочено · срок' : 'Срок'} ${date(bill.by)}</span>` : '';
+  return `<div class="visit-payment"><div class="visit-payment-title">Разовые до отъезда</div>
+    <div class="visit-payment-due"><strong>${bill.extra ? 'Ждём доплату' : 'Ждём оплату'} <span>${rub(bill.amount)}</span></strong>${due}</div>
+    <div class="visit-payment-status"><span>${status}</span>${undo}</div></div>`;
+}
 function attnVisitDates(details) {
   if (!details?.даты_разовых) return '';
   return `<p class="attn-visit-dates small"><b>${h(details.количество_разовых)}</b> · ${h(details.даты_разовых)}</p>`;
@@ -6281,10 +6364,10 @@ function attnItem(x, compact) {
       ${x.endDate ? `<time datetime="${h(x.endDate)}" title="Дата окончания абонемента">${D.ru(x.endDate)}</time>` : ''}
       ${x.endNotifiedAt ? `<span class="warned">✉ предупреждён ${D.short(x.endNotifiedAt)}</span>` : ''}
       </div></div>` : '';
-    return `<article class="it compact ${x.tone}${x.taskRef ? ' is-task' : ''}${x.ended ? ' is-ended' : ''}${/ — предупреждён \d/.test(x.text) ? ' is-warned' : ''}${open ? ' open' : ''}${fr ? ' fresh' : ''}" data-it="${h(k)}"><div class="it-c"><div class="it-cm" role="button" tabindex="0" aria-expanded="${open}" title="Показать телефон и действия"><div class="it-h">${heading}<span class="it-more" aria-hidden="true">▾</span></div>${endSummary}<p class="it-t${endSummary ? ' it-end-details' : ''}">${attnTxt(body)}</p></div>${done}${balance ? `<div class="it-sent-side">${balance}${undo}</div>` : undo}</div>${visitDates}${actsHTML(acts)}${manual}</article>`;
+    return `<article class="it compact ${x.tone}${x.taskRef ? ' is-task' : ''}${x.ended ? ' is-ended' : ''}${/ — предупреждён \d/.test(x.text) ? ' is-warned' : ''}${open ? ' open' : ''}${fr ? ' fresh' : ''}" data-it="${h(k)}"><div class="it-c"><div class="it-cm" role="button" tabindex="0" aria-expanded="${open}" title="Показать телефон и действия"><div class="it-h">${heading}<span class="it-more" aria-hidden="true">▾</span></div>${endSummary}${visitPaymentHTML(x) || `<p class="it-t${endSummary ? ' it-end-details' : ''}">${attnTxt(body)}</p>`}</div>${done}${balance ? `<div class="it-sent-side">${balance}${undo}</div>` : undo}</div>${visitDates}${actsHTML(acts)}${manual}</article>`;
   }
   const head = `<div class="it-h">${heading}</div>`;
-  return `<article class="it ${x.tone}${x.taskRef ? ' is-task' : ''}${x.ended ? ' is-ended' : ''}${/ — предупреждён \d/.test(x.text) ? ' is-warned' : ''}${fr ? ' fresh' : ''}">${balance ? `<div class="it-sent-head">${head}${balance}</div>` : head}<p class="it-t">${attnTxt(body, undo)}</p>${visitDates}${actsHTML(acts, done)}${manual}${x.noticeType === 'visitPlan' ? undo : ''}</article>`;
+  return `<article class="it ${x.tone}${x.taskRef ? ' is-task' : ''}${x.ended ? ' is-ended' : ''}${/ — предупреждён \d/.test(x.text) ? ' is-warned' : ''}${fr ? ' fresh' : ''}">${balance ? `<div class="it-sent-head">${head}${balance}</div>` : head}${visitPaymentHTML(x, undo) || `<p class="it-t">${attnTxt(body, undo)}</p>`}${visitDates}${actsHTML(acts, done)}${manual}</article>`;
 }
 // Общие итоги для кнопки группы и открытой тренировки. Автосписание не является отметкой.
 function sessionAttendance(s) {
@@ -6490,6 +6573,7 @@ function planRow(it) {
   const x = it.x || {}, w = planWho(it), rc = x.recur;
   const name = rc ? rc.name : w.name, text = rc ? planRecurText(rc) : it.text;
   const fresh = it.fresh && !it.done;
+  const undo = !it.done && x.noticeType ? notifyUndoButton(x.sub, x.noticeType) : '';
   const action = it.done ? null : noticeAction(x);
   const cb = rc ? `<button class="pl-cb" data-act="op-new" data-kind="out" data-cat="${h(rc.cat)}" data-rec="${h(rc.rec)}" data-period="${rc.ym}" data-amount="${rc.amt}" title="Оплачено — внести расход"></button>`
     : it.chk ? (it.done ? '<span class="pl-cb on">✓</span>' : `<button class="pl-cb" data-act="check-mark" data-src="${h(it.chk.src)}" data-id="${h(it.chk.id)}" title="Чек выбит"></button>`)
@@ -6523,7 +6607,7 @@ function planRow(it) {
     aid ? `<a class="btn sm ghost" href="#person/${h(aid)}">Карточка</a>` : '',
   ]);
   return `<li class="pl t-${it.tone || 'warn'}${it.done ? ' done' : ''}${fresh ? ' fresh' : ''}${x.taskRef ? ' is-task' : ''}${x.ended ? ' is-ended' : ''}">${cb}<div class="pl-b"><div class="pl-h">${name ? `<b>${h(name)}</b>` : ''}${fresh ? '<span class="it-new">новое</span>' : ''}${w.phone ? ` ${telLink(w.phone)}${w.rel ? ' <span class="small muted">' + h(w.rel) + '</span>' : ''}` : ''}${it.tone === 'bad' && !it.done ? ' <span class="chip bad">срочно</span>' : ''}</div>
-    <div class="pl-t">${attnTxt(text)}</div>${attnVisitDates(x.visitDetails)}${it.done || !btns ? '' : `<div class="pl-a">${btns}</div>`}${noticeButton(x, action)}${!it.done && x.noticeType ? notifyUndoButton(x.sub, x.noticeType) : ''}</div></li>`;
+    ${visitPaymentHTML(x, undo) || `<div class="pl-t">${attnTxt(text)}</div>`}${attnVisitDates(x.visitDetails)}${it.done || !btns ? '' : `<div class="pl-a">${btns}</div>`}${noticeButton(x, action)}${x.visitPayment ? '' : undo}</div></li>`;
 }
 function vPlan() { meta.todayMode = 'plan'; writeMeta(); return vToday(); }   // адрес #plan — «Сегодня» с открытым планом
 function planBody(P) {                                    // «План на день» внутри карточки «Требует внимания»
@@ -7770,7 +7854,7 @@ function vPerson(id) {
       return `<details class="contacts contacts-d"${ui.contactsOpen === a.id ? ' open' : ''} data-contacts data-id="${a.id}"><summary><b>Родители и телефоны</b><span class="small muted">${h(who)}${c.contact ? ' · основной: ' + h(fmtPhone(cleanPhone(c.contact))) : ''}</span>${c.noParentPhone ? '<span class="chip bad">нет телефона родителя</span>' : ''}</summary>${html}</details>`; })()}</div>
   ${personTasksCard(a)}
   <div class="card${alert.data ? ' sec-alert' : ''}"><h2>Данные</h2><dl class="kv">
-    ${kv('Дата рождения', [D.ru(a.birth), c.age != null ? c.age + ' ' + plural(c.age, 'год', 'года', 'лет') : '', a.sex ? String(a.sex).toLowerCase() : ''].filter(Boolean).join(' · '))}${!a.birth && a.sex ? kv('Пол', h(a.sex)) : ''}${kv('Вес', weighHTML(a, false) + `<span class="row no-print" style="gap:6px;margin-top:6px;flex-wrap:nowrap"><input type="text" name="wq" inputmode="decimal" placeholder="кг" aria-label="Новый вес, кг" style="width:84px;min-height:34px;padding:4px 8px"><button class="btn sm" data-act="weigh-quick" data-id="${id}">Записать</button><button class="btn sm ghost" data-act="weigh-new" data-id="${id}" title="Взвешивание другой датой">другой датой…</button></span>`)}
+    ${kv('Дата рождения', [D.ru(a.birth), c.age != null ? c.age + ' ' + plural(c.age, 'год', 'года', 'лет') : '', a.sex ? String(a.sex).toLowerCase() : ''].filter(Boolean).join(' · '))}${!a.birth && a.sex ? kv('Пол', h(a.sex)) : ''}${kv('Вес', weighHTML(a, false) + `<span class="row no-print" style="gap:6px;margin-top:6px;flex-wrap:wrap"><input type="text" name="wq" inputmode="decimal" placeholder="кг" aria-label="Новый вес, кг" style="width:84px;min-height:34px;padding:4px 8px"><button class="btn sm" data-act="weigh-quick" data-id="${id}">Записать</button><button class="btn sm ghost" data-act="weigh-new" data-id="${id}" title="Взвешивание другой датой">другой датой…</button></span>`)}
     ${a.cand ? kv('В архиве с', a.endedAt ? D.ru(a.endedAt) + (candDebt(a) ? ' · не оплатил пробное — хранится до оплаты или списания долга, не дольше ' + D.ru(candDebtTo(a)) : ' · обезличить ' + D.ru(keepFor(a))) : '') : kv('Договор прекращён', a.endedAt ? D.ru(a.endedAt) + ' · хранить до ' + D.ru(keepUntil(a.endedAt)) : '')}
     ${kv('Команда', a.otherTeam ? 'другая' + (a.teamName ? ' — ' + h(a.teamName) : '') + ', к аттестации не допускается' : '')}
     ${kv('В клубе с', D.ru(a.addedAt))}${kv('Откуда узнали', h(a.source || '') + ((db.leads || []).some(L => L.aid === a.id) ? ` · <a href="#" data-act="lead-edit" data-id="${h((db.leads.find(L => L.aid === a.id) || {}).id)}">заявка</a>` : ''))}${kv('Пробное занятие', (ix.marks.get(id) || []).filter(m => m.trial).map(m => D.ru(m.date)).join(', '))}${kv('Примечание', h(a.note))}</dl>
@@ -9062,7 +9146,7 @@ async function msgSent() {                         // отметка отпра�
   }
   return saved;
 }
-function openMsg(aid, tplTitle, extra = {}, subId = null, attnK = '') {
+function openMsg(aid, tplTitle, extra = {}, subId = null, attnK = '', planSaved = false) {
   msgAttnKey = attnK; msgCtx = { aid, subId };
   const a = ix.ath.get(aid), c = ix.athCalc.get(aid);
   const settings = db.settings.templates;
@@ -9084,7 +9168,11 @@ function openMsg(aid, tplTitle, extra = {}, subId = null, attnK = '') {
     const values = dates ? { ...extra, дата_разового_долга:D.ru(date), дата_списанного_пропуска:D.ru(date) } : extra;
     return t ? fillTemplate(t.text, ix, a, values, msgCtx.subId).trim() : '';
   };
-  const body = `<p><b>${h(fullName(a))}</b>${phone ? ' · ' + telLink(c.contact) + ' (' + c.contactWho + ')' : ' · <span class="chip bad">нет телефона</span>'}</p>
+  const savedPlan = planSaved && visitPlanReminder(tplTitle) && notifySub(aid, 'visitPlan', subId);
+  const savedInfo = savedPlan ? `<div class="visit-plan-saved" role="status"><strong>✓ Пакет сохранён</strong>
+    Ждём оплату ${rub(savedPlan.amount)} до ${D.ru(savedPlan.expectedPayOn)}.<br>
+    ${savedPlan.notified?.visitPlan ? 'Отправка расчёта подтверждена ' + D.ru(savedPlan.notified.visitPlan.at) + '.' : 'Отправка ещё не подтверждена.'}</div>` : '';
+  const body = `${savedInfo}<p><b>${h(fullName(a))}</b>${phone ? ' · ' + telLink(c.contact) + ' (' + c.contactWho + ')' : ' · <span class="chip bad">нет телефона</span>'}</p>
   <label class="f"><span>Шаблон</span><select id="msg-tpl">${opt(-1, idx, "— Выберите шаблон —")}${T.map((t, i) => opt(i, idx, t.title)).join('')}</select></label>
   <label class="f" id="msg-lesson-field" style="display:none"><span>Занятие</span><select id="msg-lesson"></select></label>
   <label class="f" style="margin-top:10px"><span>Текст</span><textarea id="msg-text" style="min-height:150px">${h(fill(idx))}</textarea></label>
@@ -10022,9 +10110,9 @@ function printMerchParty(id) {
     .merch-register :is(th,td):first-child{width:7.4em;white-space:nowrap}
     .merch-register :is(th,td):last-child{width:6.6em;white-space:nowrap;text-align:right}`);
 }
-function foldCard(scope, key, title, startOpen = false, layout = '') {
+function foldCard(scope, key, title, startOpen = false, layout = '', contextHTML = '') {
   const open = ui[scope].folds?.get(key) ?? startOpen;
-  return `<details class="card fold-card ${scope}-fold ${layout}" data-${scope}-fold="${h(key)}" ${open ? 'open' : ''}><summary>${h(title)}</summary><div class="fold-body">`;
+  return `<details class="card fold-card ${scope}-fold ${layout}" data-${scope}-fold="${h(key)}" ${open ? 'open' : ''}><summary>${contextHTML ? `<span class="ops-summary"><span>${h(title)}</span>${contextHTML}</span>` : h(title)}</summary><div class="fold-body">`;
 }
 function moneyFold(...args) { return foldCard('money', ...args); }
 function finSetupCard() {
@@ -10711,9 +10799,9 @@ function moneyPeriod(U) {                           // период для «О�
   return `<div class="row" style="align-items:flex-end"><label class="f" style="width:auto"><span>С</span><input type="date" data-noclr data-change="money-from" value="${U.from}"></label><label class="f" style="width:auto"><span>По</span><input type="date" data-noclr data-change="money-to" value="${U.to}"></label>
   <div class="row" style="gap:4px">${presets.map(([k, l]) => `<button class="btn sm${U.per === k ? ' primary' : ''}" data-act="money-per" data-k="${k}">${l}</button>`).join('')}</div></div>`;
 }
-function moneyFiltered(U, noCat) {                         // строки «Операций» с фильтрами (и для кнопки «указать всем показанным»)
+function moneyFiltered(U, noCat, period = moneyRows(U.from, U.to)) {                         // строки «Операций» с фильтрами (и для кнопки «указать всем показанным»)
   const F = finS(db), norm = s => String(s || '').toLowerCase().replace(/ё/g, 'е'), q = norm(U.q);
-  return moneyRows(U.from, U.to).filter(x => (U.kind === 'all' || (U.kind === 'out' ? x.kind === 'out' || x.kind === 'refund' : x.kind === U.kind))
+  return period.filter(x => (U.kind === 'all' || (U.kind === 'out' ? x.kind === 'out' || x.kind === 'refund' : x.kind === U.kind))
     && (U.acc === 'all' || !x.ownerPaid && (U.acc === '' ? !x.acc || !F.accounts.some(A => A.id === x.acc) : x.acc === U.acc || x.to === U.acc))
     && (noCat || !U.cats || U.cats.includes(x.cat)) && (!q || norm(itemText(x).title + ' ' + itemText(x).sub).includes(q)));
 }
@@ -10732,8 +10820,8 @@ function moneyCatLabel(U, L) {
   const on = L.filter(c => U.cats.includes(c.id)); if (on.length === L.length) return 'все';
   return on.length <= 2 ? on.map(c => c.name.replace(/ \(.*\)$/, '')).join(', ') : `${on.length} из ${L.length}`;
 }
-function moneyCatMenu(U) {
-  const L = moneyCatList(), base = moneyFiltered(U, true), cnt = new Map(); base.forEach(x => cnt.set(x.cat, (cnt.get(x.cat) || 0) + 1));
+function moneyCatMenu(U, base) {
+  const L = moneyCatList(), cnt = new Map(); base.forEach(x => cnt.set(x.cat, (cnt.get(x.cat) || 0) + 1));
   const on = id => !U.cats || U.cats.includes(id);
   const ck = c => `<label class="cat-ck"><input type="checkbox" data-change="money-catx" data-id="${h(c.id)}" ${on(c.id) ? 'checked' : ''}><span>${h(c.name)}</span><span class="cat-n">${cnt.get(c.id) || ''}</span></label>`;
   const ins = L.filter(c => c.side === 'in' || c.side === 'both'), outs = L.filter(c => c.side === 'out'), groups = [...new Set(outs.map(c => c.group))];
@@ -10964,23 +11052,65 @@ async function statementUnlink(index) {
   entries.splice(i, 1); render.keepScroll = true; persist('Связь с выпиской снята');
 }
 
+function moneyOpsInfo(U, period, rows) {
+  const ym = ymOf(U.from), [start, end] = ymBounds(ym);
+  const full = U.from === start && U.to === end;
+  const dates = full ? ymRu(ym).replace(/^./, c => c.toUpperCase()) : D.ru(U.from) + ' – ' + D.ru(U.to);
+  const terms = [];
+  const account = U.acc !== 'all';
+  if (account) terms.push(U.acc ? accName(U.acc) : 'Счёт не указан');
+  if (U.kind !== 'all') terms.push({ in: 'Доходы', out: 'Расходы', move: 'Переводы' }[U.kind]);
+  if (U.cats) terms.push('Статьи: ' + (moneyCatLabel(U, moneyCatList()) || 'нет доступных'));
+  if (U.q) terms.push('Поиск «' + U.q + '»');
+  const title = 'Фильтры операций' + (terms.length ? ' · ' + terms.length : '');
+  const context = `<span class="ops-info">${h(dates)}</span>${account ? '' : '<span class="ops-info">Все счета</span>'}${terms.map(t => `<span class="ops-tag">${h(t)}</span>`).join('')}`;
+  const count = 'Операции · ' + rows.length + (terms.length && period.length ? ' из ' + period.length : '');
+  let empty = '';
+  if (!rows.length) {
+    const available = U.q && period.length ? moneyFiltered({ ...U, q: '' }, false, period).length : 0;
+    const note = !period.length ? (full ? 'В ' + mLoc(ym) + ' ' + ym.slice(0, 4) + ' года операций нет' : 'За период ' + dates + ' операций нет')
+      : available ? 'По запросу «' + U.q + '» совпадений нет' : 'По выбранным фильтрам совпадений нет';
+    const hint = available ? `<span>Без поиска — ${available} ${plural(available, 'операция', 'операции', 'операций')}.</span>` : '';
+    const action = available ? '<button type="button" class="btn primary" data-act="money-clear-search">Очистить поиск</button>'
+      : period.length ? '<button type="button" class="btn" data-act="money-edit-filters">Изменить фильтры</button>' : '';
+    empty = `<div class="ops-empty"><b>${h(note)}</b>${hint}${action}</div>`;
+  }
+  return { title, context, count, empty };
+}
+// Не заменяем заголовок и поле поиска при вводе. Иначе первое нажатие на сворачивание может пропасть.
+function refreshMoneySearch(el) {
+  if (!el.isConnected) return;
+  const panel = el.closest('[data-money-fold="ops-filters"]');
+  const tmp = document.createElement('template');
+  tmp.innerHTML = moneyOpsContent();
+  const fresh = tmp.content;
+  panel.querySelector('summary').replaceChildren(...fresh.querySelector('summary').childNodes);
+  const counts = fresh.querySelectorAll('.cat-n');
+  panel.querySelectorAll('.cat-n').forEach((node, i) => { node.textContent = counts[i].textContent; });
+  document.querySelector('.ops-results').replaceChildren(...fresh.querySelector('.ops-results').childNodes);
+}
 function vMoneyOps() {
+  return vStatementImport() + moneyOpsContent();
+}
+function moneyOpsContent() {
   const U = ui.money, F = finS(db);
   const head = moneyPeriod(U);
-  const rows = moneyFiltered(U);
+  const period = moneyRows(U.from, U.to), base = moneyFiltered(U, true, period);
+  const rows = U.cats ? base.filter(x => U.cats.includes(x.cat)) : base;
+  const info = moneyOpsInfo(U, period, rows);
   const { incoming: inn, outgoing: out, net } = cashTotals(rows, ix.today);
   const netStat = U.kind === 'all' ? `<div class="stat"><b${net ? ` style="color:var(--${net > 0 ? 'ok' : 'bad'})"` : ''}>${net > 0 ? '+' : net < 0 ? '−' : ''}${rub(Math.abs(net))}</b><span class="small muted">Итого</span></div>` : '';
   const noAcc = rows.filter(x => (x.kind === 'in' || x.kind === 'out') && x.src !== 'ref' && !x.ownerPaid && !x.acc).length;
-  return `${vStatementImport()}${moneyFold("ops-filters", 'Фильтры операций', false, "no-print")}${head}
+  return `${moneyFold("ops-filters", info.title, false, "no-print", info.context)}${head}
   <div class="row" style="margin-top:10px"><div class="seg">${[['all', 'Все'], ['in', 'Доходы'], ['out', 'Расходы'], ['move', 'Переводы']].map(([k, l]) => `<button data-act="money-kind" data-k="${k}" class="${U.kind === k ? 'on' : ''}">${l}</button>`).join('')}</div>
   <select data-change="money-acc" style="width:auto">${[['all', 'Счёт: все'], ...F.accounts.map(A => [A.id, 'Счёт: ' + A.name]), ['', 'Счёт: не указано']].map(([k, l]) => opt(k, U.acc, l)).join('')}</select>
-  ${moneyCatMenu(U)}
-  <input type="search" class="srch-b" placeholder="Поиск: фамилия, примечание" data-change="money-q" value="${h(U.q)}" style="flex:1;min-width:250px"><span class="row" style="gap:8px;flex-wrap:nowrap"><button class="btn" data-act="money-csv" data-fmt="xlsx">В Excel</button><button class="btn" data-act="money-csv">CSV</button></span></div></div></details>
-  ${U.acc === '' && noAcc ? `<div class="banner no-print"><div class="spacer">Без способа оплаты: ${noAcc}. Откройте каждую и выберите или укажите всем показанным сразу:</div>${F.accounts.map(A => `<button class="btn sm" data-act="acc-bulk" data-acc="${h(A.id)}">${h(A.name)}</button>`).join('')}</div>` : ''}
+  ${moneyCatMenu(U, base)}
+  <input type="search" class="srch-b" placeholder="Поиск: фамилия, примечание" data-change="money-q" aria-label="Поиск по фамилии или примечанию" value="${h(U.q)}" style="flex:1;min-width:min(250px,100%)"><span class="row" style="gap:8px;flex-wrap:nowrap"><button class="btn" data-act="money-csv" data-fmt="xlsx">В Excel</button><button class="btn" data-act="money-csv">CSV</button></span></div></div></details>
+  <div class="ops-results">${U.acc === '' && noAcc ? `<div class="banner no-print"><div class="spacer">Без способа оплаты: ${noAcc}. Откройте каждую и выберите или укажите всем показанным сразу:</div>${F.accounts.map(A => `<button class="btn sm" data-act="acc-bulk" data-acc="${h(A.id)}">${h(A.name)}</button>`).join('')}</div>` : ''}
   ${moneyFold("ops-total", 'Итоги по фильтрам', false, "")}<div class="stats"><div class="stat"><b style="color:var(--ok)">+${rubN(inn)}</b><span class="small muted">поступило</span></div><div class="stat"><b style="color:var(--bad)">−${rubN(out)}</b><span class="small muted">выплачено</span></div>${netStat}<div class="stat"><b>${rows.length}</b><span class="small muted">операций</span></div></div>
   <p class="small muted" style="margin-top:8px">Итоги показывают фактические поступления и выплаты. Возвраты видны в день выплаты. Оплаты абонементов попадают сюда сами; открываются кликом.</p></div></details>
-  ${moneyFold("ops-list", 'Операции · ' + rows.length, true, "flat")}<div class="show-m"><ul class="list">${rows.map(x => moneyRowHTML(x, true)).join('') || '<li class="empty">Нет операций</li>'}</ul></div>
-  <div class="scroll hide-m"><table class="t"><thead><tr><th>Дата</th><th>Статья</th><th>Счёт</th><th class="r">Сумма, ₽</th><th></th></tr></thead><tbody>${rows.map(x => moneyRowHTML(x, false)).join('') || '<tr><td colspan="5" class="empty">Нет операций</td></tr>'}</tbody></table></div></div></details>`;
+  ${moneyFold("ops-list", info.count, true, "flat")}<div class="show-m"><ul class="list">${rows.map(x => moneyRowHTML(x, true)).join('') || `<li class="empty">${info.empty}</li>`}</ul></div>
+  <div class="scroll hide-m"><table class="t"><thead><tr><th>Дата</th><th>Статья</th><th>Счёт</th><th class="r">Сумма, ₽</th><th></th></tr></thead><tbody>${rows.map(x => moneyRowHTML(x, false)).join('') || `<tr><td colspan="5" class="empty">${info.empty}</td></tr>`}</tbody></table></div></div></details></div>`;
 }
 /* отчёт: разделы-таблицы, одинаковые на экране, в печати и в Word */
 function finReport(from0, to, accountScope = moneyReportAccountScope()) {
@@ -12082,7 +12212,7 @@ async function exportData(newDir) {
 }
 /* 24.10.2026: «Поделиться копией» — системное меню телефона (Яндекс Диск, Telegram, почта…). Android отправляет только «простые» типы файлов,
    поэтому там копия уходит как «…json.txt» — внутри тот же JSON, программа её загружает так же */
-const APP_VER = '12.12.2026 (v284)';   // показывается в «Данные» и на экране PIN — чтобы видеть, обновилась ли программа
+const APP_VER = '12.12.2026 (v287)';   // показывается в «Данные» и на экране PIN — чтобы видеть, обновилась ли программа
 function canShareFiles() { try { return !!(navigator.share && navigator.canShare && navigator.canShare({ files: [new File(['{}'], 'x.txt', { type: 'text/plain' })] })); } catch (e) { return false; } }
 async function shareCopy() {
   const json = await exportPayload(), name = copyName(false), android = /Android/i.test(navigator.userAgent);
@@ -13762,6 +13892,18 @@ const ACT = {
     else if (k === 'year') { U.from = y + '-01-01'; U.to = y + '-12-31'; }
     else if (k === 'lastyear') { U.from = (+y - 1) + '-01-01'; U.to = (+y - 1) + '-12-31'; }
     rerender(); },
+  'money-clear-search': () => {
+    clearTimeout(typingTimer);
+    ui.money.q = '';
+    rerender();
+    document.querySelector('[data-money-fold="ops-list"] > summary')?.focus();
+  },
+  'money-edit-filters': () => {
+    const panel = document.querySelector('[data-money-fold="ops-filters"]');
+    panel.open = true;
+    panel.querySelector('summary').focus({ preventScroll: true });
+    panel.scrollIntoView({ block: 'start' });
+  },
   'money-kind': el => { ui.money.kind = el.dataset.k; rerender(); },
   'forecast-date': el => { ui.money.forecastTo = el.dataset.date; rerender(); },
   'electricity-reading': el => openElectricityReading(el.dataset.ym),
@@ -15205,7 +15347,13 @@ async function onChange(e) {
     render.keepScroll = true; persist('Сохранено'); return; }
   if (k === 'attest-q') { ui.attest.q = v; clearTimeout(typingTimer); typingTimer = setTimeout(() => { if (live) liveRefresh(el); else rerender(); }, live ? 250 : 0); return; }
   if (k === 'leads-q') { ui.leads.q = v; clearTimeout(typingTimer); typingTimer = setTimeout(() => { if (live) liveRefresh(el); else rerender(); }, live ? 250 : 0); return; }
-  if (k === 'money-q') { ui.money.q = v; clearTimeout(typingTimer); typingTimer = setTimeout(() => { if (live) liveRefresh(el); else rerender(); }, live ? 250 : 0); return; }
+  if (k === 'money-q') {
+    if (ui.money.q === v) return;
+    ui.money.q = v;
+    clearTimeout(typingTimer);
+    typingTimer = setTimeout(() => refreshMoneySearch(el), live ? 250 : 0);
+    return;
+  }
   if (k === 'subs-q') { ui.subs.q = v; clearTimeout(typingTimer); typingTimer = setTimeout(() => { if (live) liveRefresh(el); else rerender(); }, live ? 250 : 0); return; }
   if (live) return;
   if (k === 'people-status') {
