@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="ru"><head><meta charset="utf-8">
-<meta name="d23-release" content="287">
+<meta name="d23-release" content="289">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="theme-color" content="#1C1F23">
 <meta name="color-scheme" content="light dark">
@@ -646,6 +646,69 @@ body.jfs .card.flat.scroll.mscroll{max-height:calc(100vh - 48px)!important;max-h
   .actbar{display:flex;position:sticky;bottom:calc(68px + env(safe-area-inset-bottom,0px));margin-top:12px;z-index:20}
   .actbar .btn{flex:1;min-height:52px;font-size:1.0625rem;box-shadow:var(--shadow-2)}
 }
+@media (max-width:860px), (pointer:coarse) and (max-height:500px){
+  .sess-tools{margin-bottom:12px}
+  .sess-tools-head,.sess-tool-pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.14fr);gap:8px}
+  .sess-tools .btn{white-space:normal;min-width:0;min-height:44px;padding:7px;justify-content:center;text-align:center;font-size:.91rem;line-height:1.22;overflow-wrap:anywhere}
+  .sess-tools .btn:only-child{grid-column:1/-1}
+  .sess-tools > .btn{width:100%;margin-top:8px}
+  .sess-tools-head [data-act="session-controls"]{gap:5px;flex-wrap:wrap;padding-inline:4px;overflow-wrap:normal}
+  [data-act="session-controls"]::after{content:"";width:7px;height:7px;border:solid currentColor;border-width:0 2px 2px 0;transform:translateY(-2px) rotate(45deg);flex:none}
+  [data-act="session-controls"][aria-expanded="true"]{background:var(--accent-soft)}
+  [data-act="session-controls"][aria-expanded="true"]::after{transform:translateY(2px) rotate(225deg)}
+  #session-panel{padding:12px;margin:10px 0 0}
+  #session-panel[hidden]{display:none}
+  #session-panel h3{margin:12px 0 7px;font-size:.94rem}
+  #session-panel h3:first-child{margin-top:0}
+  #session-panel details.legend-d{margin:0}
+  .sess-cancel{border-top:1px solid var(--line);margin-top:12px;padding-top:12px}
+  .sess-cancel .btn:not([data-act="cancel-undo"]){color:var(--bad)}
+  .session-return{background:var(--bg);box-shadow:0 12px 0 var(--bg);margin-inline:-12px;padding:10px 12px 0;border-top:1px solid var(--line)}
+  .session-return .btn{box-shadow:none}
+  .sess-choice{position:relative;display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--surface);border:1px solid var(--line-strong);border-radius:var(--r-s);padding:9px 12px;min-height:48px;overflow-wrap:anywhere}
+  .sess-choice::after{content:"▾";flex:none}
+  .sess-choice select{position:absolute;inset:0;opacity:0;width:100%!important;height:100%;cursor:pointer}
+  .sess-choice:focus-within{outline:2px solid var(--accent-btn);outline-offset:2px}
+  .jlist .mchips > *,.jlist .marks .mk,.sess-bar .chip{white-space:normal;max-width:100%;min-width:0;overflow-wrap:anywhere}
+  .jlist .marks.m4:has(.mk-free){grid-template-columns:minmax(min(5rem,32%),1fr) repeat(3,minmax(0,1fr))}
+  .jlist .marks .mk > *{max-width:100%}
+  .jlist .mchips .chip{border-radius:8px}
+  .jlist .mrow-h{width:100%;flex-basis:100%}
+  .jlist .mrow:has(.sess-brief){row-gap:8px}
+  .sess-brief{display:block;width:100%;min-height:44px;font:inherit;font-size:.8125rem;line-height:1.32;text-align:left;background:var(--surface-2);color:var(--ink);border:0;border-inline-start:3px solid var(--bad);border-radius:6px;padding:5px 8px;cursor:pointer;overflow-wrap:anywhere}
+  .sess-brief strong{display:block}
+  .sess-brief strong::after{content:" ›"}
+  .jlist .mk,.sess-tools .btn,.sess-brief{scroll-margin-block:calc(164px + env(safe-area-inset-top,0px)) calc(144px + env(safe-area-inset-bottom,0px))}
+}
+@media (min-width:680px) and (max-width:860px) and (max-height:500px), (pointer:coarse) and (min-width:680px) and (max-height:500px){
+  .jlist > li.mrow{display:grid;grid-template-columns:minmax(0,1fr) minmax(270px,42%);row-gap:6px;padding:8px 12px}
+  .jlist .mrow .marks{grid-area:1 / 2 / span 2 / 3}
+  .jlist .mrow .mrow-h,.jlist .mrow .sess-brief{grid-column:1}
+  .jlist .mrow:not(:has(.sess-brief)) .marks{grid-row:1}
+  .jlist .mrow .sess-brief{padding-block:3px}
+  .sess-bar{padding-top:4px;margin-bottom:6px}
+  .sess-bar .progress{margin-top:4px}
+}
+.session-return{gap:9px}
+.session-return .guest-open{flex:0 0 39%;padding-inline:4px}
+.session-return a.btn{min-width:0;padding-inline:6px}
+.guest-open,.guest-note .btn{min-height:44px}
+.guest-picker,.guest-note{overflow-wrap:anywhere}
+.guest-picker input[type=search]{width:100%;margin:8px 0}
+.guest-list{display:grid;gap:8px}
+.guest-choice:not([hidden]){display:flex;align-items:center;gap:12px;cursor:pointer;padding:10px 12px;min-height:60px;border:1px solid var(--line-strong);border-radius:10px}
+.guest-choice input{flex:none;width:20px;height:20px;margin:0;accent-color:var(--accent-btn)}
+.guest-choice:has(:checked){border-color:var(--accent-btn);background:var(--accent-soft)}
+.guest-choice:focus-within{outline:2px solid var(--accent-btn);outline-offset:1px}
+.guest-choice small,.guest-note small{display:block;color:var(--ink-2);font-size:.88rem}
+.guest-note{display:flex;align-items:center;gap:8px;padding:7px 10px;border-radius:10px;border:1px solid var(--line-strong);background:var(--surface);margin:6px 0;box-shadow:inset 4px 0 var(--ok-fill)}
+.guest-note>div{flex:1;min-width:0;max-height:16dvh;overflow:auto}
+.guest-note strong{color:var(--ok)}
+.guest-note button{flex:none;padding-inline:10px}
+#dlg:has(.guest-picker) .dlg-f{flex:none;padding-inline:12px;flex-wrap:nowrap}
+#dlg:has(.guest-picker) .dlg-f .spacer,#dlg:has(.guest-picker) .dlg-f [data-act=close]{display:none}
+#dlg:has(.guest-picker) .dlg-f .primary{flex:1;min-width:0;min-height:48px;white-space:normal;padding-inline:6px}
+@media(max-height:540px){.sess-bar:has(.guest-note){position:static}}
 @media print{.month td:first-child,.month th:first-child{position:static}}
 /* ===== «Сегодня» и «Требует внимания» (этап 3) ===== */
 .today-grid{display:grid;gap:0 16px;grid-template-areas:"a" "b" "c"}
@@ -5246,7 +5309,7 @@ function saveStatus(failed) {
   if (existing) return;
   const bar = document.createElement('div');
   bar.id = 'save-error'; bar.className = 'banner no-print'; bar.setAttribute('role', 'alert');
-  bar.style.cssText = 'position:fixed;bottom:0;left:0;right:0;z-index:2100;flex-wrap:wrap;background:var(--card,#fff)';
+  bar.style.cssText = 'position:fixed;bottom:0;left:0;right:0;z-index:2100;flex-wrap:wrap;background:var(--surface);color:var(--ink);border:2px solid var(--warn)';
   bar.innerHTML = '<strong>Есть несохранённые изменения. Браузер не принял запись.</strong><button class="btn" data-act="save-retry">Повторить</button><button class="btn" data-act="export">Сохранить копию</button>';
   document.body.appendChild(bar);
 }
@@ -5563,7 +5626,9 @@ function undoTo(prev) {
   closeModal();
   const d = normalize(JSON.parse(prev)); db = d; persist('Изменение отменено');
 }
-function persist(msg) {
+function persist(msg, keepGuest = null) {
+  if (guestReceipt !== keepGuest) guestReceipt = null;
+  document.querySelectorAll('.toast[data-undo]').forEach(t => t.remove());
   if (staleTab || readRev() !== revMark) {           // №2: другая вкладка уже сохранила свои данные — не затираем их
     markStale(); noUndo = false;
     notice('Данные изменены в другой вкладке или окне программы. Это изменение НЕ сохранено, чтобы не затереть те данные.\n\nНажмите «Обновить» вверху экрана и повторите действие.');
@@ -5604,7 +5669,15 @@ function persist(msg) {
 function undoToast(msg, fn) {                    // сообщение с кнопкой «Отменить» (6 с)
   document.querySelectorAll('.toast').forEach(x => x.remove());
   const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg;
-  const b = document.createElement('button'); b.className = 'btn sm'; b.textContent = 'Отменить'; b.onclick = () => { t.remove(); fn(); };
+  const request = saveRequest, owner = db;
+  t.dataset.undo = '';
+  const b = document.createElement('button'); b.className = 'btn sm'; b.textContent = 'Отменить';
+  b.onclick = () => {
+    if (!t.isConnected) return;
+    t.remove();
+    if (db === owner && saveRequest === request && !staleTab && readRev() === revMark) fn();
+    else notice('Данные изменились. Проверьте последнюю запись.');
+  };
   t.appendChild(b); document.body.appendChild(t); setTimeout(() => t.remove(), 6000);
 }
 function toast(msg) {
@@ -5779,6 +5852,8 @@ function renderNow(calculated) {
   if (logBaseFor !== db) logSetBase();
   if (undoFor !== db) { undoJson = JSON.stringify(db); undoFor = db; captureUndoPeriods(ix); }
   const { v, arg } = route();
+  if (guestReceipt && (v !== 'session' || arg !== guestReceipt.s.id || guestReceipt.owner !== db)) guestReceipt = null;
+  if (v !== 'session' || arg !== ui.sessionControls || ui.unmarkedSession === arg) ui.sessionControls = null;
   if (ui.unmarkedSession && (v !== 'session' || arg !== ui.unmarkedSession)) endReview();
   const views = { plan: vPlan, today: vToday, journal: vJournal, session: vSession, people: vPeople, archive: vArchive, person: vPerson, subs: vSubs, cal: vCal, leads: vLeads, year: vYear, metrics: vMetrics, money: vMoney, attest: vAttest, tourn: vTourn, report: vReport, settings: vSettings, data: vData, more: vMore };
   const fn = views[v] || vToday;
@@ -6390,7 +6465,7 @@ function sessionBar(s, total, remaining, onlyMissing, skipped) {
   const { present, absent, sick, competing, guests, allCancelled } = sessionAttendance(s);
   if (allCancelled) return '<div class="sess-bar no-print"><span class="chip muted">Занятие отменено</span></div>';
   const arrived = `<span class="chip ok">Был ${present}</span>`;
-  if (s.group === 'Разово') return present ? `<div class="sess-bar no-print">${arrived}</div>` : '';
+  if (s.group === 'Разово') return present ? `<div class="sess-bar no-print">${arrived}${guestNotice(s)}</div>` : '';
   const counted = ix.autoCharges.get(s.id)?.size || 0;
   const pct = total ? Math.round((total - remaining) / total * 100) : 0;
   return `<div class="sess-bar no-print"><div class="row" style="gap:6px">
@@ -6401,7 +6476,7 @@ function sessionBar(s, total, remaining, onlyMissing, skipped) {
     ${s.finished ? `<span class="chip ok">Занятие завершено</span>${counted ? `<span class="small">Учтено пропусков без отметки — ${counted}</span>` : ''}` : remaining ? `<button type="button" class="btn sm" data-act="session-missing" data-id="${s.id}" aria-pressed="${onlyMissing}">Осталось отметить · ${remaining}</button>` : skipped ? '<span class="chip ok">Обязательные отметки внесены</span>' : total ? '<span class="chip ok">Все отмечены</span>' : ''}
     ${skipped && !s.finished ? `<span class="small">Разовые без отметки — ${skipped}</span>` : ''}
     ${onlyMissing ? '<button type="button" class="btn sm" data-act="session-full">Показать всю группу</button>' : ''}
-  </div>${total && !s.finished ? `<div class="progress" aria-hidden="true"><i style="width:${pct}%"></i></div>` : ''}</div>`;
+  </div>${total && !s.finished ? `<div class="progress" aria-hidden="true"><i style="width:${pct}%"></i></div>` : ''}${guestNotice(s)}</div>`;
 }
 function vToday() {
   const t = ix.today, dw = D.dow(t);
@@ -7236,17 +7311,18 @@ function markRow(s, a, showGroup) {
     !m && (() => { const g = noSubGap(a); return g && g.ack && s.date > g.end; })() ? '<span class="chip muted" title="Абонемент закончился, новый не оплачен; отметки не спрашиваются до оплаты или прихода">нет абон.</span>' : '',   // №34
     m === 'б' && isBS(ix, a.id, s.date) ? '<span class="chip ok">бс · справка</span>' : sickOn(a.id, s.date) ? (provFreeze(a.id, s.date, s.date) ? '<span class="chip sick" title="Заморозка предварительно: справка не внесена — пока занятия болезни списываются">❄ болеет · справки нет</span>' : '<span class="chip sick">болеет</span>')
       : (() => { const x = provFreeze(a.id, s.date, s.date); return x && x.c.ret && x.c.ret <= s.date ? `<span class="chip warn" title="Вернулся после болезни ${D.ru(x.g.from)} — ${D.ru(x.g.to)}, справка не внесена">❄ спросить справку</span>` : ''; })(),
-    nd ? `<button class="chip bad" style="border:0;cursor:pointer" data-act="brief-new" data-id="${a.id}" data-date="${s.date}" title="Отметить проведённый инструктаж">нет инструктажа${nd.kind === 'внеплановый' ? ' (перерыв)' : ''}</button>` : '',
+    nd && !PHONE_MQ.matches ? `<button class="chip bad" style="border:0;cursor:pointer" data-act="brief-new" data-id="${a.id}" data-date="${s.date}" title="Отметить проведённый инструктаж">нет инструктажа${nd.kind === 'внеплановый' ? ' (перерыв)' : ''}</button>` : '',
     showGroup ? '<span class="chip muted">' + h(groupOn(a, s.date) || 'без группы') + '</span>' + (groupOn(a, s.date) && groupOn(a, s.date) !== s.group && m ? ` <button class="btn sm no-print" data-act="move-own" data-sid="${s.id}" data-aid="${a.id}">Перенести в «${h(groupOn(a, s.date))}»</button>` : '') : '',
     auto ? '<span class="chip muted">Пустая отметка учтена при списании</span>' : '',
     dbt && outsideVisitPlan(s, a.id) ? `<button type="button" class="btn sm no-print" data-act="visit-outside" data-sid="${h(s.id)}" data-aid="${h(a.id)}">Уточнить оплату</button>` : ''].filter(Boolean).join(' ');
   const trMini = m === '+' && (trial || trialAllowed(a, s.date)) ? `<button class="tr-mini${trial ? ' on' : ''}" data-act="trial" data-sid="${s.id}" data-aid="${a.id}" aria-pressed="${trial}" title="Пробное занятие — отметка для статистики; нажмите, чтобы ${trial ? 'снять' : 'отметить'}">пробное</button>${trial ? `<button class="tr-mini" data-act="trial-pay" data-sid="${s.id}" data-aid="${a.id}" title="Нажмите, чтобы поменять для этого занятия">${trialIsFree(db.settings, s.trial[a.id], s.date) ? 'бесплатно' : 'платно'}</button>` : ''}` : '';   // 20.11.2026: «пробное» — под поясом
   return `<li class="mrow${m ? '' : ' unmarked'}"><div class="mrow-h"><div class="mrow-bl">${beltHTML(ac.belt, ac.stripes)}${trMini}</div><div class="who${warnedOf(a) ? ' wn' : ''}${hasDebt(a.id) ? ' debt-nm' : ''}"${hasDebt(a.id) ? ' title="Есть неоплаченные посещения"' : ''}><b>${h(shortName(a))}${pvIc(a, s.date, s.group)}${warnedIc(warnedOf(a), a)}${refIc(a, '0000-00-00', s.date)}${leftIc(a, s.date, s.date)}${pauseIc(a, s.date, s.date)}</b>${chips ? `<span class="row mchips">${chips}</span>` : ''}</div>
     ${rb ? `<span class="rem${rb === 1 ? ' warn' : rb === 2 ? ' hl2' : ''}" title="Осталось занятий по абонементу"><b>${rb}</b><span>осталось</span></span>` : ''}</div>
+    ${nd && PHONE_MQ.matches ? `<button type="button" class="sess-brief" data-act="brief-new" data-id="${h(a.id)}" data-date="${s.date}"><strong>Не отмечен ${nd.kind} инструктаж</strong>Проведите до занятия. Нужна подпись в журнале.</button>` : ''}
     <div class="marks m${keys.length}" role="group" aria-label="Отметка: ${h(shortName(a))}">${keys.map(k => { const d = dbt && k === '+', tg = !d && k === '+' && m === '+' ? payMarks(a.id).tag.get(s.id) : null;
       const fr = !d && !tg && k === '+' && m === '+' && freeOn(a, s);
       const lb = d ? ['д', 'долг'] : tg && tg.kind === 'pkg' ? ['+', tg.n + '/' + tg.N] : tg ? ['р', 'разово'] : fr ? ['+0', 'бесплатно'] : [k, MARK_SHORT[k]];
-      return `<button class="mk${m === k ? ' on' : ''}${d ? ' debt' : ''}" data-act="mark" data-sid="${s.id}" data-aid="${a.id}" data-m="${k}" aria-pressed="${m === k}" aria-label="${d ? 'был, не оплачено (долг)' : tg && tg.kind === 'pkg' ? 'был, пакет: ' + tg.n + ' из ' + tg.N : tg ? 'был, оплачено разово' : fr ? 'был, бесплатно (без абонемента)' : MARKS[k].label}"${d ? ' title="Был, посещение не оплачено. После оплаты станет «+»"' : ''}><b>${lb[0]}</b><span>${lb[1]}</span></button>`; }).join('')}</div></li>`;
+      return `<button class="mk${m === k ? ' on' : ''}${d ? ' debt' : ''}${fr && k === '+' ? ' mk-free' : ''}" data-act="mark" data-sid="${s.id}" data-aid="${a.id}" data-m="${k}" aria-pressed="${m === k}" aria-label="${d ? 'был, не оплачено (долг)' : tg && tg.kind === 'pkg' ? 'был, пакет: ' + tg.n + ' из ' + tg.N : tg ? 'был, оплачено разово' : fr ? 'был, бесплатно (без абонемента)' : MARKS[k].label}"${d ? ' title="Был, посещение не оплачено. После оплаты станет «+»"' : ''}><b>${lb[0]}</b><span>${lb[1]}</span></button>`; }).join('')}</div></li>`;
 }
 // Для явного пропуска важен режим оплаты на дату занятия, в том числе отдельный пакет без флага в карточке.
 function optionalVisit(a, s) {
@@ -7288,7 +7364,10 @@ function focusReviewList() {
   const first = document.querySelector('main .jlist'), bar = document.querySelector('main .sess-bar');
   if (first && bar) window.scrollBy(0, first.getBoundingClientRect().top - bar.offsetHeight - (parseFloat(getComputedStyle(bar).top) || 0) - 8);
 }
-function endReview() { ui.unmarkedSession = null; ui.reviewIds = null; }
+PHONE_MQ.addEventListener('change', () => {
+  if (document.querySelector('main [data-change="session-group"]')) rerender();
+});
+function endReview() { ui.sessionControls = null; ui.unmarkedSession = null; ui.reviewIds = null; }
 function completionPreview(s, people) {
   const blanks = people.filter(a => !s.marks[a.id]);
   if (!blanks.length) return [];
@@ -7406,12 +7485,122 @@ function openCancellationNote(s) {
   });
 }
 
+// Команды одни и те же для обеих раскладок. Массовые действия недоступны при проверке пропусков.
+function sessionControls(s, onlyMissing, none, cancelled, sameDay) {
+  const all = `<button class="btn" data-act="mark-all" data-id="${s.id}" data-m="+">Все были</button>`, trial = `<button class="btn" data-act="cand-new" data-group="${h(s.group)}" data-date="${s.date}" data-sid="${h(s.id)}" title="Новый человек на пробном занятии — кандидат">＋ Пробное</button>`, rest = `<button class="btn" data-act="mark-rest" data-id="${s.id}" title="Поставить «н», при заморозке — «б». Разовые останутся без отметки" ${s.finished || !none ? 'disabled' : ''}>Заполнить оставшихся</button>`;
+  const cancel = `${cancelled ? `<button class="btn" data-act="cancel-undo" data-id="${s.id}" title="Убрать отметки «о» у всех">Снять отмену занятия</button>` : `<button class="btn" data-act="mark-all" data-id="${s.id}" data-m="о">Занятие отменено</button>`}${s.group ? `<button class="btn" data-act="cancel-charge" data-id="${h(s.id)}">Отменить без продления</button>` : ''}`, brief = `<button class="btn" data-act="brief-session" data-id="${s.id}" title="Отметить инструктаж по ТБ тем, кто на занятии">Инструктаж по ТБ</button>`;
+  const time = `<button class="btn sm" data-act="session-time" data-id="${h(s.id)}">Время занятия</button>`, add = `${s.group ? `<button class="btn sm" data-act="session-new" data-id="${h(s.id)}">Добавить занятие на эту дату</button>` : ''}`;
+  const finish = `${s.group && !cancelled && s.date <= ix.today ? `<button class="btn sm" data-act="session-finish" data-id="${h(s.id)}">${s.finished ? 'Снять завершение' : 'Завершить занятие'}</button>` : ''}`, reconcile = `${sameDay.some(x => x !== s && (!x.time || !s.time || x.time === s.time)) ? `<button class="btn sm" data-act="session-reconcile" data-id="${h(s.id)}">Разобрать совпадение</button>` : ''}`;
+  if (!PHONE_MQ.matches) return `<div class="row no-print sess-acts" ${onlyMissing ? 'style="display:none"' : ''}>${all}${trial}${guestButton(s)}${rest}
+    <details class="menu"><summary class="btn" aria-label="Другие действия с занятием">Ещё ⋯</summary><div class="menu-pop">${cancel}${brief}</div></details></div>
+    <div class="row no-print">${time}${add}${finish}${reconcile}</div>`;
+  const open = ui.sessionControls === s.id && !onlyMissing;
+  return `<div class="sess-tools no-print">
+    <div class="sess-tools-head">
+      <button type="button" class="btn" data-act="session-controls" data-id="${h(s.id)}" aria-controls="session-panel" aria-expanded="${open}">Управление</button>${finish}
+    </div>
+    <div id="session-panel" class="card" ${open ? '' : 'hidden'}>
+      <h3>Управление занятием</h3>
+      ${onlyMissing ? '' : `<div class="sess-tool-pair">${trial}${brief}</div>
+        <h3>Отметки всей группе</h3><div class="sess-tool-pair">${all}${rest}</div>`}
+      ${sessionLegend()}
+      <h3>Расписание</h3><div class="sess-tool-pair">${time}${add}</div>
+      ${onlyMissing ? '' : `<div class="sess-tool-pair sess-cancel">${cancel}</div>`}
+    </div>
+    ${reconcile}
+  </div>`;
+}
+function sessionLegend() {
+  return `<details class="legend-d no-print"><summary>Что значат отметки</summary><div class="legend"><span><b style="background:var(--ok-fill)">+</b>был</span><span><b style="background:var(--bad-fill)">н</b>не был, списывается</span><span><b style="background:var(--bad-fill)">д</b>был, не оплачено (долг); после оплаты — «+»</span><span><b style="background:var(--sunk);color:var(--ink-2);width:auto;padding:0 4px">+0</b>был, бесплатно (в карточке «Без абонемента»)</span><span><b style="background:var(--sick-fill)">б</b>болел, справки нет</span><span><b style="background:var(--sick-fill)">бс</b>болел, справка внесена — не списывается, в аттестации посещение</span><span><b style="background:var(--cancel-fill)">о</b>отменено клубом</span><span><b style="background:var(--cancel-fill);width:auto;padding:0 4px">${CANCEL_CHARGED}</b>отменено без продления</span><span><b style="background:var(--comp-fill)">с</b>соревнования</span><span class="muted">пустая клетка на состоявшемся занятии в расчёте абонемента = «н»</span></div></details>`;
+}
+
+
+// Быстрая коррекция относится только к последнему гостю в открытом занятии.
+// Ссылки на объекты и номер действия живут в памяти, в копию не попадают.
+let guestReceipt = null, guestSerial = 0;
+function sessionChoices(s, members = sessionMembers(s)) {
+  const own = new Set(members);
+  return db.athletes.filter(a => !own.has(a) && !s.marks[a.id] && a.status !== 'ушёл')
+    .sort((a, b) => fullName(a).localeCompare(fullName(b), 'ru'));
+}
+function guestButton(s) {
+  return s.group && !Object.values(s.marks).includes('о') ? `<button type="button" class="btn guest-open" data-act="guest-open" data-id="${h(s.id)}" aria-haspopup="dialog">＋ Гость</button>` : '';
+}
+function guestContext(s, a) {
+  return JSON.stringify([s.id, s.date, s.group, s.time, s.finished, s.cancelCharge, groupOn(a, s.date), a.status, s.trial?.[a.id]]);
+}
+function currentGuest(s, r) {
+  return !!r && r === guestReceipt && r.s === s && r.owner === db && db.sessions.includes(s) &&
+    ix.ath.get(r.a.id) === r.a && s.marks[r.a.id] === '+' && guestContext(s, r.a) === r.context;
+}
+function guestNotice(s) {
+  const r = guestReceipt;
+  if (!currentGuest(s, r) || !r.saved || saveFailed) return '';
+  const name = fullName(r.a);
+  return `<div class="guest-note"><div role="status"><b>${h(name)}</b><small>${h(groupOn(r.a, s.date) || 'Без группы')} · <strong>✓ Был (+)</strong></small></div>
+    <button type="button" class="btn" data-act="guest-clear" data-id="${r.token}" aria-label="Снять + у спортсмена ${h(name)}">Снять +</button></div>`;
+}
+function guestPicker(s) {
+  if (!s || !guestButton(s)) return;
+  const choices = sessionChoices(s), request = saveRequest;
+  const rows = choices.map(a => `<label class="guest-choice"><input type="radio" name="guestId" value="${h(a.id)}"><span><b>${h(fullName(a))}</b><small>${h(groupOn(a, s.date) || 'Без группы')}</small></span></label>`).join('');
+  modal('Из другой группы', `<div class="guest-picker"><div class="small">${h(s.group)} · ${D.ru(s.date)} · ${h(sessionLabel(s))}</div>
+    <input type="search" autocomplete="off" placeholder="Фамилия, имя или группа" aria-label="Поиск по фамилии, имени или группе">
+    <div class="guest-list" role="radiogroup" aria-label="Кого добавить">${rows}</div>
+    <p role="status" class="small" ${choices.length ? 'hidden' : ''}>${choices.length ? 'Совпадений нет. Измените запрос.' : 'Нет спортсменов для добавления.'}</p></div>`,
+    { submit: 'Добавить и отметить +', watch: false, onSubmit: fd => {
+      if (!fd.guestId) return false;
+      closeModal();
+      if (request !== saveRequest || !db.sessions.includes(s)) { notice('Данные изменились. Выберите гостя ещё раз.'); return false; }
+      return addSessionGuest(s, fd.guestId);
+    } });
+  const box = $('#dlg .guest-picker'), submit = $('#dlg button[type=submit]');
+  const norm = str => str.toLowerCase().replace(/ё/g, 'е').trim();
+  const labels = [...box.querySelectorAll('.guest-choice')];
+  const keys = choices.map(a => norm(fullName(a) + ' ' + (groupOn(a, s.date) || 'Без группы')));
+  submit.disabled = true;
+  box.onchange = e => { if (e.target.name === 'guestId') submit.disabled = false; };
+  box.querySelector('input[type=search]').oninput = e => {
+    const parts = norm(e.target.value).split(/\s+/);
+    const selected = box.querySelector(':checked');
+    if (selected) selected.checked = false;
+    submit.disabled = true;
+    labels.forEach((row, i) => { row.hidden = !parts.every(word => keys[i].includes(word)); });
+    box.querySelector('[role=status]').hidden = labels.some(row => !row.hidden);
+  };
+}
+async function addSessionGuest(s, id) {
+  if (!s || !id || s.cancelCharge || !db.sessions.includes(s)) return;
+  if (staleTab || readRev() !== revMark) { markStale(); notice('Данные изменились в другой вкладке. Обновите страницу.'); return; }
+  const a = sessionChoices(s).find(x => x.id === id);
+  if (!a) { toast('Проверьте состав и отметки занятия.'); return; }
+  debtRemind(id, s.date);
+  s.marks[id] = '+'; ui.openOthers = s.id;
+  const r = guestReceipt = { s, a, owner: db, token: ++guestSerial, context: guestContext(s, a), saved: false };
+  render.keepScroll = true;
+  if (!await persist(null, r)) { if (guestReceipt === r) guestReceipt = null; return; }
+  if (!currentGuest(s, r) || route().v !== 'session' || route().arg !== s.id) return;
+  r.saved = true; rerender();
+  if (outsideVisitPlan(s, id)) openOutsideVisit(s, id); else endedAsk([id], s.date);
+}
+async function clearSessionGuest(el) {
+  const r = guestReceipt;
+  if (!r || !r.saved || String(r.token) !== el.dataset.id || !currentGuest(r.s, r) ||
+      route().v !== 'session' || route().arg !== r.s.id || saveFailed || staleTab || readRev() !== revMark) {
+    notice('Данные изменились. Проверьте отметку в строке спортсмена.'); return;
+  }
+  const { s, a } = r;
+  setSessionMark(s, a.id, {});
+  render.keepScroll = true;
+  const request = saveRequest + 1;
+  if (await persist() && request === saveRequest && db === r.owner && !s.marks[a.id]) toast(fullName(a) + ' · отметка снята');
+}
 function vSession(sid) {
   const s = db.sessions.find(x => x.id === sid);
   if (!s) return '<div class="card"><p>Занятие не найдено.</p><a class="btn" href="#journal">К посещениям</a></div>';
   if (s.cancelCharge) return vChargedCancellation(s);
   const people = sessionMembers(s), extra = sessionOthers(s, people);
-  const addable = db.athletes.filter(a => !people.includes(a) && !s.marks[a.id] && a.status !== 'ушёл').sort((a, b) => fullName(a).localeCompare(fullName(b), 'ru'));
+  const addable = sessionChoices(s, people);
   const hol = ix.holiday.get(s.date);
   const periodReminders = ix.holiday.has(s.date) ? attention().filter(x => x.holidaySessions?.some(entry => entry.id === s.id) && !db.attnDone?.[attnKey(x)]) : [];
   const openExtra = !s.group || ui.openOthers === s.id;
@@ -7419,14 +7608,9 @@ function vSession(sid) {
   const onlyMissing = ui.unmarkedSession === s.id && !s.finished && !!s.group && s.group !== 'Разово';
   const cancelled = Object.values(s.marks).some(x => x === 'о'), sameDay = sessionsOn(ix, s.date, s.group);
   return `<div class="topline"><div style="min-width:0;flex:1"><a href="#journal" class="small no-print">← Посещения</a><h1>${D.ru(s.date)}, ${DOW_FULL[D.dow(s.date)]}${s.time || sameDay.length > 1 ? ' · ' + h(sessionLabel(s, sameDay)) : ''}</h1>
-    <select data-change="session-group" data-id="${s.id}" aria-label="Группа занятия" style="width:auto;max-width:100%">${opt('', s.group, '— выберите группу —')}${db.settings.groups.map(g => opt(g.name, s.group)).join('')}</select></div></div>
-  ${s.group ? sessionBar(s, total, none, onlyMissing, optional.size) : ''}
-  <div class="row no-print sess-acts" ${onlyMissing ? 'style="display:none"' : ''}><button class="btn" data-act="mark-all" data-id="${s.id}" data-m="+">Все были</button><button class="btn" data-act="cand-new" data-group="${h(s.group)}" data-date="${s.date}" data-sid="${h(s.id)}" title="Новый человек на пробном занятии — кандидат">＋ Пробное</button><button class="btn" data-act="mark-rest" data-id="${s.id}" title="Поставить «н», при заморозке — «б». Разовые останутся без отметки" ${s.finished || !none ? 'disabled' : ''}>Заполнить оставшихся</button>
-    <details class="menu"><summary class="btn" aria-label="Другие действия с занятием">Ещё ⋯</summary><div class="menu-pop">${cancelled ? `<button class="btn" data-act="cancel-undo" data-id="${s.id}" title="Убрать отметки «о» у всех">Снять отмену занятия</button>` : `<button class="btn" data-act="mark-all" data-id="${s.id}" data-m="о">Занятие отменено</button>`}${s.group ? `<button class="btn" data-act="cancel-charge" data-id="${h(s.id)}">Отменить без продления</button>` : ''}<button class="btn" data-act="brief-session" data-id="${s.id}" title="Отметить инструктаж по ТБ тем, кто на занятии">Инструктаж по ТБ</button></div></details></div>
-  <div class="row no-print"><button class="btn sm" data-act="session-time" data-id="${h(s.id)}">Время занятия</button>
-  ${s.group ? `<button class="btn sm" data-act="session-new" data-id="${h(s.id)}">Добавить занятие на эту дату</button>` : ''}
-  ${s.group && !cancelled && s.date <= ix.today ? `<button class="btn sm" data-act="session-finish" data-id="${h(s.id)}">${s.finished ? 'Снять завершение' : 'Завершить занятие'}</button>` : ''}
-  ${sameDay.some(x => x !== s && (!x.time || !s.time || x.time === s.time)) ? `<button class="btn sm" data-act="session-reconcile" data-id="${h(s.id)}">Разобрать совпадение</button>` : ''}</div>
+    ${PHONE_MQ.matches ? `<label class="sess-choice"><span aria-hidden="true">${h(s.group || '— выберите группу —')}</span>` : ''}<select data-change="session-group" data-id="${s.id}" aria-label="Группа занятия" style="width:auto;max-width:100%">${opt('', s.group, '— выберите группу —')}${db.settings.groups.map(g => opt(g.name, s.group)).join('')}</select>${PHONE_MQ.matches ? '</label>' : ''}</div></div>
+  ${s.group ? sessionBar(s, total, none, onlyMissing, optional.size) : guestNotice(s)}
+  ${sessionControls(s, onlyMissing, none, cancelled, sameDay)}
   ${hol ? `<div class="banner">Этот день отмечен как нерабочий: ${h(hol)}.</div>` : ''}
   ${periodReminders.length ? `<section class="card no-print holiday-period-reminders"><h2>Изменился срок абонемента</h2>${periodReminders.map(x => attnItem(x, false)).join('')}</section>` : ''}
   ${offSchedule(s) ? `<div class="banner">По расписанию у «${h(s.group)}» нет занятий в ${DOW_FULL[D.dow(s.date)]}. Проверьте, та ли группа выбрана.</div>` : ''}
@@ -7439,14 +7623,14 @@ function vSession(sid) {
       const p = pauseSpans(a).find(p => p.open && p.from <= s.date); if (p) P.push(`${h(shortName(a))}${pauseIc(a, s.date, s.date)} — на перерыве${p.from !== '0000-00-00' ? ' с ' + D.ru(p.from) : ''}, в списке группы не показывается`); }
     return (L.length ? `<p class="small" style="margin:8px 0;line-height:1.9">${L.join('<br>')}</p>` : '')
       + (P.length ? `<details class="small" data-pausebox ${ui.pauseBox ? 'open' : ''} style="margin:8px 0"><summary style="cursor:pointer">На перерыве: ${P.length} ${plural(P.length, 'человек', 'человека', 'человек')}</summary><div style="margin-top:6px;line-height:1.9">${P.join('<br>')}</div></details>` : ''); })()}
-  <details class="legend-d no-print"><summary>Что значат отметки</summary><div class="legend"><span><b style="background:var(--ok-fill)">+</b>был</span><span><b style="background:var(--bad-fill)">н</b>не был, списывается</span><span><b style="background:var(--bad-fill)">д</b>был, не оплачено (долг); после оплаты — «+»</span><span><b style="background:var(--sunk);color:var(--ink-2);width:auto;padding:0 4px">+0</b>был, бесплатно (в карточке «Без абонемента»)</span><span><b style="background:var(--sick-fill)">б</b>болел, справки нет</span><span><b style="background:var(--sick-fill)">бс</b>болел, справка внесена — не списывается, в аттестации посещение</span><span><b style="background:var(--cancel-fill)">о</b>отменено клубом</span><span><b style="background:var(--cancel-fill);width:auto;padding:0 4px">${CANCEL_CHARGED}</b>отменено без продления</span><span><b style="background:var(--comp-fill)">с</b>соревнования</span><span class="muted">пустая клетка на состоявшемся занятии в расчёте абонемента = «н»</span></div></details>
+  ${PHONE_MQ.matches ? '' : sessionLegend()}
   ${s.group ? `<div class="card flat"><ul class="list jlist">${(onlyMissing ? (ui.reviewIds ? people.filter(a => !s.marks[a.id] && ui.reviewIds.has(a.id)) : missing) : people).map(a => markRow(s, a, false)).join('') || (onlyMissing ? '<li class="empty">Нет спортсменов без отметки.</li>' : '<li class="empty">В группе нет занимающихся. Добавьте человека ниже или выберите другую группу.</li>')}</ul></div>` : ''}
   ${!onlyMissing && extra.length ? `<details class="card flat" ${openExtra ? 'open' : ''}><summary style="padding:12px 16px;cursor:pointer;min-height:44px"><b>${s.group ? 'Отметки спортсменов из других групп' : 'Отмечены на занятии'}: ${extra.length}</b>${extra.length > 1 ? ` <button class="btn sm no-print" data-act="move-own" data-sid="${s.id}" style="margin-left:8px">Перенести всех в их группы</button>` : ''}</summary>
   <p class="small muted" style="padding:0 16px">Если отметку поставили не в ту группу, «Перенести» переставит её на занятие группы человека за эту же дату. Если человек действительно приходил в эту группу — ничего не делайте.</p><ul class="list jlist" style="border-top:1px solid var(--line)">${extra.map(a => markRow(s, a, true)).join('')}</ul></details>` : ''}
-  <div class="card no-print"><h3>Гость или человек из другой группы</h3><div class="row"><select id="add-to-session" aria-label="Кого добавить на занятие" style="flex:1 1 260px;min-width:0">${opt('', '', 'Выберите спортсмена…')}${addable.map(a => opt(a.id, '', fullName(a) + (a.group ? ' — ' + a.group : ''))).join('')}</select>
+  <div class="card no-print"><h3>Гость или человек из другой группы</h3><div class="row"><select id="add-to-session" aria-label="Кого добавить на занятие" style="flex:1 1 260px;min-width:0">${opt('', '', 'Выберите спортсмена…')}${addable.map(a => opt(a.id, '', fullName(a) + ' — ' + (groupOn(a, s.date) || 'Без группы'))).join('')}</select>
   <button class="btn" data-act="session-add" data-id="${s.id}">Добавить и отметить +</button></div>
   <div class="row" style="margin-top:12px;justify-content:flex-end"><button class="btn danger sm" data-act="session-del" data-id="${s.id}">Удалить занятие</button></div></div>
-  <div class="actbar show-m no-print"><a class="btn primary" href="#today">Готово</a></div>`;
+  <div class="actbar session-return show-m no-print">${PHONE_MQ.matches ? guestButton(s) : ''}<a class="btn primary" href="#today">К группам</a></div>`;
 }
 function subRings(a) {                           // кольца: последнее занятие абонемента (факт: дата|группа, прогноз: дата) и первое занятие следующего оплаченного (дата)
   const L = { fact: new Map(), plan: new Map(), cert: new Map() };
@@ -12212,7 +12396,7 @@ async function exportData(newDir) {
 }
 /* 24.10.2026: «Поделиться копией» — системное меню телефона (Яндекс Диск, Telegram, почта…). Android отправляет только «простые» типы файлов,
    поэтому там копия уходит как «…json.txt» — внутри тот же JSON, программа её загружает так же */
-const APP_VER = '12.12.2026 (v287)';   // показывается в «Данные» и на экране PIN — чтобы видеть, обновилась ли программа
+const APP_VER = '13.12.2026 (v289)';   // показывается в «Данные» и на экране PIN — чтобы видеть, обновилась ли программа
 function canShareFiles() { try { return !!(navigator.share && navigator.canShare && navigator.canShare({ files: [new File(['{}'], 'x.txt', { type: 'text/plain' })] })); } catch (e) { return false; } }
 async function shareCopy() {
   const json = await exportPayload(), name = copyName(false), android = /Android/i.test(navigator.userAgent);
@@ -14106,6 +14290,19 @@ const ACT = {
   },
   'jtab': el => { ui.journal.tab = el.dataset.tab; rerender(); },
   'jmonth': el => { ui.journal.month = el.dataset.m; render.forceFocus = true; rerender(); },
+  'session-controls': el => {
+    const panel = document.getElementById('session-panel');
+    panel.hidden = !panel.hidden;
+    el.setAttribute('aria-expanded', String(!panel.hidden));
+    ui.sessionControls = panel.hidden ? null : el.dataset.id;
+    if (!panel.hidden) {
+      const bar = document.querySelector('main .sess-bar');
+      const top = (document.querySelector('.mtop')?.offsetHeight || 0) + (bar?.offsetHeight || 0) + 8;
+      const bottom = document.querySelector('.session-return').getBoundingClientRect().top - 8;
+      const shift = Math.min(el.getBoundingClientRect().top - top, panel.getBoundingClientRect().bottom - bottom);
+      if (shift > 0) window.scrollBy(0, shift);
+    }
+  },
   'session-missing': el => { if (ui.unmarkedSession === el.dataset.id) { endReview(); rerender(); } else reviewSession(el.dataset.id); },
   'session-full': () => { endReview(); rerender(); },
   'mark': async el => { const s = db.sessions.find(x => x.id === el.dataset.sid); if (!s) return;
@@ -14115,12 +14312,13 @@ const ACT = {
     if (isC && el.dataset.m === '+' && cur !== '+') { s.trial = s.trial || {}; if (!s.trial[cA.id]) s.trial[cA.id] = cA.candPay === 'free' ? 'free' : 'paid';
       const A = db.athletes.find(x => x.id === cA.id); if (A.candNext && A.candNext <= s.date) delete A.candNext; if (!A.candFrom || s.date < A.candFrom) A.candFrom = s.date; }
     if (el.dataset.m === '+' && cur !== '+' && !isC) debtRemind(el.dataset.aid, s.date);
-    if (el.dataset.m === '+' && cur !== '+') { const a = ix.ath.get(el.dataset.aid), nd = a && briefNeed(a, s.date); if (nd) setTimeout(() => toast(`${shortName(a)}: нет записи о ${nd.kind === 'первичный' ? 'первичном' : 'внеплановом'} инструктаже — проведите до занятия и возьмите подпись в журнале`), 50); }
+    if (!PHONE_MQ.matches && el.dataset.m === '+' && cur !== '+') { const a = ix.ath.get(el.dataset.aid), nd = a && briefNeed(a, s.date); if (nd) setTimeout(() => toast(`${shortName(a)}: нет записи о ${nd.kind === 'первичный' ? 'первичном' : 'внеплановом'} инструктаже — проведите до занятия и возьмите подпись в журнале`), 50); }
     if (s.marks[el.dataset.aid] !== '+' && s.trial) delete s.trial[el.dataset.aid];
     if (el.dataset.m === 'с' && cur !== 'с' && !tripOf(s.date)) toast('Внимание: ' + D.ru(s.date) + ' не входит ни в один объявленный период выезда (п. 9.6.2.1). Внесите выезд в «Турниры» → «Ближайшее соревнование и выезды» или поставьте другую отметку.');
     const askE = el.dataset.m === '+' && cur !== '+' ? [el.dataset.aid] : [];
     render.keepScroll = true;
-    if (!await persist()) return;
+    const keep = guestReceipt?.s === s && guestReceipt.a.id !== el.dataset.aid ? guestReceipt : null;
+    if (!await persist(null, keep)) return;
     if (askE.length && outsideVisitPlan(s, askE[0])) { openOutsideVisit(s, askE[0]); return; }
     endedAsk(askE, s.date);
     if (askE.length && !endedNeed(askE[0], s.date)) {
@@ -14134,17 +14332,15 @@ const ACT = {
     if (m === '+') { const n = sessionMembers(s).filter(a => !s.marks[a.id] && !perVisitOn(a, s.date) && a.status !== 'приостановил' && a.status !== 'кандидат').length;   // кандидата отмечают по одному (пробное)
       if (!n) { toast('Все уже отмечены'); return; }
       if (!await ask(`Поставить «был» всем неотмеченным (${n} ${plural(n, 'человек', 'человека', 'человек')})?`)) return; }
-    setTimeout(() => undoToast(m === 'о' ? 'Занятие отменено' : 'Отмечено', () => { s.marks = JSON.parse(before); render.keepScroll = true; persist('Отметки возвращены'); }), 0);
+    const request = saveRequest + 1;
     const askE = [];
-    sessionMembers(s).forEach(a => { if (m === 'о') { if (!perVisitOn(a, s.date)) s.marks[a.id] = m; } else if (!s.marks[a.id] && !perVisitOn(a, s.date) && !(m === '+' && (a.status === 'приостановил' || a.status === 'кандидат'))) { s.marks[a.id] = sickOn(a.id, s.date) ? 'б' : m; if (s.marks[a.id] === '+') askE.push(a.id); } }); render.keepScroll = true; persist(); endedAsk(askE, s.date); },
+    sessionMembers(s).forEach(a => { if (m === 'о') { if (!perVisitOn(a, s.date)) s.marks[a.id] = m; } else if (!s.marks[a.id] && !perVisitOn(a, s.date) && !(m === '+' && (a.status === 'приостановил' || a.status === 'кандидат'))) { s.marks[a.id] = sickOn(a.id, s.date) ? 'б' : m; if (s.marks[a.id] === '+') askE.push(a.id); } }); render.keepScroll = true; if (!await persist()) return;
+    if (saveRequest === request && db.sessions.includes(s)) undoToast(m === 'о' ? 'Занятие отменено' : 'Отмечено', () => { s.marks = JSON.parse(before); render.keepScroll = true; persist('Отметки возвращены'); });
+    endedAsk(askE, s.date); },
   'mark-rest': el => fillMissing(db.sessions.find(s => s.id === el.dataset.id)),
-  'session-add': async el => {
-    const id = $('#add-to-session').value, s = db.sessions.find(x => x.id === el.dataset.id);
-    if (!id || !s) return;
-    debtRemind(id, s.date); s.marks[id] = '+'; ui.openOthers = s.id; render.keepScroll = true;
-    if (!await persist('Спортсмен отмечен как присутствующий.')) return;
-    if (outsideVisitPlan(s, id)) openOutsideVisit(s, id); else endedAsk([id], s.date);
-  },
+  'guest-open': el => guestPicker(db.sessions.find(s => s.id === el.dataset.id)),
+  'guest-clear': clearSessionGuest,
+  'session-add': el => addSessionGuest(db.sessions.find(s => s.id === el.dataset.id), $('#add-to-session').value),
   'session-del': async el => { const s = db.sessions.find(x => x.id === el.dataset.id); const n = Object.keys(s.marks).length;
     if (!await ask(`Удалить занятие ${D.ru(s.date)}${n ? ' и ' + n + ' отметок' : ''}?`)) return; db.sessions = db.sessions.filter(x => x !== s); location.hash = '#journal'; persist('Занятие удалено'); },
   'move-own': el => { const s = db.sessions.find(x => x.id === el.dataset.sid); if (!s) return;
