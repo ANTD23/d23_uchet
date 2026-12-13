@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="ru"><head><meta charset="utf-8">
-<meta name="d23-release" content="296">
+<meta name="d23-release" content="299">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="theme-color" content="#1C1F23">
 <meta name="color-scheme" content="light dark">
@@ -457,7 +457,8 @@ body.kb-on .tabbar{display:none}
 @media (max-width:860px), (pointer:coarse) and (max-height:500px){
   .shell{grid-template-columns:minmax(0,1fr)}
   .side{display:none}
-  main{padding:12px 12px 104px}
+  :root{--tabbar-h:calc(60px + env(safe-area-inset-bottom,0px))}
+  main{padding:12px 12px calc(var(--tabbar-h) + 44px)}
   h1{font-size:1.5rem}
   .mtop{display:flex;align-items:center;gap:6px;position:sticky;top:0;z-index:40;background:var(--bg);border-bottom:1px solid var(--line);padding:6px 6px 6px 12px;padding-top:calc(6px + env(safe-area-inset-top,0px))}
   .mtop .mark-logo{width:32px;height:32px;background:var(--logo);color:#fff;font-size:.8125rem}
@@ -467,12 +468,13 @@ body.kb-on .tabbar{display:none}
   .mtop .ib svg{width:24px;height:24px}
   .mtop .ib.warn{color:var(--warn)}
   .mtop .ib.warn::after{content:"";position:absolute;top:9px;right:9px;width:9px;height:9px;border-radius:50%;background:var(--warn-fill);box-shadow:0 0 0 2px var(--bg)}
-  .tabbar{display:grid;grid-template-columns:repeat(5,1fr);position:fixed;left:0;right:0;bottom:0;background:var(--brand);z-index:50;padding-bottom:env(safe-area-inset-bottom,0px)}
-  .tabbar a{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:60px;padding:6px 2px;color:var(--brand-ink);text-decoration:none;font-size:.75rem;font-weight:600;position:relative}
+  .tabbar{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));position:fixed;left:0;right:0;bottom:0;background:var(--brand);z-index:50;padding-bottom:env(safe-area-inset-bottom,0px)}
+  .tabbar a{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;min-width:0;gap:4px;min-height:60px;padding:8px 1px 6px;line-height:1.12;text-align:center;color:var(--brand-ink);text-decoration:none;font-size:.75rem;font-weight:600;position:relative}
   .tabbar a.on{color:#fff}
   .tabbar a.on::before{content:"";position:absolute;top:0;left:28%;right:28%;height:3px;border-radius:0 0 3px 3px;background:var(--tab-mark)}
-  .tabbar svg{width:24px;height:24px}
-  .toast{bottom:76px;left:12px;right:12px;transform:none;max-width:none;animation-name:toast-in-m}
+  .tabbar svg{width:24px;height:24px;flex:none}
+  .tabbar a span{max-width:100%;overflow-wrap:anywhere;text-wrap:balance}
+  .toast{bottom:calc(var(--tabbar-h) + 16px);left:12px;right:12px;transform:none;max-width:none;animation-name:toast-in-m}
   .toast .btn{margin-left:auto}
   .list > li{padding:12px}
   .mk{width:48px;height:48px}
@@ -717,8 +719,8 @@ body.jfs .card.flat.scroll.mscroll{max-height:calc(100vh - var(--jm-bar,105px))!
   .jlist .marks,.jlist .marks.m5{grid-template-columns:repeat(4,1fr);width:100%}
   .jlist .marks.m5{grid-template-columns:repeat(5,1fr)}
   .jlist .marks .mk:first-child{margin-right:0}
-  body:has(.actbar) .toast{bottom:136px}
-  .actbar{display:flex;position:sticky;bottom:calc(68px + env(safe-area-inset-bottom,0px));margin-top:12px;z-index:20}
+  body:has(.actbar) .toast{bottom:calc(var(--tabbar-h) + 76px)}
+  .actbar{display:flex;position:sticky;bottom:calc(var(--tabbar-h) + 8px);margin-top:12px;z-index:20}
   .actbar .btn{flex:1;min-height:52px;font-size:1.0625rem;box-shadow:var(--shadow-2)}
 }
 @media (max-width:860px), (pointer:coarse) and (max-height:500px){
@@ -871,7 +873,13 @@ body.jfs .card.flat.scroll.mscroll{max-height:calc(100vh - var(--jm-bar,105px))!
 .plan-in .plan-sec{overflow:visible}
 .plan-in .plan-sec > .plan-h{border-radius:var(--r) var(--r) 0 0}
 .pl-a{margin-top:8px}
-@media (max-width:860px), (pointer:coarse) and (max-height:500px){.attn-card .attn-sec{margin:4px 8px 10px} .qa{min-height:76px;font-size:.875rem}}
+@media (max-width:860px), (pointer:coarse) and (max-height:500px){
+  .attn-card .attn-sec{margin:4px 8px 10px}
+  .attn-card .seg{display:grid;width:100%;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .attn-card .seg button{min-width:0;min-height:44px;line-height:1.15;white-space:normal;padding:4px 2px;text-wrap:balance;overflow-wrap:anywhere}
+  .quick{gap:clamp(4px,100vw - 336px,8px);grid-template-columns:minmax(0,1fr) repeat(2,minmax(min(36.5%,5.25rem),1fr))}
+  .qa{min-width:0;min-height:76px;font-size:.875rem;padding-inline:2px;overflow-wrap:anywhere}
+}
 /* ===== карточка спортсмена и форма оплаты (этап 4) ===== */
 .person-card .person-head h1{margin:0;text-wrap:balance}
 .subbox{display:grid;grid-template-columns:auto 1fr;gap:2px 16px;align-items:center;padding:14px 16px;border-radius:var(--r);background:var(--sunk);margin-top:16px}
@@ -1449,6 +1457,13 @@ body.kb-on #dlg:has(.visit-plan-preview) .dlg-f:has(#kb-hide){grid-template-colu
   .club-result-stats .stat b{font-size:1.14rem}
 }
 .ledger-report-heading{margin:14px 0 8px}
+.ledger-caption .ops-summary{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 12px}
+.ledger-caption .ops-info{grid-column:1}
+.ledger-caption .ledger-total{grid-area:1/2/3/3;justify-self:end;font-size:1.075rem;font-variant-numeric:tabular-nums}
+@media(max-width:860px),(pointer:coarse) and (max-height:500px){
+  .ledger-caption .ops-summary{grid-template-columns:minmax(0,1fr)}
+  .ledger-caption .ledger-total{grid-area:auto}
+}
 .ledger-chart{list-style:none;margin:8px 0;padding:0}
 .ledger-chart li{display:grid;gap:6px;padding:10px 0;border-top:1px solid var(--line)}
 .ledger-chart-label{display:flex;gap:10px;align-items:baseline;justify-content:space-between}
@@ -1457,6 +1472,12 @@ body.kb-on #dlg:has(.visit-plan-preview) .dlg-f:has(#kb-hide){grid-template-colu
 .ledger-bar::before{content:"";position:absolute;inset:0 auto 0 0;z-index:-1;width:var(--bar-share);background:color-mix(in srgb,var(--ok-fill) 24%,transparent)}
 .ledger-bar.out::before{background:color-mix(in srgb,var(--bad-fill) 20%,transparent)}
 .ledger-bar b{font-variant-numeric:tabular-nums}
+.cash-bar{--cash-tone:var(--ok)}
+.cash-bar.out{--cash-tone:var(--bad)}
+.cash-bar::after{content:"";position:absolute;bottom:0;left:0;height:4px;width:var(--bar-share);background:var(--cash-tone);border-radius:0 2px 2px 0;pointer-events:none}
+.cash-bar.btn{flex-wrap:wrap;row-gap:2px;padding-block:6px}
+.cash-bar b{margin-inline-start:auto;white-space:nowrap}
+.cash-bar.tiny b::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:7px;background:var(--cash-tone);vertical-align:.09em}
 .ledger-recon-history{margin:8px 0}
 .ledger-recon-history summary{padding:6px 0;font-size:.875rem;color:var(--ink-2)}
 [data-money-fold="balance-reconciliation"] .no-print{margin-top:8px}
@@ -5870,13 +5891,20 @@ function telLink(p) { const d = cleanPhone(p); return d ? `<a href="tel:+7${d}" 
 
 /* ---------- каркас ---------- */
 function route() { const [v, arg] = (location.hash.slice(1) || 'today').split('/'); return { v, arg: arg ? decodeURIComponent(arg) : '' }; }
+// Высота меню включает перенесённые подписи и безопасную область экрана.
+const tabbarObserver = typeof ResizeObserver === 'function' ? new ResizeObserver(entries => {
+  for (const { target } of entries) {
+    const height = target.offsetHeight;
+    if (height) document.documentElement.style.setProperty('--tabbar-h', height + 'px');
+  }
+}) : null;
 function navHTML(cur) {
   const side = `<aside class="side no-print"><div class="brand"><div class="mark-logo">D23</div><div><b>Club D23</b><span>${STANDALONE ? 'автономная · ' : ''}учёт клуба</span></div></div>
     <nav class="nav" aria-label="Разделы"><a href="#" class="nav-search" data-act="gsearch" title="Найти спортсмена (клавиша /)">${I.search}Найти спортсмена<kbd aria-hidden="true">/</kbd></a>${NAV.map(([k, l]) => `${NAV_GROUPS[k] ? `<div class="nav-gl">${NAV_GROUPS[k]}</div>` : ''}<a href="#${k}" class="${cur === k ? 'on' : ''}"${cur === k ? ' aria-current="page"' : ''}>${I[k]}${l}</a>`).join('')}</nav>
     <div class="sync">${dirty() ? `Есть изменения, которых нет в копии. ${meta.lastExport ? 'Последняя копия: ' + D.ru(meta.lastExport.slice(0, 10)) : 'Копию ещё не сохраняли'}.<button class="btn sm" data-act="export">Сохранить копию</button>` : (meta.lastExport ? 'Копия сохранена ' + D.ru(meta.lastExport.slice(0, 10)) + '.' : 'Данные хранятся в этом браузере.')}</div></aside>`;
-  const tabs = [['today', 'Сегодня'], ['journal', 'Посещения'], ['people', 'Спортсмены'], ['subs', 'Абонементы'], ['more', 'Ещё']];
+  const tabs = [['today', 'Сегодня'], ['journal', 'Посе&shy;щения'], ['people', 'Спорт&shy;смены'], ['subs', 'Абоне&shy;менты'], ['more', 'Ещё']];
   const moreOn = ['cal', 'leads', 'year', 'metrics', 'money', 'attest', 'tourn', 'report', 'settings', 'data', 'more'].includes(cur);
-  const bar = `<nav class="tabbar no-print" aria-label="Разделы">${tabs.map(([k, l]) => { const on = cur === k || (k === 'more' && moreOn); return `<a href="#${k}" class="${on ? 'on' : ''}"${on ? ' aria-current="page"' : ''}>${I[k]}${l}</a>`; }).join('')}</nav>`;
+  const bar = `<nav class="tabbar no-print" aria-label="Разделы">${tabs.map(([k, l]) => { const on = cur === k || (k === 'more' && moreOn); return `<a href="#${k}" aria-label="${l.replaceAll('&shy;', '')}" class="${on ? 'on' : ''}"${on ? ' aria-current="page"' : ''}>${I[k]}<span>${l}</span></a>`; }).join('')}</nav>`;
   const top = `<header class="mtop no-print"><div class="mark-logo" aria-hidden="true">D23</div><b>Club D23</b>${dirty() ? (canShareFiles() ? `<button class="ib warn" data-act="export-share" aria-label="Есть изменения без копии — поделиться копией (Яндекс Диск)" title="Поделиться копией в…">${I.data}</button>` : `<button class="ib warn" data-act="export" aria-label="Есть изменения без копии — сохранить копию" title="Сохранить копию">${I.data}</button>`) : ''}<button class="ib" data-act="gsearch" aria-label="Найти спортсмена">${I.search}</button></header>`;
   return side + top + bar;
 }
@@ -6052,6 +6080,8 @@ function renderNow(calculated) {
   let patched = false;
   if (keep && main0 && main0.contains(keep)) { const t = document.createElement('main'); t.innerHTML = body; patched = patchKeep(main0, t, keep); }
   if (!patched) document.getElementById('app').innerHTML = `<div class="shell">${navHTML(navKey)}<main>${body}</main></div>`;
+  tabbarObserver?.disconnect();
+  if (tabbarObserver) tabbarObserver.observe(document.querySelector('.tabbar'), {box:'border-box'});
   if (v === 'person') applySections();
   nfFit(); foldHints(); segTails(); tableTails(); document.querySelectorAll('input[data-mixed]').forEach(i => { i.indeterminate = true; }); { const cm = document.querySelector('details[data-catmenu][open]'); if (cm) catFit(cm); }
   { const mn = document.querySelector('main'); if (mn) dateClear(mn, 'input[type=date]:not([required]):not([data-noclr]):not([disabled])'); }   // 26.10.2026: «✕» у дат и на страницах (настройки, выезды…), не только в окнах
@@ -6064,6 +6094,8 @@ function renderNow(calculated) {
   if (render.keepScroll) window.scrollTo(0, scroll); else window.scrollTo(0, 0);
   monthHeaderObserver?.disconnect();
   watchMonthGrids(jm);
+  cashBarObserver?.disconnect();
+  if (v === 'money' && cashBarObserver) document.querySelectorAll('.cash-bar').forEach(bar => cashBarObserver.observe(bar));
   if (jm) {
     fitMonth();
     if (ui.journal.fs) monthHeaderObserver?.observe(document.querySelector('.jfs-bar'));
@@ -11329,6 +11361,23 @@ function chosenCashBalance(balances) {
   const hidden = hiddenBalanceAccounts();
   return Object.entries(balances).reduce((sum, [id, amount]) => sum + (hidden.has(id) ? 0 : ledgerCents(amount)), 0) / 100;
 }
+// Сравниваем с толщиной линии. Не растягиваем малые доли на общей шкале.
+const cashBarObserver = typeof ResizeObserver === 'function' ? new ResizeObserver(entries => {
+  for (const { target: bar } of entries) {
+    const share = parseFloat(bar.style.getPropertyValue('--bar-share'));
+    const width = bar.clientWidth;
+    bar.classList.toggle('tiny', width > 0 && share > 0 && width * share / 100 < 4);
+  }
+}) : null;
+function reportDates(from, to) {
+  return from === to ? D.ru(from) : D.ru(from) + ' – ' + D.ru(to);
+}
+// Дополнительные подписи только для экрана. Ключи раскрытия и заголовки выгрузок прежние.
+function reportFold(key, title, info, amount = '', open = false, layout = 'flat') {
+  const caption = `<span class="ops-info">${h(info)}</span>` +
+    (amount ? `<span class="ledger-total">${h(amount)}</span>` : '');
+  return moneyFold(key, title, open, layout + ' ledger-caption', caption);
+}
 function moneyMovementChart(from, to) {
   const last = D.min(to, ix.today);
   const months = new Map(ymList(from, last).map(ym => [ym, []]));
@@ -11337,14 +11386,17 @@ function moneyMovementChart(from, to) {
   const max = Math.max(1, ...data.flatMap(x => [x.incoming, x.outgoing]));
   const bar = (ym, amount, kind, label) => {
     const [first, end] = ymBounds(ym);
-    return `<button class="btn ledger-bar ${kind}" data-act="ledger-chart-open" data-kind="${kind}" data-from="${D.max(first, from)}" data-to="${D.min(end, last)}"
+    return `<button class="btn ledger-bar cash-bar ${kind}" data-act="ledger-chart-open" data-kind="${kind}" data-from="${D.max(first, from)}" data-to="${D.min(end, last)}"
       aria-label="${label} ${rub(amount)} за ${ymRu(ym)}" style="--bar-share:${100 * amount / max}%"><span>${label}</span><b>${rub(amount)}</b></button>`;
   };
   const chart = data.some(x => x.incoming || x.outgoing) ? `<ul class="ledger-chart" aria-label="Поступления и выплаты по месяцам">${data.map(x =>
     `<li><div class="ledger-chart-label"><b>${ymRu(x.ym)}</b><span class="num">${x.net > 0 ? '+' : ''}${rub(x.net)}</span></div>
       <div class="ledger-chart-bars">${bar(x.ym, x.incoming, 'in', 'Поступило')}${bar(x.ym, x.outgoing, 'out', 'Выплачено')}</div></li>`).join('')}</ul>` :
     '<p class="small muted">За этот период поступлений и выплат нет.</p>';
-  return `${moneyFold('ledger-cash-chart', 'Движение денег по месяцам', false, 'no-print')}
+  const net = data.reduce((sum, month) => sum + ledgerCents(month.net), 0) / 100;
+  const dates = from <= last ? reportDates(from, last) : 'Период ещё не начался';
+  return `${reportFold('ledger-cash-chart', 'Движение денег по месяцам',
+    'По датам платежей · ' + dates + ' · Весь клуб', (net > 0 ? '+' : '') + rub(net), false, 'no-print')}
     ${chart}<p class="small muted">По датам фактических платежей. Переводы и корректировки видны в операциях.</p>
     </div></details>`;
 }
@@ -11783,7 +11835,7 @@ function finReport(from0, to, accountScope = moneyReportAccountScope()) {
   const before = from > from0 ? finPeriod(db, from0, D.add(from, -1), finItems()) : null;
   const F = finS(db), items = finItems(), P = finPeriod(db, from, to, items), S = [], Ern = earnedPeriod(ix, from, to);
   const pc = (x, y) => y ? Math.round(x / y * 100) + '%' : '';
-  S.push({ title: 'Итог', head: ['', 'Сумма, ₽'], rows: [
+  S.push({ title: 'Итог', periodFrom: from, profit: P.profit, head: ['', 'Сумма, ₽'], rows: [
     { c: ['Доходы' + (P.refunds ? ' (за вычетом возвратов ' + rubN(P.refunds) + ' ₽)' : ''), rubN(P.inc)] },
     ...Object.entries(P.incAcc || {}).filter(([, v]) => v).sort((a, b) => (a[0] === '' ? 1 : 0) - (b[0] === '' ? 1 : 0) || finS(db).accounts.findIndex(x => x.id === a[0]) - finS(db).accounts.findIndex(x => x.id === b[0])).map(([k, v]) => ({ c: ['   в т. ч. ' + (k ? accName(k) : 'способ оплаты не указан'), rubN(v)] })),   // №32
     { c: ['Расходы', rubN(P.out)] },
@@ -11805,7 +11857,7 @@ function finReport(from0, to, accountScope = moneyReportAccountScope()) {
   }
   S.push({ title: 'Расходы по статьям', head: ['Статья', 'Сумма, ₽', 'Доля'], rows: [...rows, { c: ['Всего', rubN(P.out), ''], b: 1 }] });
   const months = ymList(from, to), shown = months.filter(ym => ym >= ymOf(pStartOf(db)) && ym <= ymOf(ix.today));
-  if (shown.length > 1) S.push({ title: 'По месяцам', head: ['Месяц', 'Доходы, ₽', 'Расходы, ₽', 'Результат, ₽', 'Отработано, ₽'], rows: [...shown.map(ym => { const [a, b] = ymBounds(ym), f1 = D.max(a, from), t1 = D.min(b, to), M = finPeriod(db, f1, t1, items); return { c: [ymRu(ym) + (ym === ymOf(ix.today) ? ' (идёт)' : ''), rubN(M.inc), rubN(M.out), rubN(M.profit), rubN(earnedPeriod(ix, f1, t1).sum)] }; }), { c: ['Всего', rubN(P.inc), rubN(P.out), rubN(P.profit), rubN(Ern.sum)], b: 1 }] });
+  if (shown.length > 1) S.push({ title: 'По месяцам', periodFrom: from, head: ['Месяц', 'Доходы, ₽', 'Расходы, ₽', 'Результат, ₽', 'Отработано, ₽'], rows: [...shown.map(ym => { const [a, b] = ymBounds(ym), f1 = D.max(a, from), t1 = D.min(b, to), M = finPeriod(db, f1, t1, items); return { c: [ymRu(ym) + (ym === ymOf(ix.today) ? ' (идёт)' : ''), rubN(M.inc), rubN(M.out), rubN(M.profit), rubN(earnedPeriod(ix, f1, t1).sum)] }; }), { c: ['Всего', rubN(P.inc), rubN(P.out), rubN(P.profit), rubN(Ern.sum)], b: 1 }] });
   { const pm = shown.filter(ym => Object.keys(planOutM(ym)).length);          // 23.10.2026: план и факт расходов
     if (pm.length) { const pl = {}, fa = {};
       for (const ym of pm) { for (const [k, v] of Object.entries(planOutM(ym))) pl[k] = (pl[k] || 0) + v; for (const [k, v] of Object.entries(expByCat(db, ym, items))) if (!FIN_AUTO[k] && k !== 'tax') fa[k] = (fa[k] || 0) + v; }   // возвраты до программы и налог — не плановые статьи
@@ -11833,7 +11885,7 @@ function finReport(from0, to, accountScope = moneyReportAccountScope()) {
     const transferNote = filtered && hidden.size
       ? 'Переводы между включённым и скрытым счётом отражаются по включённому счёту.'
       : 'Переводы между своими счетами отражаются по обеим сторонам и взаимно погашаются в разнице поступлений и выплат.';
-    S.push({ title: 'Деньги на счетах', head: ['Счёт', 'На начало, ₽', 'Поступило, ₽', 'Выплачено, ₽', ...(hasAdj ? ['Корректировка, ₽'] : []), 'На конец, ₽'], rows: [...keys.map(k => ({ c: [k ? accName(k) : 'не указано', rubN((fl.start || {})[k]), rubN(fl.inn[k]), rubN(fl.out[k]), ...(hasAdj ? [fl.adj[k] ? (fl.adj[k] > 0 ? '+' : '−') + rubN(Math.abs(fl.adj[k])) : ''] : []), rubN((fl.end || {})[k])] })),
+    S.push({ title: 'Деньги на счетах', periodFrom: fl.from, filtered, head: ['Счёт', 'На начало, ₽', 'Поступило, ₽', 'Выплачено, ₽', ...(hasAdj ? ['Корректировка, ₽'] : []), 'На конец, ₽'], rows: [...keys.map(k => ({ c: [k ? accName(k) : 'не указано', rubN((fl.start || {})[k]), rubN(fl.inn[k]), rubN(fl.out[k]), ...(hasAdj ? [fl.adj[k] ? (fl.adj[k] > 0 ? '+' : '−') + rubN(Math.abs(fl.adj[k])) : ''] : []), rubN((fl.end || {})[k])] })),
       { c: ['Всего', ...[fl.start, fl.inn, fl.out, ...(hasAdj ? [fl.adj] : []), fl.end].map(o => rubN(keys.reduce((n, key) => n + (o[key] || 0), 0)))], b: 1 }],
       note: scopeNote + ' ' + (fl.from > from ? 'Остатки считаются с начала учёта денег — ' + D.ru(fl.from) + '. ' : '') + transferNote }); }
   const payers = P.subPay.ids.size;
@@ -11855,12 +11907,29 @@ function finReport(from0, to, accountScope = moneyReportAccountScope()) {
     note: 'Точную сумму налога ФНС присылает в «Мой налог» до 12-го числа следующего месяца; она считается по выбитым чекам.' });
   return S;
 }
+function financialSectionFold(section, to) {
+  const key = 'report:' + section.title;
+  switch (section.title) {
+    case 'Итог': {
+      const dates = section.periodFrom <= to ? reportDates(section.periodFrom, to) : 'До начала учёта доходов';
+      return reportFold(key, 'Итог по доходам и расходам',
+        dates + ' · Весь клуб · Расходы по полю «За месяц»', rub(section.profit));
+    }
+    case 'По месяцам':
+      return reportFold(key, section.title, 'Доходы и расходы · ' + reportDates(section.periodFrom, to));
+    case 'Деньги на счетах':
+      return reportFold(key, section.title, reportDates(section.periodFrom, D.min(to, ix.today)) +
+        (section.filtered ? ' · Без скрытых' : ' · Все счета'));
+    default:
+      return moneyFold(key, section.title, false, 'flat');
+  }
+}
 function finReportHTML(from, to, print) {
   return finReport(from, to).map(s => {
     const td = (v, i, r) => i ? `<td class="r num" style="text-align:right${r.b ? ';font-weight:700' : ''}">${h(v)}</td>` : `<td style="${r.i ? 'padding-left:22px' : ''}${r.b ? ';font-weight:700' : ''}">${h(v)}</td>`;
     const t = `<table class="t"><thead><tr>${s.head.map((x, i) => `<th${i ? ' class="r" style="text-align:right"' : ''}>${h(x)}</th>`).join('')}</tr></thead><tbody>${s.rows.map(r => `<tr>${r.c.map((v, i) => td(v, i, r)).join('')}</tr>`).join('') || `<tr><td colspan="${s.head.length}">нет данных</td></tr>`}</tbody></table>`;
     return print ? `<h3>${h(s.title)}</h3>${t}${s.note ? `<p style="font-size:9pt;margin:3px 0 0">${h(s.note)}</p>` : ''}`
-      : `${moneyFold('report:' + s.title, s.title, false, 'flat')}<div class="scroll">${t}</div>${s.note ? `<p class="small muted" style="padding:6px 16px 12px;margin:0">${h(s.note)}</p>` : ''}</div></details>`;
+      : `${financialSectionFold(s, to)}<div class="scroll">${t}</div>${s.note ? `<p class="small muted" style="padding:6px 16px 12px;margin:0">${h(s.note)}</p>` : ''}</div></details>`;
   }).join('');
 }
 function clubResultMonth() {
@@ -11972,7 +12041,7 @@ function clubResultDocument() {
 
 function vMoneyReport() {
   const U = ui.money; const head = moneyPeriod(U);
-  return `${moneyFold("report-period", 'Период и выгрузка', true, "no-print")}${head}<div class="row" style="margin-top:10px;align-items:flex-end">${FS('accountScope', 'Итоги по счетам', [['all', 'Все счета'], ['included', 'Без скрытых']], moneyReportAccountScope(), 'data-change="money-report-accounts" aria-label="Итоги по счетам"')}<div class="row"><button class="btn" data-act="money-print">Печать</button><button class="btn" data-act="money-word">В Word</button><button class="btn" data-act="money-xlsx">В Excel</button></div></div></div></details>
+  return `${reportFold('report-period', 'Период и выгрузка', reportDates(U.from, U.to), '', true, 'no-print')}${head}<div class="row" style="margin-top:10px;align-items:flex-end">${FS('accountScope', 'Счета для таблицы «Деньги на счетах»', [['all', 'Все счета'], ['included', 'Без скрытых']], moneyReportAccountScope(), 'data-change="money-report-accounts"')}<div class="row"><button class="btn" data-act="money-print">Печать</button><button class="btn" data-act="money-word">В Word</button><button class="btn" data-act="money-xlsx">В Excel</button></div></div></div></details>
   <div class="print-only"><b>${h(db.settings.club)}</b> — финансовый отчёт клуба за ${D.ru(U.from)} — ${D.ru(U.to)}</div>${moneyMovementChart(U.from, U.to)}${electricityReport()}<h2 class="no-print ledger-report-heading">Финансовый отчёт клуба</h2>${finReportHTML(U.from, U.to, false)}`;
 }
 function finReportDoc(from, to) {
@@ -12911,7 +12980,7 @@ async function exportData(newDir) {
 }
 /* 24.10.2026: «Поделиться копией» — системное меню телефона (Яндекс Диск, Telegram, почта…). Android отправляет только «простые» типы файлов,
    поэтому там копия уходит как «…json.txt» — внутри тот же JSON, программа её загружает так же */
-const APP_VER = '13.12.2026 (v296)';   // показывается в «Данные» и на экране PIN — чтобы видеть, обновилась ли программа
+const APP_VER = '14.12.2026 (v299)';   // показывается в «Данные» и на экране PIN — чтобы видеть, обновилась ли программа
 function canShareFiles() { try { return !!(navigator.share && navigator.canShare && navigator.canShare({ files: [new File(['{}'], 'x.txt', { type: 'text/plain' })] })); } catch (e) { return false; } }
 async function shareCopy() {
   const json = await exportPayload(), name = copyName(false), android = /Android/i.test(navigator.userAgent);
