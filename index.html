@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="ru"><head><meta charset="utf-8">
-<meta name="d23-release" content="299">
+<meta name="d23-release" content="300">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="theme-color" content="#1C1F23">
 <meta name="color-scheme" content="light dark">
@@ -532,6 +532,25 @@ body.kb-on .tabbar{display:none}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 
+/* Отдельная страница только для состава. В других формах сохраняются свои поля. */
+@page d23-roster {
+  size:A4 portrait;margin:11mm 12mm 13mm;
+  @bottom-right{content:"Стр. " counter(page) " из " counter(pages);font:10pt Arial,sans-serif;color:black}
+}
+@media screen{body:not(.print-win) > .roster-sheet{display:none}}
+@media print{
+  body:has(> .roster-sheet){page:d23-roster;margin:0!important;padding:0!important}
+  body:has(> .roster-sheet) > :not(.roster-sheet){display:none!important}
+  table.roster-sheet{page:d23-roster;margin:0;line-height:1.4}
+  .roster-sheet thead{display:table-header-group;break-inside:avoid}
+  .roster-sheet tr{break-inside:avoid}
+  .roster-sheet td,.roster-sheet .people-name{overflow-wrap:anywhere}
+  table.roster-sheet thead .roster-heading{border:0!important;padding:0 0 8pt!important;white-space:normal;overflow-wrap:anywhere}
+  .roster-title{font-size:15pt;line-height:1.2;display:flex;flex-wrap:wrap;gap:4pt 12pt;align-items:baseline;justify-content:space-between}
+  .roster-title time{font-size:11pt;white-space:nowrap}
+  .roster-club{font-size:9.5pt;font-weight:400;margin-bottom:4pt}
+  .roster-filters{font-size:10pt;font-weight:400;line-height:1.3;margin-top:4pt}
+}
 /* печать на монохромном принтере: без заливок, всё чёрным */
 @media print{
   *{color:#000!important;-webkit-print-color-adjust:economy;print-color-adjust:economy}
@@ -8161,7 +8180,7 @@ function peopleResultRows(list, F) {
     <td class="no-print">${chipSub(c)}</td><td class="hide-m">${c.med === 'действует' ? '<span class="small muted">до ' + D.ru(a.medUntil) + '</span>' : chipMed(c.med)}</td></tr>`; }).join('') || '<tr><td colspan="8" class="empty">Никого не нашлось. Сбросьте фильтры.</td></tr>'}
   </tbody></table></div>`;
 }
-function peopleSummary(F, count) {
+function peopleFilterLabels(F) {
   const status = F.statuses === null ? 'Все статусы' : !F.statuses.length ? 'Статусы не выбраны'
     : F.statuses.map(s => s || 'Без статуса').join(', ');
   const parts = [status.charAt(0).toUpperCase() + status.slice(1)];
@@ -8174,6 +8193,10 @@ function peopleSummary(F, count) {
   range('Возраст', F.ageFrom, F.ageTo);
   if (F.ageMode !== 'сейчас') parts.push('Возраст ' + F.ageMode);
   range('Год рождения', F.yFrom, F.yTo);
+  return parts;
+}
+function peopleSummary(F, count) {
+  const parts = peopleFilterLabels(F);
   return `<div class="people-summary" role="status"><strong>Найдено ${count}</strong>${parts.map(part => `<span>· ${h(part)}</span>`).join('')}</div>`;
 }
 function peopleQuick(list) {
@@ -8185,7 +8208,7 @@ function peopleQuick(list) {
   return `<div class="people-quick">${matches || '<p>Совпадений нет. Проверьте запрос и фильтры.</p>'}
     ${list.length > 3 ? `<button type="button" class="btn" data-act="people-show-all" aria-controls="people-results">Показать все ${list.length}</button>` : ''}</div>`;
 }
-function vPeople(forPrint = false) {
+function vPeople() {
   const F = ui.people, S = db.settings, list = filteredPeople();
   const statusChanged = F.statuses?.length !== 1 || F.statuses[0] !== 'занимается';
   const hasFilter = ['group', 'belt', 'sex'].some(k => F[k] !== 'все') || statusChanged || F.ageFrom || F.ageTo || F.yFrom || F.yTo;
@@ -8214,16 +8237,15 @@ function vPeople(forPrint = false) {
       : `<div class="card no-print cand-list"><h2 style="margin:0 0 6px">Кандидаты · ${C.length}</h2>${body}</div>`; })()}
   <div class="card no-print"><input type="search" class="srch-b" placeholder="Имя или телефон" aria-label="Поиск по фамилии, имени, родителю или телефону" data-change="pf" data-k="q" value="${h(F.q)}" style="margin-bottom:10px">
   ${peopleSummary(F, list.length)}
-  ${searching && !ui.peopleListOpen && forPrint !== true ? peopleQuick(list) : ''}
+  ${searching && !ui.peopleListOpen ? peopleQuick(list) : ''}
   <div><button type="button" class="btn people-filter-toggle" data-act="people-filters-toggle" aria-controls="people-filters" aria-expanded="${filtersOpen}">Фильтры</button>
   <div class="filters" id="people-filters" ${filtersOpen ? '' : 'hidden'}>${statusFilter}${sel('group', ['все', ...S.groups.map(g => g.name)], 'Группа')}${sel('belt', ['все', ...S.belts], 'Пояс')}${sel('sex', ['все', 'М', 'Ж'], 'Пол')}
   ${sel('ageMode', ['сейчас', 'на дату соревнований', 'на 31.12'], 'Возраст считать')}${num('ageFrom', 'Возраст от', '0')}${num('ageTo', 'Возраст до', '99')}${num('yFrom', 'Год рожд. от', '2008')}${num('yTo', 'Год рожд. до', '2020')}
   ${sel('sort', ['name', 'age', 'group'], 'Сортировка').replace('>name<', '>по фамилии<').replace('>age<', '>по возрасту<').replace('>group<', '>по группе<')}
   ${hasFilter || F.ageMode !== 'сейчас' || F.sort !== 'name' ? '<div class="f filt-reset"><button class="btn" data-act="reset-filters" data-page="people">Сбросить фильтры</button></div>' : ''}</div></div>
   ${F.ageMode !== 'сейчас' && S.competition.date ? `<div class="small muted">Соревнования: ${h(S.competition.name)}, ${D.ru(S.competition.date)}</div>` : ''}</div>
-  <div class="print-only"><b>${h(S.club)}</b> — список спортсменов (${list.length}), ${D.ru(ix.today)}</div>
   <button type="button" class="btn result-list-toggle no-print" data-act="result-list-toggle" aria-controls="people-results" aria-expanded="${!!ui.peopleListOpen}"><span aria-hidden="true">${ui.peopleListOpen ? '▾' : '▸'}</span> Список спортсменов · ${list.length}</button>
-  <div id="people-results">${ui.peopleListOpen || forPrint === true ? peopleResultRows(list, F) : ''}</div>`;
+  <div id="people-results">${ui.peopleListOpen ? peopleResultRows(list, F) : ''}</div>`;
 }
 
 /* ---------- КАРТОЧКА ---------- */
@@ -12980,7 +13002,7 @@ async function exportData(newDir) {
 }
 /* 24.10.2026: «Поделиться копией» — системное меню телефона (Яндекс Диск, Telegram, почта…). Android отправляет только «простые» типы файлов,
    поэтому там копия уходит как «…json.txt» — внутри тот же JSON, программа её загружает так же */
-const APP_VER = '14.12.2026 (v299)';   // показывается в «Данные» и на экране PIN — чтобы видеть, обновилась ли программа
+const APP_VER = '14.12.2026 (v300)';   // показывается в «Данные» и на экране PIN — чтобы видеть, обновилась ли программа
 function canShareFiles() { try { return !!(navigator.share && navigator.canShare && navigator.canShare({ files: [new File(['{}'], 'x.txt', { type: 'text/plain' })] })); } catch (e) { return false; } }
 async function shareCopy() {
   const json = await exportPayload(), name = copyName(false), android = /Android/i.test(navigator.userAgent);
@@ -13318,26 +13340,54 @@ function csv(rows) { return '\ufeff' + rows.map(r => r.map(v => { const num = ty
    а отступ 12 мм дают повторяющиеся на каждом листе пустые шапка и подвал таблицы-обёртки. */
 const PRINT_NOHF = '@page{size:A4;margin:0}html,body{margin:0!important}body{padding:0 12mm!important}table.pp-wrap{width:100%;border-collapse:collapse;border:0}table.pp-wrap>thead>tr>td,table.pp-wrap>tfoot>tr>td{height:12mm;border:0!important;padding:0!important;background:none!important}table.pp-wrap>tbody>tr>td{border:0!important;padding:0!important;text-align:left!important;vertical-align:top}table.pp-wrap>tbody>tr{page-break-inside:auto!important;break-inside:auto!important}';
 const ppWrap = html => `<table class="pp-wrap"><thead><tr><td></td></tr></thead><tbody><tr><td>${html}</td></tr></tbody><tfoot><tr><td></td></tr></tfoot></table>`;
+function peoplePrintSheet() {
+  const F = ui.people, list = filteredPeople(), labels = peopleFilterLabels(F);
+  if (F.ageMode === 'на дату соревнований' && db.settings.competition.date)
+    labels.push(D.ru(db.settings.competition.date));
+  // Поиск может содержать телефон или имя родителя.
+  if (F.q.trim()) labels.push('Поиск применён');
+  const template = document.createElement('template');
+  template.innerHTML = peopleResultRows(list, F);
+  const table = template.content.querySelector('table.t');
+  table.classList.add('roster-sheet');
+  table.querySelectorAll('.no-print').forEach(cell => cell.remove());
+  const columns = table.tHead.rows[0].cells.length;
+  const empty = table.querySelector('td.empty');
+  if (empty) empty.colSpan = columns;
+  const heading = document.createElement('th');
+  heading.className = 'roster-heading';
+  heading.colSpan = columns;
+  heading.innerHTML = `<div class="roster-club">${h(db.settings.club)}</div>
+    <div class="roster-title"><span>Список спортсменов (${list.length})</span><time>${D.ru(ix.today)}</time></div>
+    <div class="roster-filters">${h(labels.join(' / '))}</div>`;
+  table.tHead.insertRow(0).appendChild(heading);
+  return table;
+}
 function collapsedListPrintHTML() {
-  if (document.querySelector('#people-results') && !ui.peopleListOpen) return vPeople(true);
   if (document.querySelector('#subs-results') && !ui.subsListOpen) return vSubs(true);
   return '';
 }
 window.addEventListener('beforeprint', () => {
+  if (document.querySelector('#people-results')) {
+    if (!document.querySelector('body > .roster-sheet')) document.body.appendChild(peoplePrintSheet());
+    return;
+  }
   const html = collapsedListPrintHTML();
   if (!html) return;
   const template = document.createElement('template');
   template.innerHTML = html;
-  const rows = template.content.querySelector('#people-results, #subs-results');
+  const rows = template.content.querySelector('#subs-results');
   document.getElementById(rows.id).replaceChildren(...rows.children);
 });
 window.addEventListener('afterprint', () => {
-  if (!ui.peopleListOpen) document.getElementById('people-results')?.replaceChildren();
+  document.querySelector('body > .roster-sheet')?.remove();
   if (!ui.subsListOpen) document.getElementById('subs-results')?.replaceChildren();
 });
 function printMain(title) {                               // печать текущего экрана без колонтитулов: то же содержимое и стили печати программы
   const css = [...document.querySelectorAll('head style')].map(x => x.textContent).join('\n').replace(/@page\{margin:12mm\}/g, '');
   const m = document.querySelector('main'); if (!m) return;
+  if (m.querySelector('#people-results'))
+    return openPrint(title || 'Спортсмены', peoplePrintSheet().outerHTML, css, { app: true, pages: true });
   const page = m.querySelector('[data-report-fold]') ? m.cloneNode(true) : m;
   if (page !== m) page.querySelectorAll('[data-report-fold]').forEach(d => { d.open = true; });
   openPrint(title || document.title, collapsedListPrintHTML() || page.innerHTML, css + 'body{font-size:11pt;background:#fff}', { app: true });
