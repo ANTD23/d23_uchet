@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="ru"><head><meta charset="utf-8">
-<meta name="d23-release" content="300">
+<meta name="d23-release" content="306">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="theme-color" content="#1C1F23">
 <meta name="color-scheme" content="light dark">
@@ -586,6 +586,9 @@ body.kb-on .tabbar{display:none}
 .sess-bar .progress{height:4px;border-radius:2px;background:var(--sunk);margin-top:10px;overflow:hidden}
 .sess-bar .progress i{display:block;height:100%;background:var(--accent-btn)}
 .sess-acts{margin-bottom:12px}
+.session-receipt{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:space-between;margin:10px 0;padding:10px 12px;background:var(--ink);color:var(--bg);border-radius:var(--r);font-weight:600;overflow-wrap:anywhere}
+.session-receipt .btn{min-height:44px;white-space:normal;max-width:100%;color:inherit;background:transparent;border-color:currentColor}
+@media(max-width:480px){.session-receipt .btn{width:100%}}
 details.menu{position:relative}
 details.menu > summary{list-style:none} details.menu > summary::-webkit-details-marker{display:none}
 .menu-pop{position:absolute;right:0;top:calc(100% + 6px);max-width:calc(100vw - 24px);z-index:35;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow-2);padding:6px;display:flex;flex-direction:column;gap:2px;min-width:240px}
@@ -859,6 +862,8 @@ body.jfs .card.flat.scroll.mscroll{max-height:calc(100vh - var(--jm-bar,105px))!
 .attn-visit-dates{margin:6px 0 2px;color:var(--ink);line-height:1.35;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
 .it.compact:not(.open)>.attn-visit-dates{display:none}
 .it-a{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.it-a .hide-debt{min-height:44px;white-space:normal}
+@media(max-width:380px){.it-a .hide-debt{width:100%}}
 .notice-status{display:inline-flex;align-items:center;vertical-align:middle}
 .it.fresh,.pl.fresh{background:var(--fresh);border-color:var(--fresh-line)} .it-new{font-size:.72rem;font-weight:700;letter-spacing:.02em;color:var(--fresh-ink);border:1px solid var(--fresh-line);border-radius:var(--r-pill);padding:0 7px;margin-left:6px;vertical-align:1px;white-space:nowrap} @media print{.it.fresh,.pl.fresh{background:none}.it-new{border-color:#000;color:#000}}
 .it.compact{padding:8px 8px 8px 16px} .it-c{display:flex;align-items:center;gap:10px} .it-cm{flex:1;min-width:0;cursor:pointer} .it.compact .it-t{margin:2px 0 0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
@@ -966,6 +971,8 @@ dialog.ask::backdrop{background:rgba(8,12,16,.55)}
 @media (max-width:860px), (pointer:coarse) and (max-height:500px){dialog.ask{width:100%;max-width:100%;margin:auto 0 0;border-radius:20px 20px 0 0}.ask-f{padding-bottom:calc(20px + env(safe-area-inset-bottom,0px))}.ask-f .btn{flex:1}}
 dialog.edit-exit .ask-f{display:grid;grid-template-columns:minmax(0,1fr)}
 dialog.edit-exit .btn{white-space:normal}
+dialog.session-cancel .ask-f .btn{white-space:normal;overflow-wrap:anywhere}
+@media(max-width:480px){dialog.session-cancel .ask-f{display:grid;grid-template-columns:minmax(0,1fr)}}
 dialog.edit-exit h2{margin:0 0 10px;font-size:1.16rem}
 dialog.edit-exit p{margin:0}
 .finish-check{overflow-wrap:anywhere}
@@ -1498,6 +1505,9 @@ body.kb-on #dlg:has(.visit-plan-preview) .dlg-f:has(#kb-hide){grid-template-colu
 .cash-bar b{margin-inline-start:auto;white-space:nowrap}
 .cash-bar.tiny b::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:7px;background:var(--cash-tone);vertical-align:.09em}
 .ledger-recon-history{margin:8px 0}
+.list li.recon-review{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;overflow-wrap:anywhere}
+.recon-review .recon-status{color:var(--warn);background:var(--warn-bg);padding:6px 10px;border-radius:8px;justify-self:start}
+.recon-review .btn{min-height:44px;justify-self:start;white-space:normal}
 .ledger-recon-history summary{padding:6px 0;font-size:.875rem;color:var(--ink-2)}
 [data-money-fold="balance-reconciliation"] .no-print{margin-top:8px}
 [data-money-fold="balance-reconciliation"] li{flex-wrap:wrap}
@@ -5759,7 +5769,8 @@ function undoTo(prev) {
   closeModal();
   const d = normalize(JSON.parse(prev)); db = d; persist('Изменение отменено');
 }
-function persist(msg, keepGuest = null, waitForCommit = false) {
+function persist(msg, keepGuest = null, waitForCommit = false, cancellation = null, undoLabel = undefined) {
+  clearSessionReceipt();
   if (guestReceipt !== keepGuest) guestReceipt = null;
   document.querySelectorAll('.toast[data-undo]').forEach(t => t.remove());
   if (staleTab || readRev() !== revMark) {           // №2: другая вкладка уже сохранила свои данные — не затираем их
@@ -5788,7 +5799,16 @@ function persist(msg, keepGuest = null, waitForCommit = false) {
     // Подтверждённый расчёт уже соответствует сохранённым данным.
     if (keepIndex) render.ixKey = renderIndexKey(owner, calculated.today);
     saveStatus(false); rerender();
-    if (msg && prev && !skipUndo && msg !== 'Изменение отменено') undoToast(msg, () => undoTo(prev));
+    if (cancellation) {
+      const revert = prev && !skipUndo && cancellation.label ? () => {
+        closeModal();
+        db = normalize(JSON.parse(prev));
+        render.keepScroll = true;
+        persist(cancellation.result, null, false, { id: cancellation.id });
+      } : null;
+      showSessionReceipt(cancellation.id, msg, cancellation.label, revert);
+    }
+    else if (msg && prev && !skipUndo && msg !== 'Изменение отменено') undoToast(msg, () => undoTo(prev), undoLabel);
     else if (msg) toast(msg);
   }, { reason: daily ? 'начало дня' : '', revision: owner.rev, guard: () => db === owner, removed }).then(() => true, () => {
     if (db === owner && request === saveRequest) saveStatus(true);
@@ -5800,12 +5820,68 @@ function persist(msg, keepGuest = null, waitForCommit = false) {
   if (undoJson === json && ix?.db === owner && ix !== previousIndex) captureUndoPeriods(ix);
   return result;
 }
-function undoToast(msg, fn) {                    // сообщение с кнопкой «Отменить» (6 с)
+let sessionReceipt = null;
+function clearSessionReceipt() {
+  const r = sessionReceipt;
+  if (!r) return;
+  sessionReceipt = null;
+  clearTimeout(r.timer);
+  r.node.remove();
+}
+function mountSessionReceipt(view, id) {
+  const r = sessionReceipt;
+  if (!r) return;
+  const slot = document.querySelector('main .session-receipt-slot');
+  if (!slot || view !== 'session' || id !== r.id || db !== r.owner || saveRequest !== r.request) {
+    clearSessionReceipt();
+    return;
+  }
+  if (r.node.parentNode !== slot) slot.replaceChildren(r.node);
+}
+function showSessionReceipt(id, message, label, revert) {
+  clearSessionReceipt();
+  if (location.hash !== '#session/' + id) return;
+  const node = document.createElement('div');
+  node.className = 'session-receipt';
+  node.setAttribute('role', 'status');
+  const text = document.createElement('span');
+  text.textContent = message;
+  node.append(text);
+  const r = sessionReceipt = { id, node, owner: db, request: saveRequest };
+  if (revert) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'btn';
+    button.textContent = label;
+    button.onclick = () => {
+      if (r !== sessionReceipt || !node.isConnected) return;
+      clearSessionReceipt();
+      if (db !== r.owner || r.request !== saveRequest || staleTab || readRev() !== revMark) {
+        notice('Данные изменились. Проверьте последнюю запись.');
+        return;
+      }
+      revert();
+    };
+    node.append(button);
+  }
+  mountSessionReceipt('session', id);
+  if (!node.isConnected) return;
+  r.timer = setTimeout(() => { if (r === sessionReceipt) clearSessionReceipt(); }, revert ? 6000 : 2600);
+  requestAnimationFrame(() => {
+    if (!node.isConnected || document.querySelector('dialog[open]')) return;
+    const bar = document.querySelector('.session-return');
+    const bottom = bar?.offsetHeight ? bar.getBoundingClientRect().top : innerHeight;
+    const rect = node.getBoundingClientRect();
+    if (rect.bottom > bottom - 10) window.scrollBy(0, rect.bottom - bottom + 10);
+    else if (rect.top < 0) node.scrollIntoView({block:'center'});
+  });
+}
+function undoToast(msg, fn, label = 'Отменить') {                    // сообщение с кнопкой «Отменить» (6 с)
   document.querySelectorAll('.toast').forEach(x => x.remove());
   const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg;
   const request = saveRequest, owner = db;
   t.dataset.undo = '';
-  const b = document.createElement('button'); b.className = 'btn sm'; b.textContent = 'Отменить';
+  const b = document.createElement('button'); b.className = 'btn sm'; b.textContent = label;
   b.onclick = () => {
     if (!t.isConnected) return;
     t.remove();
@@ -5823,7 +5899,7 @@ const dirty = () => db && db.rev > (meta.exportedRev || 0);
 /* ---------- окна программы вместо системных alert / confirm / prompt ---------- */
 function uiDialog(msg, o) {
   return new Promise(res => {
-    const d = document.createElement('dialog'); d.className = 'ask'; d.setAttribute('aria-modal', 'true');
+    const d = document.createElement('dialog'); d.className = o.sessionCancel ? 'ask session-cancel' : 'ask'; d.setAttribute('aria-modal', 'true');
     d.innerHTML = `<form><div class="ask-b"><p class="ask-t"></p>${o.type ? `<label class="f"><span>Для подтверждения напишите: ${h(o.type)}</span><input type="text" name="t" autocomplete="off" autocapitalize="characters"></label><p class="ask-err" hidden>Слово не совпадает.</p>` : ''}</div>
       <div class="ask-f">${o.cancel === false ? '' : `<button type="button" class="btn" data-v="no">${h(o.cancelText || 'Отмена')}</button>`}<button type="submit" class="btn ${o.danger ? 'danger-fill' : 'primary'}" data-v="yes">${h(o.ok)}</button></div></form>`;
     d.querySelector('.ask-t').textContent = String(msg);
@@ -6099,6 +6175,7 @@ function renderNow(calculated) {
   let patched = false;
   if (keep && main0 && main0.contains(keep)) { const t = document.createElement('main'); t.innerHTML = body; patched = patchKeep(main0, t, keep); }
   if (!patched) document.getElementById('app').innerHTML = `<div class="shell">${navHTML(navKey)}<main>${body}</main></div>`;
+  mountSessionReceipt(v, arg);
   tabbarObserver?.disconnect();
   if (tabbarObserver) tabbarObserver.observe(document.querySelector('.tabbar'), {box:'border-box'});
   if (v === 'person') applySections();
@@ -6453,11 +6530,17 @@ function attnMark(key, on, save = true) {
   if (on) db.attnDone[key] = ix.today; else delete db.attnDone[key];
   if (!db.planLog || db.planLog.d !== ix.today) db.planLog = { d: ix.today, items: {} };
   if (!on) delete db.planLog.items[key];
+  const it = on && attention().find(x => attnKey(x) === key);
   if (on) {
-    const it = attention().find(x => attnKey(x) === key);
     if (it) db.planLog.items[key] = { aid: it.a ? it.a.id : '', text: it.text, tone: it.tone, tpl: it.tpl || '', sub: it.sub || '', money: !!it.money, go: it.go || '' };
   }
-  if (save) { render.keepScroll = true; persist(on ? 'Отмечено как сделанное' : 'Возвращено в список'); }
+  if (save) {
+    render.keepScroll = true;
+    if (it?.unpaid) {
+      const multiple = owedAll(it.a.id).n > 1;
+      persist(multiple ? 'Задача скрыта. Посещения не оплачены' : 'Задача скрыта. Посещение не оплачено', null, false, null, 'Вернуть');
+    } else persist(on ? 'Отмечено как сделанное' : 'Возвращено в список');
+  }
 }
 /* 20.10.2026: кто сейчас на заморозке (болеет) — по сегодняшнему дню */
 function frozenNow() {
@@ -6502,6 +6585,9 @@ function alertSections(list, fn) {
     + (people.size ? `<details class="attn-later attn-sec s-sick" data-frz data-today-section="frozen" ${meta.frzOpen ? 'open' : ''}><summary class="attn-h">Заморозка · ${people.size} ${plural(people.size, 'человек', 'человека', 'человек')}${frz.length ? ' · пунктов ' + frz.length : ''}</summary>${roster}${frz.length ? `<div class="fz-sub">Что сделать · ${frz.length}</div>` : ''}${frz.map(x => fn(x, true)).join('')}</details>` : '');
 }
 /* действия пункта: первая кнопка — главная, остальные — в меню «⋯» (команды кнопок прежние) */
+function hideDebtButton(key) {
+  return `<button class="btn sm hide-debt" data-act="attn-done" data-key="${h(key)}">Убрать из задач</button>`;
+}
 function actsHTML(list, right = '') {
   list = list.filter(Boolean);
   const main = list.length ? list[0].replace('class="btn sm', 'class="btn sm primary') : '';
@@ -6669,7 +6755,7 @@ function attnItem(x, compact) {
   const visitDates = attnVisitDates(x.visitDetails);
   const action = noticeAction(x), manual = noticeButton(x, action);
   const undo = x.noticeType ? notifyUndoButton(x.sub, x.noticeType) : '';
-  const done = action || x.noticeType || x.endSent || x.receipt ? '' : x.taskRef ? `<button class="done-cb" data-act="attn-done" data-key="${h(attnKey(x))}" aria-label="Задача выполнена" title="Выполнено — отметить задачу">✓</button>`
+  const done = action || x.noticeType || x.endSent || x.receipt ? '' : x.unpaid ? hideDebtButton(attnKey(x)) : x.taskRef ? `<button class="done-cb" data-act="attn-done" data-key="${h(attnKey(x))}" aria-label="Задача выполнена" title="Выполнено — отметить задачу">✓</button>`
     : `<button class="done-cb" data-act="attn-done" data-key="${h(attnKey(x))}" aria-label="Сделано — убрать из списка" title="Сделано — убрать из списка, пока ситуация не изменится">✓</button>`;
   const ph = c.contact ? `<span class="ph">${telLink(c.contact)}${c.contactWho && c.contactWho !== 'сам' ? ' · ' + h(c.contactWho) : ''}</span>` : '';
   const fr = attnFresh(x);
@@ -6683,7 +6769,7 @@ function attnItem(x, compact) {
       ${x.endDate ? `<time datetime="${h(x.endDate)}" title="Дата окончания абонемента">${D.ru(x.endDate)}</time>` : ''}
       ${x.endNotifiedAt ? `<span class="warned">✉ предупреждён ${D.short(x.endNotifiedAt)}</span>` : ''}
       </div></div>` : '';
-    return `<article class="it compact ${x.tone}${x.taskRef ? ' is-task' : ''}${x.ended ? ' is-ended' : ''}${/ — предупреждён \d/.test(x.text) ? ' is-warned' : ''}${open ? ' open' : ''}${fr ? ' fresh' : ''}" data-it="${h(k)}" data-reminder="${h(reminderId(x,k))}"><div class="it-c"><div class="it-cm" role="button" tabindex="0" aria-expanded="${open}" title="Показать телефон и действия"><div class="it-h">${heading}<span class="it-more" aria-hidden="true">▾</span></div>${endSummary}${visitPaymentHTML(x) || `<p class="it-t${endSummary ? ' it-end-details' : ''}">${attnTxt(body)}</p>`}</div>${done}${balance ? `<div class="it-sent-side">${balance}${undo}</div>` : undo}</div>${visitDates}${actsHTML(acts)}${manual}</article>`;
+    return `<article class="it compact ${x.tone}${x.taskRef ? ' is-task' : ''}${x.ended ? ' is-ended' : ''}${/ — предупреждён \d/.test(x.text) ? ' is-warned' : ''}${open ? ' open' : ''}${fr ? ' fresh' : ''}" data-it="${h(k)}" data-reminder="${h(reminderId(x,k))}"><div class="it-c"><div class="it-cm" role="button" tabindex="0" aria-expanded="${open}" title="Показать телефон и действия"><div class="it-h">${heading}<span class="it-more" aria-hidden="true">▾</span></div>${endSummary}${visitPaymentHTML(x) || `<p class="it-t${endSummary ? ' it-end-details' : ''}">${attnTxt(body)}</p>`}</div>${x.unpaid ? '' : done}${balance ? `<div class="it-sent-side">${balance}${undo}</div>` : undo}</div>${visitDates}${actsHTML(acts, x.unpaid ? done : '')}${manual}</article>`;
   }
   const head = `<div class="it-h">${heading}</div>`;
   return `<article data-reminder="${h(reminderId(x,attnKey(x)))}" class="it ${x.tone}${x.taskRef ? ' is-task' : ''}${x.ended ? ' is-ended' : ''}${/ — предупреждён \d/.test(x.text) ? ' is-warned' : ''}${fr ? ' fresh' : ''}">${balance ? `<div class="it-sent-head">${head}${balance}</div>` : head}${visitPaymentHTML(x, undo) || `<p class="it-t">${attnTxt(body, undo)}</p>`}${visitDates}${actsHTML(acts, done)}${manual}</article>`;
@@ -6789,7 +6875,7 @@ function restoreReminder(r) {
   }
   if (!target) return;
   if (r.open && target.dataset.reminder === r.rows[r.position] && target.matches('.it.compact:not(.open)')) {
-    itToggle(target.querySelector('.it-cm'));
+    itToggle(target.querySelector('.it-cm'), false);
   }
   const top = (document.querySelector('.mtop')?.offsetHeight || 0) + 6;
   const bottom = innerHeight - (document.querySelector('.tabbar')?.offsetHeight || 0) - 8;
@@ -6977,7 +7063,7 @@ function planRow(it) {
   const action = it.done ? null : noticeAction(x);
   const cb = rc ? `<button class="pl-cb" data-act="op-new" data-kind="out" data-cat="${h(rc.cat)}" data-rec="${h(rc.rec)}" data-period="${rc.ym}" data-amount="${rc.amt}" title="Оплачено — внести расход"></button>`
     : it.chk ? (it.done ? '<span class="pl-cb on">✓</span>' : `<button class="pl-cb" data-act="check-mark" data-src="${h(it.chk.src)}" data-id="${h(it.chk.id)}" title="Чек выбит"></button>`)
-    : action || x.noticeType || x.endSent ? ''
+    : action || x.noticeType || x.endSent || (x.unpaid && !it.done) ? ''
     : x.receipt ? '<span class="pl-cb" aria-hidden="true"></span>'
     : it.logged ? '<span class="pl-cb on" title="Сделано">✓</span>'
     : `<button class="pl-cb${it.done ? ' on' : ''}" data-act="plan-done" data-key="${h(it.key)}" title="${it.done ? 'Вернуть' : 'Сделано'}">${it.done ? '✓' : ''}</button>`;
@@ -7005,7 +7091,7 @@ function planRow(it) {
     x.cand ? `<button class="btn sm" data-act="cand-group" data-id="${h(x.cand)}">В группу</button><button class="btn sm" data-act="cand-again" data-id="${h(x.cand)}">Ещё пробное</button><button class="btn sm" data-act="cand-arch" data-id="${h(x.cand)}">В архив</button>` : '',
     x.candAnon ? `<button class="btn sm" data-act="cand-anon">Обезличить</button>` : '',
     aid ? `<a class="btn sm ghost" href="#person/${h(aid)}">Карточка</a>` : '',
-  ]);
+  ], x.unpaid && !it.done ? hideDebtButton(it.key) : '');
   return `<li data-reminder="${h(reminderId(x,it.key))}" class="pl t-${it.tone || 'warn'}${it.done ? ' done' : ''}${fresh ? ' fresh' : ''}${x.taskRef ? ' is-task' : ''}${x.ended ? ' is-ended' : ''}">${cb}<div class="pl-b"><div class="pl-h">${name ? `<b>${h(name)}</b>` : ''}${fresh ? '<span class="it-new">новое</span>' : ''}${w.phone ? ` ${telLink(w.phone)}${w.rel ? ' <span class="small muted">' + h(w.rel) + '</span>' : ''}` : ''}${it.tone === 'bad' && !it.done ? ' <span class="chip bad">срочно</span>' : ''}</div>
     ${visitPaymentHTML(x, undo) || `<div class="pl-t">${attnTxt(text)}</div>`}${attnVisitDates(x.visitDetails)}${it.done || !btns ? '' : `<div class="pl-a">${btns}</div>`}${noticeButton(x, action)}${x.visitPayment ? '' : undo}</div></li>`;
 }
@@ -7782,11 +7868,62 @@ function vChargedCancellation(s) {
     ${s.cancelNote ? `<div class="cancel-note"><b>Причина отмены</b><p>${h(s.cancelNote)}</p></div>` : ''}
     <div class="row no-print"><button class="btn" data-act="cancel-note" data-id="${h(s.id)}">${s.cancelNote ? 'Изменить причину' : 'Добавить причину'}</button>
     <button class="btn" data-act="cancel-undo" data-id="${h(s.id)}">Снять отмену занятия</button>
-    <a class="btn" href="#today">Готово</a></div></div>
+    <a class="btn" href="#today">Готово</a></div><div class="session-receipt-slot no-print"></div></div>
     ${members.length ? `<div class="card flat"><ul class="list">${members.map(a =>
       `<li><span class="who"><b>${h(shortName(a))}</b></span><span class="cell-m m-o-charge" title="Отменено без продления">${CANCEL_CHARGED}</span></li>`).join('')}</ul></div>` : ''}`;
 }
 
+// Обычная отмена меняет только клетки состава с групповым учётом.
+// Пустой объект означает, что до отмены отметок не было. У старых записей поля нет.
+function restoredRegularMarks(s) {
+  const marks = { ...s.marks };
+  for (const [id, mark] of Object.entries(marks)) {
+    if (mark !== 'о') continue;
+    const old = s.beforeCancelMarks?.[id];
+    if (typeof old === 'string' && old && old !== 'о') marks[id] = old;
+    else delete marks[id];
+  }
+  return marks;
+}
+async function confirmRegularChange(s, restore, count = 0) {
+  const revision = saveRequest;
+  const label = [s.group, D.ru(s.date), s.time].filter(Boolean).join(' · ');
+  const old = restore && !s.beforeCancelMarks;
+  if (restore) count = Object.keys(s.beforeCancelMarks || {}).filter(id => s.marks[id] === 'о' && s.beforeCancelMarks[id]).length;
+  const n = count + ' ' + plural(count, 'отметку', 'отметки', 'отметок');
+  const title = restore ? 'Восстановить занятие?' : 'Отменить занятие?';
+  const message = old
+    ? 'Прежние отметки не сохранены. Клетки с «о» станут пустыми. Заполните их вручную. Остальные отметки останутся.'
+    : restore
+      ? (count ? 'Вернём ' + n + '. ' : 'Снимем отметки «о». ') + 'Поздние исправления сохранятся. Остатки занятий пересчитаются.'
+      : 'По групповым абонементам занятие не спишется.' + (count ? ' Сохраним ' + n + ' и вернём при снятии отмены.' : '') +
+        '\nОтметки гостей и тех, кто платит за каждое посещение, не изменятся.';
+  const ok = restore ? (old ? 'Очистить «о»' : count ? 'Восстановить отметки' : 'Восстановить занятие') : 'Отменить занятие';
+  if (!await uiDialog(title + '\n' + label + '\n\n' + message, { sessionCancel: true, ok, cancelText: 'Назад', danger: !restore || old })) return false;
+  if (revision !== saveRequest || !db?.sessions.includes(s) || staleTab || readRev() !== revMark) {
+    notice('Данные изменились. Откройте занятие заново и проверьте отметки.');
+    return false;
+  }
+  return true;
+}
+async function cancelRegularSession(s) {
+  if (!s || s.cancelCharge || Object.values(s.marks).includes('о')) return;
+  const members = sessionMembers(s).filter(a => !perVisitOn(a, s.date));
+  if (!members.length) return notice('Нет групповых отметок для отмены. Разовые посещения и гости учитываются отдельно.');
+  const saved = Object.fromEntries(members.filter(a => s.marks[a.id]).map(a => [a.id, s.marks[a.id]]));
+  if (!await confirmRegularChange(s, false, Object.keys(saved).length)) return;
+  s.beforeCancelMarks = saved;
+  for (const a of members) s.marks[a.id] = 'о';
+  render.keepScroll = true;
+  const request = saveRequest + 1;
+  if (!await persist() || request !== saveRequest || !db.sessions.includes(s)) return;
+  showSessionReceipt(s.id, 'Занятие отменено', 'Вернуть занятие', () => {
+    s.marks = restoredRegularMarks(s);
+    delete s.beforeCancelMarks;
+    render.keepScroll = true;
+    persist('Занятие восстановлено', null, false, { id: s.id });
+  });
+}
 function openCancellationNote(s) {
   const editing = !!s.cancelCharge;
   const title = editing ? 'Примечание к отмене' : 'Отменить без продления';
@@ -7796,7 +7933,9 @@ function openCancellationNote(s) {
     submit: editing ? 'Сохранить' : 'Отменить без продления',
     onSubmit(fd) {
       if (!editing) {
-        s.beforeCancelMarks = s.marks;
+        // При смене вида отмены возвращаемся к исходному занятию, сохраняя поздние исправления.
+        s.beforeCancelMarks = s.beforeCancelMarks && Object.values(s.marks).includes('о')
+          ? restoredRegularMarks(s) : s.marks;
         s.marks = Object.fromEntries(sessionMembers(s).map(a => [a.id, CANCEL_CHARGED]));
         s.cancelCharge = true;
         if (ui.unmarkedSession === s.id) ui.unmarkedSession = '';
@@ -7805,7 +7944,10 @@ function openCancellationNote(s) {
       if (note) s.cancelNote = note;
       else delete s.cancelNote;
       render.keepScroll = true;
-      persist(editing ? 'Примечание сохранено' : 'Занятие отменено без продления');
+      if (editing) persist('Примечание сохранено');
+      else persist('Занятие отменено без продления', null, false, {
+        id: s.id, label: 'Вернуть занятие', result: 'Занятие восстановлено'
+      });
     }
   });
 }
@@ -7813,12 +7955,12 @@ function openCancellationNote(s) {
 // Команды одни и те же для обеих раскладок. Массовые действия недоступны при проверке пропусков.
 function sessionControls(s, onlyMissing, none, cancelled, sameDay) {
   const all = `<button class="btn" data-act="mark-all" data-id="${s.id}" data-m="+">Все были</button>`, trial = `<button class="btn" data-act="cand-new" data-group="${h(s.group)}" data-date="${s.date}" data-sid="${h(s.id)}" title="Новый человек на пробном занятии — кандидат">＋ Пробное</button>`, rest = `<button class="btn" data-act="mark-rest" data-id="${s.id}" title="Поставить «н», при заморозке — «б». Разовые останутся без отметки" ${s.finished || !none ? 'disabled' : ''}>Заполнить оставшихся</button>`;
-  const cancel = `${cancelled ? `<button class="btn" data-act="cancel-undo" data-id="${s.id}" title="Убрать отметки «о» у всех">Снять отмену занятия</button>` : `<button class="btn" data-act="mark-all" data-id="${s.id}" data-m="о">Занятие отменено</button>`}${s.group ? `<button class="btn" data-act="cancel-charge" data-id="${h(s.id)}">Отменить без продления</button>` : ''}`, brief = `<button class="btn" data-act="brief-session" data-id="${s.id}" title="Отметить инструктаж по ТБ тем, кто на занятии">Инструктаж по ТБ</button>`;
+  const cancel = `${cancelled ? `<button class="btn" data-act="cancel-undo" data-id="${s.id}" title="Снять отмену занятия">Снять отмену занятия</button>` : `<button class="btn" data-act="mark-all" data-id="${s.id}" data-m="о">Занятие отменено</button>`}${s.group ? `<button class="btn" data-act="cancel-charge" data-id="${h(s.id)}">Отменить без продления</button>` : ''}`, brief = `<button class="btn" data-act="brief-session" data-id="${s.id}" title="Отметить инструктаж по ТБ тем, кто на занятии">Инструктаж по ТБ</button>`;
   const time = `<button class="btn sm" data-act="session-time" data-id="${h(s.id)}">Время занятия</button>`, add = `${s.group ? `<button class="btn sm" data-act="session-new" data-id="${h(s.id)}">Добавить занятие на эту дату</button>` : ''}`;
   const finish = `${s.group && !cancelled && s.date <= ix.today ? `<button class="btn sm" data-act="session-finish" data-id="${h(s.id)}">${s.finished ? 'Снять завершение' : 'Завершить занятие'}</button>` : ''}`, reconcile = `${sameDay.some(x => x !== s && (!x.time || !s.time || x.time === s.time)) ? `<button class="btn sm" data-act="session-reconcile" data-id="${h(s.id)}">Разобрать совпадение</button>` : ''}`;
   if (!PHONE_MQ.matches) return `<div class="row no-print sess-acts" ${onlyMissing ? 'style="display:none"' : ''}>${all}${trial}${guestButton(s)}${rest}
     <details class="menu"><summary class="btn" aria-label="Другие действия с занятием">Ещё ⋯</summary><div class="menu-pop">${cancel}${brief}</div></details></div>
-    <div class="row no-print">${time}${add}${finish}${reconcile}</div>`;
+    <div class="row no-print">${time}${add}${finish}${reconcile}</div><div class="session-receipt-slot no-print"></div>`;
   const open = ui.sessionControls === s.id && !onlyMissing;
   return `<div class="sess-tools no-print">
     <div class="sess-tools-head">
@@ -7832,6 +7974,7 @@ function sessionControls(s, onlyMissing, none, cancelled, sameDay) {
       <h3>Расписание</h3><div class="sess-tool-pair">${time}${add}</div>
       ${onlyMissing ? '' : `<div class="sess-tool-pair sess-cancel">${cancel}</div>`}
     </div>
+    <div class="session-receipt-slot"></div>
     ${reconcile}
   </div>`;
 }
@@ -11422,14 +11565,14 @@ function moneyMovementChart(from, to) {
     ${chart}<p class="small muted">По датам фактических платежей. Переводы и корректировки видны в операциях.</p>
     </div></details>`;
 }
-function openBalanceReconciliation() {
+function openBalanceReconciliation(repeat = null) {
   const settings = finS(db);
   if (!settings.start || settings.start > ix.today) { notice('Сначала задайте начало учёта денег и начальные остатки.'); return; }
   const opts = settings.accounts.map(a => [a.id, a.name]);
   const calc = (acc, date) => ledgerCents(finBalances(db, date, finItems())?.[acc] || 0);
   modal('Сверка счёта', `<div class="fgrid">
-    ${FS('acc', 'Счёт', opts, settings.defAcc, 'required aria-label="Счёт"')}
-    ${F('date', 'Дата сверки', ix.today, 'date', 'required min="' + settings.start + '" max="' + ix.today + '"')}
+    ${FS('acc', 'Счёт', opts, repeat?.acc ?? settings.defAcc, 'required aria-label="Счёт"')}
+    ${F('date', 'Дата сверки', repeat?.date ?? ix.today, 'date', 'required min="' + settings.start + '" max="' + ix.today + '"')}
     <div class="f"><span>По программе на конец дня</span><b id="reconcile-book">—</b></div>
     ${F('real', 'Фактический остаток, ₽', '', 'number', 'required step="0.01" inputmode="decimal"')}
     <div class="f"><span>Разница</span><b id="reconcile-difference">—</b></div>
@@ -11471,8 +11614,21 @@ function balanceReconciliationCard() {
     const delta = x.actual - x.expected;
     const balance = latest ? finBalances(db, x.date, items)?.[x.acc] : null;
     const changed = balance != null && ledgerCents(balance) !== x.expected;
+    if (changed) {
+      const change = ledgerCents(balance) - x.expected;
+      const oldResult = delta ? 'разница ' + (delta > 0 ? '+' : '') + rub(delta / 100) : 'сходилось';
+      return `<li class="recon-review">
+        <b>${h(accName(x.acc))} · ${D.ru(x.date)}</b>
+        <b class="recon-status">Нужна повторная сверка</b>
+        <span>Расчёт на конец дня изменился на ${change > 0 ? '+' : ''}${rub(change / 100)}</span>
+        <b>Теперь по программе ${rub(balance)}</b>
+        <span class="small">На момент сверки ${oldResult}. По программе ${rub(x.expected / 100)} · фактически ${rub(x.actual / 100)}</span>
+        ${x.note ? `<span class="small">${h(x.note)}</span>` : ''}
+        <button class="btn primary" data-act="balance-repeat" data-acc="${h(x.acc)}" data-date="${h(x.date)}">Сверить снова</button>
+      </li>`;
+    }
     return `<li><div class="who"><b>${h(accName(x.acc))} · ${D.ru(x.date)}</b>
-      <span class="small">По программе ${rub(x.expected / 100)} · фактически ${rub(x.actual / 100)}</span>${x.note ? `<span class="small">${h(x.note)}</span>` : ''}${x.priorMixedBalance ? '<span class="small muted">Сверка до перехода на учёт клуба</span>' : ''}${changed ? `<span class="small muted">После сверки расчёт на эту дату изменился: ${rub(balance)}</span>` : ''}</div>
+      <span class="small">По программе ${rub(x.expected / 100)} · фактически ${rub(x.actual / 100)}</span>${x.note ? `<span class="small">${h(x.note)}</span>` : ''}${x.priorMixedBalance ? '<span class="small muted">Сверка до перехода на учёт клуба</span>' : ''}</div>
       <b class="num">${delta ? (delta > 0 ? '+' : '') + rub(delta / 100) : 'Сходится'}</b></li>`;
   }).join('') + '</ul>';
   return `${moneyFold('balance-reconciliation', 'Сверка счетов')}
@@ -13002,7 +13158,7 @@ async function exportData(newDir) {
 }
 /* 24.10.2026: «Поделиться копией» — системное меню телефона (Яндекс Диск, Telegram, почта…). Android отправляет только «простые» типы файлов,
    поэтому там копия уходит как «…json.txt» — внутри тот же JSON, программа её загружает так же */
-const APP_VER = '14.12.2026 (v300)';   // показывается в «Данные» и на экране PIN — чтобы видеть, обновилась ли программа
+const APP_VER = '16.12.2026 (v306)';   // показывается в «Данные» и на экране PIN — чтобы видеть, обновилась ли программа
 function canShareFiles() { try { return !!(navigator.share && navigator.canShare && navigator.canShare({ files: [new File(['{}'], 'x.txt', { type: 'text/plain' })] })); } catch (e) { return false; } }
 async function shareCopy() {
   const json = await exportPayload(), name = copyName(false), android = /Android/i.test(navigator.userAgent);
@@ -13130,7 +13286,8 @@ function validateDb(d) {
     if (error) return error;
     if (s.time && !byTime.test(s.time)) return place + ' · неверное время занятия';
     if (!backupRecord(s.marks) || s.trial != null && !backupRecord(s.trial)) return place + ' · неверные отметки';
-    for (const id of [...Object.keys(s.marks), ...Object.keys(s.trial || {})]) {
+    if (s.beforeCancelMarks != null && !backupRecord(s.beforeCancelMarks)) return place + ' · неверные отметки до отмены';
+    for (const id of [...Object.keys(s.marks), ...Object.keys(s.trial || {}), ...Object.keys(s.beforeCancelMarks || {})]) {
       if (!athletes.has(id)) return place + ' · отметка неизвестного спортсмена «' + id + '»';
     }
   }
@@ -14754,6 +14911,12 @@ const ACT = {
   'money-csv': el => moneyCSV(el),
   'balance-accounts': () => openBalanceAccounts(),
   'balance-reconcile': () => openBalanceReconciliation(),
+  'balance-repeat': el => {
+    const { acc, date } = el.dataset, settings = finS(db);
+    if (!settings.accounts.some(a => a.id === acc) || !date || date < settings.start || date > ix.today)
+      return notice('Проверьте счёт и дату в настройках учёта.');
+    openBalanceReconciliation({ acc, date });
+  },
   'ledger-chart-open': el => {
     Object.assign(ui.money, { from: el.dataset.from, to: el.dataset.to, kind: el.dataset.kind, acc: 'all', cats: null, q: '', per: '' });
     (ui.money.folds ||= new Map()).set('ops-filters', true);
@@ -14865,10 +15028,14 @@ const ACT = {
       delete s.cancelCharge;
       delete s.cancelNote;
     } else {
-      if (!await ask('Снять отмену занятия? Отметки «о» уберутся у всех, клетки станут пустыми — поставьте «+», «н» или «б».')) return;
-      for (const k of Object.keys(s.marks)) if (s.marks[k] === 'о') delete s.marks[k];
+      if (!await confirmRegularChange(s, true)) return;
+      s.marks = restoredRegularMarks(s);
+      delete s.beforeCancelMarks;
     }
-    render.keepScroll = true; persist('Отмена занятия снята');
+    render.keepScroll = true;
+    persist('Занятие восстановлено', null, false, {
+      id: s.id, label: 'Вернуть отмену занятия', result: 'Занятие снова отменено'
+    });
   },
   'subs-show-all': () => { meta.subsShow = { n: 'all', per: 'all' }; writeMeta(); rerender(); },
   'brief-new': el => { const d = el.dataset.date && el.dataset.date < ix.today ? el.dataset.date : ix.today; openBrief([el.dataset.id], d, el.dataset.date ? (briefNeed(ix.ath.get(el.dataset.id), el.dataset.date) || {}).kind : ''); },
@@ -14948,6 +15115,10 @@ const ACT = {
       const A = db.athletes.find(x => x.id === cA.id); if (A.candNext && A.candNext <= s.date) delete A.candNext; if (!A.candFrom || s.date < A.candFrom) A.candFrom = s.date; }
     if (el.dataset.m === '+' && cur !== '+' && !isC) debtRemind(el.dataset.aid, s.date);
     if (!PHONE_MQ.matches && el.dataset.m === '+' && cur !== '+') { const a = ix.ath.get(el.dataset.aid), nd = a && briefNeed(a, s.date); if (nd) setTimeout(() => toast(`${shortName(a)}: нет записи о ${nd.kind === 'первичный' ? 'первичном' : 'внеплановом'} инструктаже — проведите до занятия и возьмите подпись в журнале`), 50); }
+    if (cur === 'о' && s.beforeCancelMarks) {
+      delete s.beforeCancelMarks[el.dataset.aid];
+      if (!Object.values(s.marks).includes('о')) delete s.beforeCancelMarks;
+    }
     if (s.marks[el.dataset.aid] !== '+' && s.trial) delete s.trial[el.dataset.aid];
     if (el.dataset.m === 'с' && cur !== 'с' && !tripOf(s.date)) toast('Внимание: ' + D.ru(s.date) + ' не входит ни в один объявленный период выезда (п. 9.6.2.1). Внесите выезд в «Турниры» → «Ближайшее соревнование и выезды» или поставьте другую отметку.');
     const askE = el.dataset.m === '+' && cur !== '+' ? [el.dataset.aid] : [];
@@ -14963,14 +15134,14 @@ const ACT = {
       });
     } },
   'mark-all': async el => { const s = db.sessions.find(x => x.id === el.dataset.id); const m = el.dataset.m; const before = JSON.stringify(s.marks);
-    if (m === 'о' && !await ask('Отметить занятие отменённым для всех? Оно не спишется ни у кого.')) return;
+    if (m === 'о') return cancelRegularSession(s);
     if (m === '+') { const n = sessionMembers(s).filter(a => !s.marks[a.id] && !perVisitOn(a, s.date) && a.status !== 'приостановил' && a.status !== 'кандидат').length;   // кандидата отмечают по одному (пробное)
       if (!n) { toast('Все уже отмечены'); return; }
       if (!await ask(`Поставить «был» всем неотмеченным (${n} ${plural(n, 'человек', 'человека', 'человек')})?`)) return; }
     const request = saveRequest + 1;
     const askE = [];
-    sessionMembers(s).forEach(a => { if (m === 'о') { if (!perVisitOn(a, s.date)) s.marks[a.id] = m; } else if (!s.marks[a.id] && !perVisitOn(a, s.date) && !(m === '+' && (a.status === 'приостановил' || a.status === 'кандидат'))) { s.marks[a.id] = sickOn(a.id, s.date) ? 'б' : m; if (s.marks[a.id] === '+') askE.push(a.id); } }); render.keepScroll = true; if (!await persist()) return;
-    if (saveRequest === request && db.sessions.includes(s)) undoToast(m === 'о' ? 'Занятие отменено' : 'Отмечено', () => { s.marks = JSON.parse(before); render.keepScroll = true; persist('Отметки возвращены'); });
+    sessionMembers(s).forEach(a => { if (!s.marks[a.id] && !perVisitOn(a, s.date) && !(m === '+' && (a.status === 'приостановил' || a.status === 'кандидат'))) { s.marks[a.id] = sickOn(a.id, s.date) ? 'б' : m; if (s.marks[a.id] === '+') askE.push(a.id); } }); render.keepScroll = true; if (!await persist()) return;
+    if (saveRequest === request && db.sessions.includes(s)) undoToast('Отмечено', () => { s.marks = JSON.parse(before); render.keepScroll = true; persist('Отметки возвращены'); });
     endedAsk(askE, s.date); },
   'mark-rest': el => fillMissing(db.sessions.find(s => s.id === el.dataset.id)),
   'guest-open': el => guestPicker(db.sessions.find(s => s.id === el.dataset.id)),
@@ -15190,8 +15361,31 @@ const ACT = {
 document.addEventListener('click', e => { document.querySelectorAll('details.menu[open]').forEach(d => { if (!d.contains(e.target)) d.open = false; }); }, true);
 document.addEventListener('click', e => { const b = e.target.closest('.menu-pop [data-act]'); if (b) setTimeout(() => { const d = b.closest('details.menu'); if (d) d.open = false; }, 0); });   // 13.11.2026: выбрали пункт — меню закрывается
 /* 23.10.2026: компактный пункт «Требует внимания» — нажатие раскрывает телефон и кнопки (без перерисовки; помним до перезагрузки) */
-function itToggle(cm) { const it = cm.closest('.it.compact'); if (!it) return; const on = !it.classList.contains('open'); it.classList.toggle('open', on); cm.setAttribute('aria-expanded', on);
-  ui.itOpen = ui.itOpen || new Set(); if (on) ui.itOpen.add(it.dataset.it); else ui.itOpen.delete(it.dataset.it); }
+function revealReminderActions(it) {
+  const bar = document.querySelector('.tabbar')?.getBoundingClientRect();
+  if (!bar?.height) return;
+  const vv = window.visualViewport;
+  const limit = Math.min(bar.top, vv ? vv.offsetTop + vv.height : innerHeight);
+  const covered = [...it.querySelectorAll('button, a, summary')].some(el => {
+    const r = el.getBoundingClientRect();
+    return r.height && r.bottom > limit;
+  });
+  if (!covered) return;
+  const distance = Math.ceil(it.getBoundingClientRect().bottom + 12 - limit);
+  if (distance > 0) window.scrollBy({
+    top: distance, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'
+  });
+}
+function itToggle(cm, reveal = true) {
+  const it = cm.closest('.it.compact');
+  if (!it) return;
+  const on = it.classList.toggle('open');
+  cm.setAttribute('aria-expanded', on);
+  ui.itOpen ||= new Set();
+  if (on) ui.itOpen.add(it.dataset.it);
+  else ui.itOpen.delete(it.dataset.it);
+  if (on && reveal) revealReminderActions(it);
+}
 document.addEventListener('click', e => { const cm = e.target.closest && e.target.closest('.it-cm'); if (!cm || e.target.closest('a,button')) return; itToggle(cm); });
 document.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.classList && e.target.classList.contains('nt-card') && e.target === document.activeElement) { e.preventDefault(); noteView(e.target.dataset.id); } });   // 15.11.2026: карточка заметки с клавиатуры
 document.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.classList && e.target.classList.contains('it-cm')) { e.preventDefault(); itToggle(e.target); } });
@@ -16508,10 +16702,51 @@ function d23WorkerInfo(worker = navigator.serviceWorker?.controller) {
   const index = new URL('index.html', root).href;
   const workerURL = new URL('sw.js', root).href;
   const transitionCache = 'd23-transition';
-  app.innerHTML = '<main class="pin-screen"><div class="card"><h1>Club D23</h1><p role="status">Проверяем версию программы…</p><button class="btn primary" hidden>Повторить</button></div></main>';
+  app.innerHTML = '<main class="pin-screen"><div class="card"><h1>Club D23</h1><p role="status">Проверяем версию программы…</p><button class="btn primary" hidden style="display:none">Повторить</button></div></main>';
   const status = app.querySelector('[role=status]');
   const retry = app.querySelector('button');
-  retry.addEventListener('click', () => location.reload());
+  const recoveryKey = 'd23-start-retry:' + root.href;
+  retry.addEventListener('click', () => {
+    if (launched || reloading) return;
+    reloading = true;
+    location.reload();
+  });
+
+  // До запуска базы проверяем именно активный комплект этого каталога.
+  async function savedRelease() {
+    const registration = await service.getRegistration(root.href);
+    const active = registration?.active;
+    if (registration?.scope !== root.href || active?.scriptURL !== workerURL || active.state !== 'activated') return false;
+    const info = await d23WorkerInfo(active);
+    return registration.active === active && active.state === 'activated' &&
+      info?.cached === true && /^[1-9][0-9]*$/.test(info.release);
+  }
+  function reserveRetry() {
+    try {
+      if (sessionStorage.getItem(recoveryKey) !== null) return false;
+      sessionStorage.setItem(recoveryKey, '1');
+      return sessionStorage.getItem(recoveryKey) === '1';
+    } catch { return false; }
+  }
+  async function recoverStartup(finalCheck) {
+    if (launched || reloading) return;
+    const saved = !service.controller && await savedRelease().catch(() => false);
+    if (launched || reloading) return;
+    const available = saved && !service.controller;
+    if (available && reserveRetry()) {
+      reloading = true;
+      status.textContent = 'Открываем сохранённую версию программы…';
+      location.reload();
+      return;
+    }
+    if (!available && !finalCheck) return;
+    status.textContent = available ? 'Не удалось открыть программу автоматически. Сохранённая версия доступна.'
+      : navigator.onLine ? 'Пока не удалось подтвердить версию программы. Повторите попытку чуть позже.'
+      : 'Нет подключения к сети. Не удалось открыть сохранённую версию. Подключитесь к сети и повторите попытку.';
+    retry.textContent = available ? 'Открыть сохранённую версию' : 'Повторить';
+    retry.hidden = false;
+    retry.style.removeProperty('display');
+  }
   let launched = false;
   let reloading = false;
   let opening = true;
@@ -16570,6 +16805,7 @@ function d23WorkerInfo(worker = navigator.serviceWorker?.controller) {
     if (reloading || !info) return;
     if (info.release === release && !launched && !opening) {
       launched = true;
+      try { sessionStorage.removeItem(recoveryKey); } catch {}
       launch();
     } else if (+info.release > +release && (!launched || (
       !interacted && !document.hidden && document.querySelector('#pin-form input[name="pin"]:not(:disabled)')?.value === '' &&
@@ -16637,11 +16873,8 @@ function d23WorkerInfo(worker = navigator.serviceWorker?.controller) {
     document.write(old);
     document.close();
   } else {
-    setTimeout(() => {
-      if (launched || reloading) return;
-      status.textContent = 'Обновление пока недоступно. Проверьте связь и попробуйте открыть программу снова.';
-      retry.hidden = false;
-    }, 8000);
+    setTimeout(() => void recoverStartup(true), 8000);
+    await recoverStartup(false);
   }
 })();
 </script>
