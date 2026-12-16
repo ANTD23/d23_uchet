@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="ru"><head><meta charset="utf-8">
-<meta name="d23-release" content="306">
+<meta name="d23-release" content="310">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="theme-color" content="#1C1F23">
 <meta name="color-scheme" content="light dark">
@@ -45,7 +45,7 @@
   color-scheme:light;
 }
 /* 23.10.2026: тёмная тема «Сталь» (как в «Железном дневнике»): сталь, жёлтые кнопки цвета блина; прежняя тёмная — «Тёмная мягкая» (data-theme="soft") */
-@media screen and (prefers-color-scheme:dark){:root:not([data-theme="light"]):not([data-theme="soft"]){
+@media screen and (prefers-color-scheme:dark){:root:not([data-theme]){
   --brand:#0C0E11; --brand-ink:#99A1AC; --accent:#EEF0F3; --accent-soft:#3A3013; --accent-btn:#F2C230; --accent-btn-ink:#1D1500;
   --accent-btn-2:#D9A81C; --accent-btn-deep:#B8860B; --tab-mark:#F2C230;
   --fresh:#272314; --fresh-line:#5C4B1A; --fresh-ink:#F2C230; --bg:#101216; --surface:#191C21; --surface-2:#1F2329; --sunk:#0C0E11; --line:#2C3139; --line-strong:#3E444E;
@@ -216,6 +216,10 @@ table.t.norm-t th{white-space:normal;font-size:.72rem;line-height:1.15;vertical-
 input[type=text],input[type=date],input[type=number],input[type=tel],input[type=search],input[type=password],input[type=month],input[type=time],input[type=email],select,textarea{border:1px solid var(--line-strong);border-radius:var(--r-s);padding:8px 12px;background:var(--surface);color:var(--ink);min-height:var(--tap);width:100%;font-size:1rem}
 input.srch-b{border-width:2px;border-color:var(--ink);font-weight:700}input.srch-b::placeholder{font-weight:700;color:var(--ink);opacity:.75}
 input:focus,select:focus,textarea:focus{border-color:var(--accent-btn);outline:3px solid rgba(26,122,88,.25);outline-offset:0}
+@media screen{
+  input[data-payment-amount]:enabled:not([readonly]){border-color:#818B97}
+  input[data-payment-amount]:enabled:not([readonly]):focus{border-color:var(--accent-btn);outline:2px solid var(--accent-btn);outline-offset:2px}
+}
 input[type=checkbox],input[type=radio]{accent-color:var(--accent-btn)}
 textarea{min-height:96px;resize:vertical}
 label.f{display:flex;flex-direction:column;gap:6px;font-size:.875rem;color:var(--ink-2)}
@@ -390,6 +394,10 @@ ul.plan > .pl:first-child{border-top:0} .pl.t-bad{border-left-color:var(--bad-fi
 .stat{display:flex;flex-direction:column}
 .stat b{font-size:1.75rem;font-variant-numeric:tabular-nums;line-height:1.1}
 .stats{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:12px}
+[data-money-fold="balance"] .stats{display:flex;flex-wrap:wrap}
+[data-money-fold="balance"] .stat{flex:1 1 8rem;max-width:100%;overflow-wrap:anywhere}
+[data-money-fold="balance"] .stat:first-child{flex-basis:100%;padding-bottom:12px;border-bottom:1px solid var(--line)}
+[data-money-fold="balance"] .stat b{white-space:nowrap;line-height:1.4;margin-block:-.1em;overflow-x:auto}
 
 /* карточка человека */
 .person-head{display:flex;gap:18px;align-items:center;flex-wrap:wrap}
@@ -669,7 +677,7 @@ details.legend-d .legend{padding:4px 0 6px}
 .btn.ab:hover{filter:brightness(.97)}
 .sub-left{border-left:4px solid var(--bad, #B3261E)}
 @media (max-width:640px){ .sub-box{width:100%} .sub-acts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%} .sub-acts .btn.ab{width:100%;min-width:0;justify-content:flex-start;padding:0 10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:.92rem} .sub-acts .ab-stop{grid-column:1/-1} }
-@media screen and (prefers-color-scheme:dark){:root:not([data-theme="light"]):not([data-theme="soft"]) .btn.ab-pause{background:#3a2d10;border-color:#6b5420;color:#F3CF7A} :root:not([data-theme="light"]):not([data-theme="soft"]) .btn.ab-wait{color:#F3CF7A;border-color:#6b5420} :root:not([data-theme="light"]):not([data-theme="soft"]) .btn.ab-frz{background:#1c2c44;border-color:#2f4a70;color:#A9C8F2} :root:not([data-theme="light"]):not([data-theme="soft"]) .btn.ab-stop{color:#F2A49C;border-color:#6b2f2a}}
+@media screen and (prefers-color-scheme:dark){:root:not([data-theme]) .btn.ab-pause{background:#3a2d10;border-color:#6b5420;color:#F3CF7A} :root:not([data-theme]) .btn.ab-wait{color:#F3CF7A;border-color:#6b5420} :root:not([data-theme]) .btn.ab-frz{background:#1c2c44;border-color:#2f4a70;color:#A9C8F2} :root:not([data-theme]) .btn.ab-stop{color:#F2A49C;border-color:#6b2f2a}}
 :root[data-theme="dark"] .btn.ab-pause{background:#3a2d10;border-color:#6b5420;color:#F3CF7A} :root[data-theme="dark"] .btn.ab-wait{color:#F3CF7A;border-color:#6b5420} :root[data-theme="dark"] .btn.ab-frz{background:#1c2c44;border-color:#2f4a70;color:#A9C8F2} :root[data-theme="dark"] .btn.ab-stop{color:#F2A49C;border-color:#6b2f2a}
 :root[data-theme="amoled"] .btn.ab-pause{background:#3a2d10;border-color:#6b5420;color:#F3CF7A} :root[data-theme="amoled"] .btn.ab-wait{color:#F3CF7A;border-color:#6b5420} :root[data-theme="amoled"] .btn.ab-frz{background:#1c2c44;border-color:#2f4a70;color:#A9C8F2} :root[data-theme="amoled"] .btn.ab-stop{color:#F2A49C;border-color:#6b2f2a}
 @media print{ .btn.ab{display:none} }
@@ -1164,7 +1172,7 @@ details.tdet[open] > summary::after{transform:rotate(-135deg)}
 .cl-it{display:flex;align-items:center;gap:10px} .cl-tm{flex:none;width:96px;font-size:.875rem;color:var(--ink-2);font-variant-numeric:tabular-nums} .cl-dot{flex:none;width:10px;height:10px;border-radius:50%;background:var(--c)}
 .earn-ck{display:flex;align-items:flex-start;gap:8px;cursor:pointer} .earn-ck input{width:18px;height:18px;flex:none;margin-top:2px}
 :root{--note-card-tint:34%;--note-label-tint:45%}
-@media screen and (prefers-color-scheme:dark){:root:not([data-theme="light"]){--note-card-tint:19%;--note-label-tint:20%}}
+@media screen and (prefers-color-scheme:dark){:root:not([data-theme]){--note-card-tint:19%;--note-label-tint:20%}}
 @media screen{:root:is([data-theme="dark"],[data-theme="soft"],[data-theme="amoled"]){--note-card-tint:19%;--note-label-tint:20%}}
 /* Цвет заметки сохраняет оттенок карточки и меток папки. */
 .nc-red{--nh:#E59F94} .nc-orange{--nh:#EBB57E} .nc-yellow{--nh:#E3CC78} .nc-green{--nh:#A7C994} .nc-teal{--nh:#8DC6B8} .nc-blue{--nh:#9BBBDA} .nc-lilac{--nh:#BFAAD6} .nc-none{--nh:var(--surface)}
@@ -1351,7 +1359,13 @@ body.kb-on #dlg:has(.visit-plan-preview) .dlg-f:has(#kb-hide){grid-template-colu
 .visit-plan-total{grid-column:1/-1;grid-row:1;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:2px 12px;font-variant-numeric:tabular-nums;font-weight:650;line-height:1.35;overflow-wrap:anywhere}
 .visit-plan-total strong{font-size:1.0625rem}
 .visit-plan-total [data-visit-pay-by]{font-size:.9375rem}
-.visit-plan-total:empty{display:none}
+.visit-plan-total:empty,.visit-conflict:empty{display:none}
+.visit-conflict{grid-column:1/-1;grid-row:1;max-height:38vh;max-height:38dvh;overflow:auto;overscroll-behavior:contain;background:var(--warn-bg);color:var(--ink);border-left:4px solid var(--warn);padding:8px 12px 2px;border-radius:10px;font-size:.9375rem;line-height:1.35;overflow-wrap:anywhere}
+.visit-conflict:not(:empty)+.visit-plan-total{grid-row:2}
+.visit-conflict strong{display:block;color:var(--warn);margin-bottom:3px}
+.visit-conflict summary{cursor:pointer;padding:11px 0;min-height:44px;font-weight:650;text-decoration:underline;text-underline-offset:3px}
+.visit-conflict details[open]{padding-bottom:8px}
+@media(max-height:500px){#dlg:has(.visit-conflict:not(:empty)) .dlg-f{max-height:55dvh;overflow:auto}}
 .visit-plan-saved{padding:9px 12px;border-radius:var(--r-s);margin-bottom:12px;background:var(--surface-2);font-size:.9375rem;line-height:1.4;overflow-wrap:anywhere}
 .visit-plan-saved strong{display:block}
 @media(max-width:380px){
@@ -4556,6 +4570,27 @@ function visitPlanConflict(index, aid, first, through, exclude) {
   });
 }
 
+function visitConflictHTML(other, first, through) {
+  const calc = ix.subCalc.get(other.id), plan = other.visitPlan;
+  const count = +other.count || 0;
+  const type = plan ? 'Разовые до отъезда' : other.pkg || calc.pkg ? 'Пакет разовых' :
+    count === 1 ? 'Разовое занятие' : 'Абонемент';
+  const when = other.pending ? (other.expectedPayOn ? 'Оплатить до ' + D.ru(other.expectedPayOn) :
+    other.waitFrom ? 'Ждём оплату с ' + D.ru(other.waitFrom) : 'Дата оплаты не задана') :
+    other.payDate ? 'Оплата от ' + D.ru(other.payDate) : 'Дата оплаты не указана';
+  const start = calc.notActive ? calc.expectedFirst || calc.from : calc.first || other.start;
+  const dates = plan ? 'Период пакета ' + D.ru(plan.from) + ' – ' + D.ru(plan.through) :
+    start ? (calc.notActive ? 'Ожидаемое начало ' : 'Начало занятий ') + D.ru(start) : '';
+  const title = other.pending ? 'Уже есть ожидаемая оплата' : 'Периоды пересекаются';
+  const reason = other.pending ? 'Проверьте ожидаемую оплату в профиле.' :
+    'Учитывается весь срок пакета по ' + D.ru(through) + ' включительно.';
+  const amount = other.pending && !other.amount ? 'Сумма не указана' : rub(other.amount);
+  return `<strong>${title}</strong>${h(type)} · ${h(when)}
+    ${dates ? '<br>' + h(dates) : ''}<br>${h(reason)}
+    <details><summary>Посмотреть оплату</summary>${h(amount)}${count ? ' · ' + count + ' ' + plural(count, 'занятие', 'занятия', 'занятий') : ''}
+    ${!other.pending ? '<br>Проверяется весь период с ' + D.ru(first) + ' по ' + D.ru(through) + ', даже если снять отметки с отдельных занятий.' : ''}</details>`;
+}
+
 function visitPlanSummary(p) {
   const plan = p?.visitPlan;
   if (!plan?.dates?.length) return '';
@@ -4641,7 +4676,7 @@ function openVisitPlan(aid = '', edit = '') {
     <p class="small muted">Пакет списывается за фактическое посещение выбранных занятий.</p>`;
   let quote, selected = new Set(), initialized = false;
   modal(VISIT_PLAN_TEMPLATE.title, body, { submit: 'Сохранить и подготовить сообщение',
-    extraBtn: '<output class="visit-plan-total" aria-live="polite" aria-atomic="true"></output>',
+    extraBtn: '<div class="visit-conflict" role="status" aria-live="polite"></div><output class="visit-plan-total" aria-live="polite" aria-atomic="true"></output>',
     async onSubmit(fd) {
     if (staleTab || readRev() !== revMark) { notice('Данные обновлены в другом окне. Обновите программу перед сохранением.'); return false; }
     const q = visitPlanQuote(ix, fd.athleteId, fd.from, fd.departure, !!fd.includeDeparture, fd.group);
@@ -4649,7 +4684,11 @@ function openVisitPlan(aid = '', edit = '') {
     const slots = q.slots.filter(slot => selected.has(slotKey(slot))), dates = slots.map(s => s.date);
     if (!dates.length) { notice('Выберите хотя бы одно занятие.'); return false; }
     const conflict = visitPlanConflict(ix, fd.athleteId, dates[0], q.through, p);
-    if (conflict) { notice(conflict.pending ? 'У спортсмена уже есть ожидаемая оплата. Проверьте её в карточке спортсмена.' : 'Выбранный период пересекается с другой оплатой. Проверьте абонементы спортсмена.'); return false; }
+    if (conflict) {
+      showConflict(conflict, dates[0], q.through);
+      warning.querySelector('summary').focus();
+      return false;
+    }
     const t = p ? { ...p } : { id: uid('p') }, a = ix.ath.get(fd.athleteId);
     const last = [...(ix.subsByAth.get(a.id) || [])].reverse().find(x => x.acc);
     const amount = q.unit * dates.length / 100;
@@ -4686,9 +4725,20 @@ function openVisitPlan(aid = '', edit = '') {
   } });
   const form = $('#dlg-form'), fields = form.elements, preview = $('#visit-plan-preview');
   const summary = form.querySelector('.visit-plan-total'), save = form.querySelector('[type=submit]');
+  const warning = form.querySelector('.visit-conflict');
+  function showConflict(other, first, through) {
+    const html = other ? visitConflictHTML(other, first, through) : '';
+    warning.innerHTML = html;
+    warning.scrollTop = 0;
+    const details = warning.querySelector('details');
+    if (details) details.addEventListener('toggle', () => {
+      warning.scrollTop = details.open ? Math.min(details.getBoundingClientRect().top - warning.getBoundingClientRect().top + warning.scrollTop, warning.scrollHeight - warning.clientHeight) : 0;
+    });
+    save.disabled = !first || !!other;
+  }
   function total() {
     const n = selected.size, first = quote.slots.find(slot => selected.has(slotKey(slot)))?.date;
-    save.disabled = !first;
+    showConflict(first && visitPlanConflict(ix, fields.athleteId.value, first, quote.through, p), first, quote.through);
     if (!first) { summary.textContent = 'Выберите хотя бы одно занятие.'; return; }
     const amount = n * quote.unit / 100;
     const by = first.slice(0, 4) === ix.today.slice(0, 4) ? D.short(first) : D.ru(first);
@@ -4700,7 +4750,7 @@ function openVisitPlan(aid = '', edit = '') {
     if (quote.error || !quote.dates.length) {
       selected = new Set();
       summary.textContent = '';
-      save.disabled = true;
+      showConflict(null);
       preview.innerHTML = `<p class="small muted" role="status">${h(quote.error || 'В этом периоде занятий по расписанию нет.')}</p>`;
       return;
     }
@@ -5630,6 +5680,9 @@ function applyTheme() {                           // тема оформлени
   { const dark = t === 'dark' || t === 'soft' || t === 'amoled' || (!t && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches), m = document.querySelector('meta[name=theme-color]');   // цвет строки состояния на телефоне
     if (m) m.setAttribute('content', !dark ? '#1C1F23' : t === 'soft' ? '#16171A' : t === 'amoled' ? '#000000' : '#0C0E11'); }
 }
+window.matchMedia?.('(prefers-color-scheme: dark)')?.addEventListener?.('change', () => {
+  if (!document.documentElement.hasAttribute('data-theme')) applyTheme();
+});
 function snapshots(raw) {
   const list = JSON.parse(raw || '[]');
   if (!Array.isArray(list)) throw new Error('Прежние версии не читаются');
@@ -9449,7 +9502,7 @@ function openSub(id, athleteId, recordPayment = false) {
     <label><input type="radio" name="paymentState" value="paid" ${waiting ? '' : 'checked'}>Оплачено</label>
     <label><input type="radio" name="paymentState" value="pending" ${waiting ? 'checked' : ''}>Ждём оплату</label>
   </div><div class="fgrid">
-  ${F('amount', 'Сумма, ₽', v.amount, 'number', 'inputmode="decimal" step="0.01"')}
+  ${F('amount', 'Сумма, ₽', v.amount, 'number', 'data-payment-amount inputmode="decimal" step="0.01"')}
   ${(FN.accounts || []).length && FN.accounts.length <= 4 ? `<div class="f wide"><span>Счёт поступления</span><div class="choice" role="group" aria-label="Счёт поступления">${FN.accounts.map(A => `<button type="button" data-acc="${h(A.id)}" aria-pressed="${(v.acc || '') === A.id}">${h(A.name)}</button>`).join('')}</div><input type="hidden" name="acc" value="${h(v.acc || '')}">${v.acc && !FN.accounts.some(A => A.id === v.acc) ? '<p class="small muted" style="margin:4px 0 0">Прежний счёт удалён. Выберите счёт поступления.</p>' : ''}</div>` : FS('acc', 'Счёт поступления', [...(v.acc ? [] : [['', '— не указано —']]), ...FN.accounts.map(A => [A.id, A.name]), ...(v.acc && !FN.accounts.some(A => A.id === v.acc) ? [[v.acc, 'счёт удалён']] : [])], v.acc || '')}
   <div class="pay-received">${F('payDate', 'Дата оплаты', v.payDate || (v.pending ? ix.today : ''), 'date', 'max="' + ix.today + '"')}
   ${FN.orgs ? FS('payer', 'Плательщик', [['', 'физическое лицо'], ['org', 'организация или ИП']], v.payer || '') : ''}
@@ -13158,7 +13211,7 @@ async function exportData(newDir) {
 }
 /* 24.10.2026: «Поделиться копией» — системное меню телефона (Яндекс Диск, Telegram, почта…). Android отправляет только «простые» типы файлов,
    поэтому там копия уходит как «…json.txt» — внутри тот же JSON, программа её загружает так же */
-const APP_VER = '16.12.2026 (v306)';   // показывается в «Данные» и на экране PIN — чтобы видеть, обновилась ли программа
+const APP_VER = '16.12.2026 (v310)';   // показывается в «Данные» и на экране PIN — чтобы видеть, обновилась ли программа
 function canShareFiles() { try { return !!(navigator.share && navigator.canShare && navigator.canShare({ files: [new File(['{}'], 'x.txt', { type: 'text/plain' })] })); } catch (e) { return false; } }
 async function shareCopy() {
   const json = await exportPayload(), name = copyName(false), android = /Android/i.test(navigator.userAgent);
