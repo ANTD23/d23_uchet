@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="ru"><head><meta charset="utf-8">
-<meta name="d23-release" content="323">
+<meta name="d23-release" content="324">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="theme-color" content="#1C1F23">
 <meta name="color-scheme" content="light dark">
@@ -8595,11 +8595,20 @@ function reviewBeforeTransfer(send) {
   document.body.appendChild(d);
   d.showModal();
 }
-function personSubBox(a, c) {
+function personSubBox(a, c, ix) {
   const s = c.subCalc; let big = '', l1 = '', l2 = '', tone = '', pct = null;
   if (a.status === 'ушёл' || (s && s.terminated)) return '';
   if (c.sub?.visitPlan || c.pendingSub?.visitPlan) return visitPlanSummary(c.pendingSub?.visitPlan ? c.pendingSub : c.sub);
+  const next = s?.remaining === 0 && c.nextSub && !c.nextSub.visitPlan && !c.nextSub.pending
+    ? ix.subCalc.get(c.nextSub.id) : null;
   if (c.pendingSub) { big = '—'; l1 = 'ждём оплату'; l2 = c.pendingCalc && c.pendingCalc.charged ? 'в долг ' + c.pendingCalc.charged + ' ' + plural(c.pendingCalc.charged, 'занятие', 'занятия', 'занятий') : ''; tone = 'bad'; }
+  else if (next?.pkg && !next.terminated && next.remaining > 0) {
+    big = String(next.remaining);
+    l1 = plural(next.remaining, 'посещение осталось', 'посещения осталось', 'посещений осталось');
+    l2 = 'Пакет разовых оплачен · без ограничения срока';
+    l2 += ' · ' + (s.pkg ? 'Предыдущий пакет использован' : 'Предыдущий абонемент использован') + (s.end ? ' ' + D.ru(s.end) : '');
+    if (s.provSick && s.certEnd && !s.pkg) l2 += ' · ' + certHint(s);
+  }
   else if (s && s.notActive) { big = String(s.remaining); l1 = 'оплачен, не активирован'; l2 = s.autoDate ? 'автоактивация ' + D.ru(s.autoDate) : 'начнётся с первого посещения'; }
   else if (s && +c.sub.count > 0) {
     big = s.remaining < 0 ? '−' + (-s.remaining) : String(s.remaining);
@@ -8807,7 +8816,7 @@ function vPerson(id) {
   <div class="card person-card"><div class="person-head"><div style="flex:1;min-width:0"><h1>${h(fullName(a))}</h1>
     <div class="row" style="gap:6px;margin-top:6px">${a.status === 'ушёл' ? `<span class="chip bad">${a.cand ? 'не продолжил после пробного' : 'ушёл'}${leftDate(a) ? ' ' + D.short(leftDate(a)) : ''}${a.refund ? ' · отказ от договора' : ''}</span>` : `<span class="chip ${a.status === 'занимается' ? 'ok' : a.status === 'приостановил' ? 'warn' : a.status === 'кандидат' ? 'cand' : 'muted'}">${a.status === 'приостановил' ? 'на перерыве' + (a.pauseFrom ? ' с ' + D.short(a.pauseFrom) : '') : h(a.status)}</span>`}${isGuest(db, a) ? '<span class="chip">гость</span>' : ''}<span class="chip">${h(a.group || 'без группы')}${a.group2 ? ' / ' + h(a.group2) : ''}</span>${c.age != null ? `<span class="chip">${c.age} ${plural(c.age, 'год', 'года', 'лет')}</span>` : ''}${a.otherTeam ? `<span class="chip warn">другая команда${a.teamName ? ': ' + h(a.teamName) : ''}</span>` : ''}${a.refund || a.status === 'ушёл' ? '' : chipSub(c)}${chipMed(c.med)}</div>
     <div class="row" style="gap:12px;margin-top:12px">${beltHTML(c.belt, c.stripes, true)}<span class="small muted">${c.belt ? h(c.belt) + (c.stripes ? ', ' + c.stripes + ' ' + plural(c.stripes, 'страйп', 'страйпа', 'страйпов') : '') + (c.beltSet ? ' с ' + D.ru(c.beltDate) + (c.monthsSince != null ? ' (' + c.monthsSince + ' мес.)' : '') : ' — запись о присвоении не внесена') : 'Пояс не присвоен'}</span></div></div></div>
-    ${candBoxHTML(a)}${personSubBox(a, c)}${review ? reviewBox(review) : ''}
+    ${candBoxHTML(a)}${personSubBox(a, c, ix)}${review ? reviewBox(review) : ''}
     <div class="row no-print person-acts">${a.status === 'ушёл' ? '' : `<button class="btn primary" data-act="sub-new" data-id="${id}">Оплата</button>`}<button class="btn" data-act="msg" data-id="${id}">Написать</button><button class="btn" data-act="attest-report" data-id="${id}">Отчёт об аттестации</button>
       <details class="menu"><summary class="btn" aria-label="Другие действия">⋯ Ещё</summary><div class="menu-pop"><button class="btn" data-act="transfer-new" data-id="${id}">Перевести в другую группу</button><button class="btn" data-act="person-edit" data-id="${id}">Изменить данные</button><button class="btn" data-act="task-new" data-aid="${id}">Новая задача</button></div></details></div>
 
@@ -13500,7 +13509,7 @@ async function exportData(newDir) {
 }
 /* 24.10.2026: «Поделиться копией» — системное меню телефона (Яндекс Диск, Telegram, почта…). Android отправляет только «простые» типы файлов,
    поэтому там копия уходит как «…json.txt» — внутри тот же JSON, программа её загружает так же */
-const APP_VER = '18.12.2026 (v323)';   // показывается в «Данные» и на экране PIN — чтобы видеть, обновилась ли программа
+const APP_VER = '18.12.2026 (v324)';   // показывается в «Данные» и на экране PIN — чтобы видеть, обновилась ли программа
 function canShareFiles() { try { return !!(navigator.share && navigator.canShare && navigator.canShare({ files: [new File(['{}'], 'x.txt', { type: 'text/plain' })] })); } catch (e) { return false; } }
 async function shareCopy() {
   const json = await exportPayload(), name = copyName(false), android = /Android/i.test(navigator.userAgent);
