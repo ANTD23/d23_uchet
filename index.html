@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="ru"><head><meta charset="utf-8">
-<meta name="d23-release" content="318">
+<meta name="d23-release" content="321">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="theme-color" content="#1C1F23">
 <meta name="color-scheme" content="light dark">
@@ -969,6 +969,7 @@ details.more-fields > summary{cursor:pointer;font-weight:600;color:var(--ink);mi
 .pay-res span{color:var(--ink)}
 .saved-payment{overflow-wrap:anywhere;margin-bottom:10px;padding:10px 14px;line-height:1.35}
 .saved-payment+p{margin:0 0 10px}
+#msg-copy-status.copied:not(:empty) ~ #msg-receipt-help{display:none}
 #msg-copy-status:not(:empty){margin:0 0 10px;padding:8px 12px;border-left:3px solid currentColor;color:var(--ink);white-space:pre-line;line-height:1.35;overflow-wrap:anywhere}
 .saved-payment~#msg-problem:empty{margin:0}
 .saved-payment .num{white-space:normal}
@@ -1013,6 +1014,7 @@ dialog.freeze-marks .btn,.toast.freeze-undo .btn{white-space:normal;overflow-wra
 .toast.freeze-undo .btn{margin:0}
 dialog.edit-exit .ask-f{display:grid;grid-template-columns:minmax(0,1fr)}
 dialog.edit-exit .btn{white-space:normal}
+dialog.restore-session .ask-f .btn{white-space:normal;overflow-wrap:anywhere;padding:6px 8px}
 dialog.session-cancel .ask-f .btn{white-space:normal;overflow-wrap:anywhere}
 @media(max-width:480px){dialog.session-cancel .ask-f{display:grid;grid-template-columns:minmax(0,1fr)}}
 dialog.edit-exit h2{margin:0 0 10px;font-size:1.16rem}
@@ -5998,6 +6000,7 @@ function uiDialog(msg, o) {
       d.setAttribute('aria-describedby', 'statement-summary');
       d.querySelector('.ask-b').innerHTML = statementConfirmation(o.statement, msg);
     } else d.querySelector('.ask-t').textContent = String(msg);
+    if (o.restoreSession) d.classList.add('restore-session');
     if (o.freezeMarks) {
       d.classList.add('freeze-marks');
       const title = document.createElement('h2');
@@ -8034,7 +8037,7 @@ function openCancellationNote(s) {
   const title = editing ? 'Примечание к отмене' : 'Отменить без продления';
   modal(title, `<p class="small muted">${h(s.group)} · ${D.ru(s.date)}</p>
     ${editing ? '' : '<p>Одно занятие будет учтено по действующим групповым абонементам.</p>'}
-    <label class="f"><span>Причина отмены</span><textarea name="cancelNote" rows="3" placeholder="Например, погодные условия">${h(s.cancelNote || '')}</textarea></label>`, {
+    <label class="f"><span>Причина отмены (необязательно)</span><textarea name="cancelNote" rows="3" placeholder="Например, погодные условия">${h(s.cancelNote || '')}</textarea></label>`, {
     submit: editing ? 'Сохранить' : 'Отменить без продления',
     onSubmit(fd) {
       if (!editing) {
@@ -10303,6 +10306,7 @@ async function copyIndividualMessage() {
     if (!current()) return;
     if (copied) $('[data-act="msg-copy"]').focus({preventScroll:true});
   }
+  status.classList.toggle('copied', copied);
   status.textContent = copied ? '✓ Скопировано\nПосле отправки нажмите «Отправлено».' : 'Не удалось скопировать. Выделите текст и скопируйте вручную.';
   status.scrollIntoView({block:'nearest',behavior:'instant'});
 }
@@ -13493,7 +13497,7 @@ async function exportData(newDir) {
 }
 /* 24.10.2026: «Поделиться копией» — системное меню телефона (Яндекс Диск, Telegram, почта…). Android отправляет только «простые» типы файлов,
    поэтому там копия уходит как «…json.txt» — внутри тот же JSON, программа её загружает так же */
-const APP_VER = '17.12.2026 (v318)';   // показывается в «Данные» и на экране PIN — чтобы видеть, обновилась ли программа
+const APP_VER = '18.12.2026 (v321)';   // показывается в «Данные» и на экране PIN — чтобы видеть, обновилась ли программа
 function canShareFiles() { try { return !!(navigator.share && navigator.canShare && navigator.canShare({ files: [new File(['{}'], 'x.txt', { type: 'text/plain' })] })); } catch (e) { return false; } }
 async function shareCopy() {
   const json = await exportPayload(), name = copyName(false), android = /Android/i.test(navigator.userAgent);
@@ -15357,7 +15361,7 @@ const ACT = {
   'cancel-undo': async el => {
     const s = db.sessions.find(x => x.id === el.dataset.id); if (!s) return;
     if (s.cancelCharge) {
-      if (!await ask('Снять отмену без продления? Журнал восстановит прежние отметки и пересчитает абонементы.')) return;
+      if (!await uiDialog('Вернуть занятие? Журнал восстановит прежние отметки и пересчитает абонементы.', { restoreSession: true, cancelText: 'Оставить отмену', ok: 'Вернуть занятие' })) return;
       s.marks = s.beforeCancelMarks || {};
       delete s.beforeCancelMarks;
       delete s.cancelCharge;
