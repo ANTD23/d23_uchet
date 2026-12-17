@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="ru"><head><meta charset="utf-8">
-<meta name="d23-release" content="316">
+<meta name="d23-release" content="318">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="theme-color" content="#1C1F23">
 <meta name="color-scheme" content="light dark">
@@ -144,6 +144,9 @@ button[aria-controls="people-results"]{scroll-margin-top:calc(66px + env(safe-ar
   .people-quick a.people-returned{outline:2px solid var(--ink);outline-offset:-3px}
 }
 .people-filter-toggle{margin:4px 0 8px}
+.people-filter-panel{position:relative}
+.people-filter-panel .people-jump{position:absolute;top:4px;right:0;z-index:1;scroll-margin-block:80px;max-width:100%;white-space:normal}
+.people-jump:not(:focus){opacity:0;pointer-events:none}
 .people-filter-toggle::after{content:"";width:8px;height:8px;border:solid currentColor;border-width:0 2px 2px 0;transform:translateY(-2px) rotate(45deg)}
 .people-filter-toggle[aria-expanded="true"]::after{transform:translateY(2px) rotate(225deg)}
 #people-filters[hidden],[data-electricity-settlement][hidden]{display:none}
@@ -1375,7 +1378,7 @@ details.tdet[open] > summary::after{transform:rotate(-135deg)}
 .result-list-toggle{width:100%;justify-content:flex-start;margin-bottom:8px}
 @media screen{.result-list-toggle[aria-expanded="false"] + :is(#people-results,#subs-results){display:none}}
 /* Разовые занятия до отъезда */
-.visit-plan-launch{margin-bottom:10px}
+.btn.visit-plan-launch{justify-self:start;max-width:100%;white-space:normal;min-height:44px}
 .visit-plan-summary{margin:0 0 12px}
 .visit-plan-preview fieldset{margin:10px 0 0;border:1px solid var(--line-strong);border-radius:var(--r-s);padding:4px 10px}
 .visit-plan-dates{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(130px,100%),1fr));gap:2px 12px}
@@ -8483,8 +8486,9 @@ function vPeople() {
   <div class="card no-print"><input type="search" class="srch-b" placeholder="Имя или телефон" aria-label="Поиск по фамилии, имени, родителю или телефону" data-change="pf" data-k="q" value="${h(F.q)}" style="margin-bottom:10px">
   ${peopleSummary(F, list.length)}
   ${searching && !ui.peopleListOpen ? peopleQuick(list) : ''}
-  <div><button type="button" class="btn people-filter-toggle" data-act="people-filters-toggle" aria-controls="people-filters" aria-expanded="${filtersOpen}">Фильтры</button>
+  <div class="people-filter-panel"><button type="button" class="btn people-filter-toggle" data-act="people-filters-toggle" aria-controls="people-filters" aria-expanded="${filtersOpen}">Фильтры</button>
   <div class="filters" id="people-filters" ${filtersOpen ? '' : 'hidden'}>${statusFilter}${sel('group', ['все', ...S.groups.map(g => g.name)], 'Группа')}${sel('belt', ['все', ...S.belts], 'Пояс')}${sel('sex', ['все', 'М', 'Ж'], 'Пол')}
+  <button type="button" class="btn primary people-jump" data-act="people-show-all" aria-controls="people-results">К результатам · ${list.length}</button>
   ${sel('ageMode', ['сейчас', 'на дату соревнований', 'на 31.12'], 'Возраст считать')}${num('ageFrom', 'Возраст от', '0')}${num('ageTo', 'Возраст до', '99')}${num('yFrom', 'Год рожд. от', '2008')}${num('yTo', 'Год рожд. до', '2020')}
   ${sel('sort', ['name', 'age', 'group'], 'Сортировка').replace('>name<', '>по фамилии<').replace('>age<', '>по возрасту<').replace('>group<', '>по группе<')}
   ${hasFilter || F.ageMode !== 'сейчас' || F.sort !== 'name' ? '<div class="f filt-reset"><button class="btn" data-act="reset-filters" data-page="people">Сбросить фильтры</button></div>' : ''}</div></div>
@@ -9091,7 +9095,7 @@ function athleteSearch(sel) {                     // 20.10.2026: одно пол
     sub: a ? [a.group, a.status !== 'занимается' ? a.status : '', a.birth ? D.ru(a.birth) : ''].filter(Boolean).join(' · ') : '' }; });
   const title = (lab.querySelector && lab.querySelector('span') || {}).textContent || 'Спортсмен';
   const box = document.createElement('div'); box.className = 'wide ath-pick';
-  box.innerHTML = `<label class="f"><span>${h(title)}</span><span class="ap-in"><input type="text" placeholder="Введите имя или фамилию" autocomplete="off" autocorrect="off" autocapitalize="words" spellcheck="false" enterkeyhint="search" aria-autocomplete="list"><button type="button" class="btn ghost ap-x" aria-label="Очистить" hidden>✕</button></span></label><div class="ap-list" role="listbox"></div>`;
+  box.innerHTML = `<label class="f"><span>${h(title)}</span><span class="ap-in"><input type="text" placeholder="${sel.closest('.payment-section') ? 'Например, Иванов' : 'Введите имя или фамилию'}" autocomplete="off" autocorrect="off" autocapitalize="words" spellcheck="false" enterkeyhint="search" aria-autocomplete="list"><button type="button" class="btn ghost ap-x" aria-label="Очистить" hidden>✕</button></span></label><div class="ap-list" role="listbox"></div>`;
   lab.parentNode.insertBefore(box, lab); lab.style.display = 'none'; sel.required = false;   // выбор проверяется при сохранении («Выберите спортсмена»)
   const inp = box.querySelector('input'), list = box.querySelector('.ap-list'), x = box.querySelector('.ap-x');
   const chosen = document.createElement('div');
@@ -9647,9 +9651,10 @@ function openSub(id, athleteId, recordPayment = false) {
   <p class="small wide" id="unpaid-note" style="margin:-4px 0 0;${up.length ? '' : 'display:none'}"><b>Есть неоплаченные посещения: ${up.map(d => D.short(d)).join(', ')}.</b> Дата активации поставлена на первое из них, чтобы оплата их покрыла.</p>
   </div></section>
   <section class="payment-section"><h3>За что платят</h3>
-  ${p?.visitSession ? `<p class="small">Разовая оплата за ${D.ru(p.visitSession.date)}${p.visitSession.time ? ' · ' + h(p.visitSession.time) : ''}</p>` : p ? visitPlanSummary(p) : '<button type="button" class="btn sm visit-plan-launch" data-act="visit-plan-new">Разовые занятия до отъезда</button>'}
+  ${p?.visitSession ? `<p class="small">Разовая оплата за ${D.ru(p.visitSession.date)}${p.visitSession.time ? ' · ' + h(p.visitSession.time) : ''}</p>` : p ? visitPlanSummary(p) : ''}
   <div class="fgrid">
   <div class="f"><span>Количество занятий</span><div class="stepper"><button type="button" data-step="-1" aria-label="Меньше занятий">−</button><input type="number" name="count" value="${h(v.count)}" min="1" inputmode="numeric" required aria-label="Количество занятий"><button type="button" data-step="1" aria-label="Больше занятий">+</button></div></div>
+  ${!p ? '<button type="button" class="btn sm wide visit-plan-launch" data-act="visit-plan-new">Разовые занятия до отъезда</button>' : ''}
   <label class="row wide" id="pkg-wrap" style="gap:8px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--sunk)"><input type="checkbox" name="pkg" ${p ? (isPkg(ix, p) ? 'checked' : '') : ''} style="width:20px;height:20px"><span><b>Пакет разовых посещений</b> (п. 8.8 оферты): занятие списывается только когда человек пришёл, пропуски не списываются, срока и автоактивации нет.</span></label>
   <p class="small wide" id="tariff-note" style="margin:-4px 0 0"></p></div></section>
   <section class="payment-section"><h3>Оплата</h3>
@@ -13488,7 +13493,7 @@ async function exportData(newDir) {
 }
 /* 24.10.2026: «Поделиться копией» — системное меню телефона (Яндекс Диск, Telegram, почта…). Android отправляет только «простые» типы файлов,
    поэтому там копия уходит как «…json.txt» — внутри тот же JSON, программа её загружает так же */
-const APP_VER = '17.12.2026 (v316)';   // показывается в «Данные» и на экране PIN — чтобы видеть, обновилась ли программа
+const APP_VER = '17.12.2026 (v318)';   // показывается в «Данные» и на экране PIN — чтобы видеть, обновилась ли программа
 function canShareFiles() { try { return !!(navigator.share && navigator.canShare && navigator.canShare({ files: [new File(['{}'], 'x.txt', { type: 'text/plain' })] })); } catch (e) { return false; } }
 async function shareCopy() {
   const json = await exportPayload(), name = copyName(false), android = /Android/i.test(navigator.userAgent);
