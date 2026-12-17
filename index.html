@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="ru"><head><meta charset="utf-8">
-<meta name="d23-release" content="321">
+<meta name="d23-release" content="323">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="theme-color" content="#1C1F23">
 <meta name="color-scheme" content="light dark">
@@ -905,6 +905,11 @@ body.jfs .card.flat.scroll.mscroll{max-height:calc(100vh - var(--jm-bar,105px))!
 }
 .menu-pop{left:0;right:auto}
 .sess-acts .menu-pop{left:auto;right:0}
+.sess-acts details.menu{margin-left:auto}
+.session-delete{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+.session-delete .btn{color:var(--bad);min-height:44px}
+.menu-pop .session-delete{margin-top:4px;padding-top:4px}
+.menu-pop .session-delete:only-child{border:0;margin:0;padding:0}
 .plan-in .plan-sec{overflow:visible}
 .plan-in .plan-sec > .plan-h{border-radius:var(--r) var(--r) 0 0}
 .pl-a{margin-top:8px}
@@ -8066,8 +8071,9 @@ function sessionControls(s, onlyMissing, none, cancelled, sameDay) {
   const cancel = `${cancelled ? `<button class="btn" data-act="cancel-undo" data-id="${s.id}" title="Снять отмену занятия">Снять отмену занятия</button>` : `<button class="btn" data-act="mark-all" data-id="${s.id}" data-m="о">Занятие отменено</button>`}${s.group ? `<button class="btn" data-act="cancel-charge" data-id="${h(s.id)}">Отменить без продления</button>` : ''}`, brief = `<button class="btn" data-act="brief-session" data-id="${s.id}" title="Отметить инструктаж по ТБ тем, кто на занятии">Инструктаж по ТБ</button>`;
   const time = `<button class="btn sm" data-act="session-time" data-id="${h(s.id)}">Время занятия</button>`, add = `${s.group ? `<button class="btn sm" data-act="session-new" data-id="${h(s.id)}">Добавить занятие на эту дату</button>` : ''}`;
   const finish = `${s.group && !cancelled && s.date <= ix.today ? `<button class="btn sm" data-act="session-finish" data-id="${h(s.id)}">${s.finished ? 'Снять завершение' : 'Завершить занятие'}</button>` : ''}`, reconcile = `${sameDay.some(x => x !== s && (!x.time || !s.time || x.time === s.time)) ? `<button class="btn sm" data-act="session-reconcile" data-id="${h(s.id)}">Разобрать совпадение</button>` : ''}`;
-  if (!PHONE_MQ.matches) return `<div class="row no-print sess-acts" ${onlyMissing ? 'style="display:none"' : ''}>${all}${trial}${guestButton(s)}${rest}
-    <details class="menu"><summary class="btn" aria-label="Другие действия с занятием">Ещё ⋯</summary><div class="menu-pop">${cancel}${brief}</div></details></div>
+  const remove = `<div class="session-delete"><button type="button" class="btn danger" data-act="session-del" data-id="${h(s.id)}">Удалить занятие</button></div>`;
+  if (!PHONE_MQ.matches) return `<div class="row no-print sess-acts">${onlyMissing ? '' : all + trial}${guestButton(s)}${onlyMissing ? '' : rest}
+    <details class="menu"><summary class="btn" aria-label="Другие действия с занятием">Ещё ⋯</summary><div class="menu-pop">${onlyMissing ? '' : cancel + brief}${remove}</div></details></div>
     <div class="row no-print">${time}${add}${finish}${reconcile}</div><div class="session-receipt-slot no-print"></div>`;
   const open = ui.sessionControls === s.id && !onlyMissing;
   return `<div class="sess-tools no-print">
@@ -8081,6 +8087,7 @@ function sessionControls(s, onlyMissing, none, cancelled, sameDay) {
       ${sessionLegend()}
       <h3>Расписание</h3><div class="sess-tool-pair">${time}${add}</div>
       ${onlyMissing ? '' : `<div class="sess-tool-pair sess-cancel">${cancel}</div>`}
+      ${remove}
     </div>
     <div class="session-receipt-slot"></div>
     ${reconcile}
@@ -8100,7 +8107,7 @@ function sessionChoices(s, members = sessionMembers(s)) {
     .sort((a, b) => fullName(a).localeCompare(fullName(b), 'ru'));
 }
 function guestButton(s) {
-  return s.group && !Object.values(s.marks).includes('о') ? `<button type="button" class="btn guest-open" data-act="guest-open" data-id="${h(s.id)}" aria-haspopup="dialog">＋ Гость</button>` : '';
+  return !s.cancelCharge && !Object.values(s.marks).includes('о') ? `<button type="button" class="btn guest-open" data-act="guest-open" data-id="${h(s.id)}" aria-haspopup="dialog">＋ Гость</button>` : '';
 }
 function guestContext(s, a) {
   return JSON.stringify([s.id, s.date, s.group, s.time, s.finished, s.cancelCharge, groupOn(a, s.date), a.status, s.trial?.[a.id]]);
@@ -8120,7 +8127,7 @@ function guestPicker(s) {
   if (!s || !guestButton(s)) return;
   const choices = sessionChoices(s), request = saveRequest;
   const rows = choices.map(a => `<label class="guest-choice"><input type="radio" name="guestId" value="${h(a.id)}"><span><b>${h(fullName(a))}</b><small>${h(groupOn(a, s.date) || 'Без группы')}</small></span></label>`).join('');
-  modal('Из другой группы', `<div class="guest-picker"><div class="small">${h(s.group)} · ${D.ru(s.date)} · ${h(sessionLabel(s))}</div>
+  modal('Из другой группы', `<div class="guest-picker"><div class="small">${h(s.group || 'Без группы')} · ${D.ru(s.date)} · ${h(sessionLabel(s))}</div>
     <input type="search" autocomplete="off" placeholder="Фамилия, имя или группа" aria-label="Поиск по фамилии, имени или группе">
     <div class="guest-list" role="radiogroup" aria-label="Кого добавить">${rows}</div>
     <p role="status" class="small" ${choices.length ? 'hidden' : ''}>${choices.length ? 'Совпадений нет. Измените запрос.' : 'Нет спортсменов для добавления.'}</p></div>`,
@@ -8176,7 +8183,6 @@ function vSession(sid) {
   if (!s) return '<div class="card"><p>Занятие не найдено.</p><a class="btn" href="#journal">К посещениям</a></div>';
   if (s.cancelCharge) return vChargedCancellation(s);
   const people = sessionMembers(s), extra = sessionOthers(s, people);
-  const addable = sessionChoices(s, people);
   const hol = ix.holiday.get(s.date);
   const periodReminders = ix.holiday.has(s.date) ? attention().filter(x => x.holidaySessions?.some(entry => entry.id === s.id) && !db.attnDone?.[attnKey(x)]) : [];
   const openExtra = !s.group || ui.openOthers === s.id;
@@ -8203,9 +8209,6 @@ function vSession(sid) {
   ${s.group && (onlyMissing || people.length || !extra.length) ? `<div class="card flat"><ul class="list jlist">${(onlyMissing ? (ui.reviewIds ? people.filter(a => !s.marks[a.id] && ui.reviewIds.has(a.id)) : missing) : people).map(a => markRow(s, a, false)).join('') || (onlyMissing ? '<li class="empty">Нет спортсменов без отметки.</li>' : '<li class="empty">В группе нет занимающихся. Добавьте человека ниже или выберите другую группу.</li>')}</ul></div>` : ''}
   ${!onlyMissing && extra.length ? `<details class="card flat" ${openExtra ? 'open' : ''}><summary style="padding:12px 16px;cursor:pointer;min-height:44px"><b>${s.group ? 'Отметки спортсменов из других групп' : 'Отмечены на занятии'}: ${extra.length}</b>${extra.length > 1 ? ` <button class="btn sm no-print" data-act="move-own" data-sid="${s.id}" style="margin-left:8px">Перенести всех в их группы</button>` : ''}</summary>
   <p class="small muted" style="padding:0 16px">Если отметку поставили не в ту группу, «Перенести» переставит её на занятие группы человека за эту же дату. Если человек действительно приходил в эту группу — ничего не делайте.</p><ul class="list jlist" style="border-top:1px solid var(--line)">${extra.map(a => markRow(s, a, true)).join('')}</ul></details>` : ''}
-  <div class="card no-print"><h3>Гость или человек из другой группы</h3><div class="row"><select id="add-to-session" aria-label="Кого добавить на занятие" style="flex:1 1 260px;min-width:0">${opt('', '', 'Выберите спортсмена…')}${addable.map(a => opt(a.id, '', fullName(a) + ' — ' + (groupOn(a, s.date) || 'Без группы'))).join('')}</select>
-  <button class="btn" data-act="session-add" data-id="${s.id}">Добавить и отметить +</button></div>
-  <div class="row" style="margin-top:12px;justify-content:flex-end"><button class="btn danger sm" data-act="session-del" data-id="${s.id}">Удалить занятие</button></div></div>
   <div class="actbar session-return show-m no-print">${PHONE_MQ.matches ? guestButton(s) : ''}<a class="btn primary" href="#today">К группам</a></div>`;
 }
 function subRings(a) {                           // кольца: последнее занятие абонемента (факт: дата|группа, прогноз: дата) и первое занятие следующего оплаченного (дата)
@@ -13497,7 +13500,7 @@ async function exportData(newDir) {
 }
 /* 24.10.2026: «Поделиться копией» — системное меню телефона (Яндекс Диск, Telegram, почта…). Android отправляет только «простые» типы файлов,
    поэтому там копия уходит как «…json.txt» — внутри тот же JSON, программа её загружает так же */
-const APP_VER = '18.12.2026 (v321)';   // показывается в «Данные» и на экране PIN — чтобы видеть, обновилась ли программа
+const APP_VER = '18.12.2026 (v323)';   // показывается в «Данные» и на экране PIN — чтобы видеть, обновилась ли программа
 function canShareFiles() { try { return !!(navigator.share && navigator.canShare && navigator.canShare({ files: [new File(['{}'], 'x.txt', { type: 'text/plain' })] })); } catch (e) { return false; } }
 async function shareCopy() {
   const json = await exportPayload(), name = copyName(false), android = /Android/i.test(navigator.userAgent);
@@ -15489,7 +15492,6 @@ const ACT = {
   'mark-rest': el => fillMissing(db.sessions.find(s => s.id === el.dataset.id)),
   'guest-open': el => guestPicker(db.sessions.find(s => s.id === el.dataset.id)),
   'guest-clear': clearSessionGuest,
-  'session-add': el => addSessionGuest(db.sessions.find(s => s.id === el.dataset.id), $('#add-to-session').value),
   'session-del': async el => { const s = db.sessions.find(x => x.id === el.dataset.id); const n = Object.keys(s.marks).length;
     if (!await ask(`Удалить занятие ${D.ru(s.date)}${n ? ' и ' + n + ' отметок' : ''}?`)) return; db.sessions = db.sessions.filter(x => x !== s); location.hash = '#journal'; persist('Занятие удалено'); },
   'move-own': el => { const s = db.sessions.find(x => x.id === el.dataset.sid); if (!s) return;
