@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="ru"><head><meta charset="utf-8">
-<meta name="d23-release" content="329">
+<meta name="d23-release" content="332">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="theme-color" content="#1C1F23">
 <meta name="color-scheme" content="light dark">
@@ -1672,6 +1672,22 @@ textarea.op-note{resize:vertical;line-height:1.45;min-height:6em}
 .debtor-list .who{white-space:normal;overflow-wrap:anywhere}
 .debtor-list li{align-items:center}
 .debtor-list .btn{min-height:44px}
+.belt-filter .seg{display:grid;width:100%;grid-template-columns:1fr 1.25fr .65fr;margin-bottom:12px}
+.belt-filter .seg button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-width:0;min-height:52px;padding:6px 2px;line-height:1.15;white-space:normal;overflow-wrap:anywhere}
+.belt-filter .seg button b{font-size:1.15em}
+.belt-filter .seg button.on{box-shadow:inset 0 -3px var(--ok-fill);color:var(--ok)}
+.belt-filter .f{margin-bottom:12px}
+.belt-filter .spacer{min-width:120px;overflow-wrap:anywhere}
+.belt-row-status{white-space:normal;overflow-wrap:anywhere}
+@media(max-width:480px){.belt-filter.card{padding:10px}.belt-filter .seg button{font-size:.84rem}.belt-filter .seg{grid-template-columns:1.1fr 1.35fr .55fr}}
+.belt-count{display:none}
+@media screen and (max-width:380px){
+  .belt-filter + .card table.t :is(th,td){padding-inline:4px}
+  .belt-filter + .card table.t :is(th,td):nth-child(4){display:none}
+  .belt-filter + .card table.t td:nth-child(2){overflow-wrap:anywhere}
+  .belt-count{display:block;white-space:nowrap;margin-top:4px;color:var(--ink-2)}
+}
+
 </style></head>
 <body><div id="app"></div>
 <script type="text/plain" id="d23-app-code">
@@ -1984,6 +2000,7 @@ function freezeRange(ix, f) {                      // null — заморозк�
 }
 /* п. 9.3.4, 9.4: занятие по Расписанию списывается независимо от присутствия.
    Пустая клетка у члена группы на состоявшемся занятии считается «н» (на заморозке — «б»).
+   Перерыв убирает спортсмена из списка группы, но не освобождает от списания.
    Только для расчёта абонементов: в журнале клетка остаётся пустой, допуск считает пропуски по-своему. */
 function withBlankCells(ix, aid, list) {
   const a = ix.ath.get(aid), cutoff = ix.db.settings.sickCheckFrom || '';
@@ -1995,7 +2012,7 @@ function withBlankCells(ix, aid, list) {
   for (let k = lowerBound(ix.sessionsSorted, cutoff, 'date'); k < ix.sessionsSorted.length; k++) {
     const s = ix.sessionsSorted[k];
     if (s.date > ix.today || (s.date === ix.today && !s.finished) || (stop && s.date >= stop) || marked.has(s.id) ||
-        !inGroupOn(a, s.group, s.date) || freeBeforeOn(a, s.date) || perVisitOn(a, s.date) || pausedOn(a, s.date) || s.cancelCharge) continue;
+        !inGroupOn(a, s.group, s.date) || freeBeforeOn(a, s.date) || perVisitOn(a, s.date) || s.cancelCharge) continue;
     const others = Object.values(s.marks || {}).filter(Boolean);
     if ((!s.finished && !others.some(x => x === '+' || x === 'н')) ||
         (others.length && others.every(x => x === 'о' || x === 'с'))) continue;
@@ -2115,7 +2132,7 @@ function calcChain(ix, aid, og, list, shared, paidState, paidOnly) {
       if (m.used || (!p.start && !afterCursor(m))) continue;
       if (m.mark === 'б' && ix.holiday.has(m.date) && !ix.holidayTraining.has(m.sid)) continue;
       const cancelledWithCharge = m.mark === CANCEL_CHARGED;
-      if (cancelledWithCharge && (m.date > ix.today || p.pending || +p.count <= 1 || A0?.noSub || (A0 && pausedOn(A0, m.date)))) continue;
+      if (cancelledWithCharge && (m.date > ix.today || p.pending || +p.count <= 1 || A0?.noSub)) continue;
       if (away && m.date >= away.from && m.date <= awayTo && m.mark !== '+') continue;
       if (p.bonusFrom && m.date < p.bonusFrom && used >= Math.max(0, (+p.count || 0) - carry)) continue;   // 08.11.2026: продление решением клуба действует с даты возвращения — перерыв его не «съедает»
       if ((perVisitOn(A0, m.date) || pkg) && m.mark !== '+') continue;                  // №13 (О11, К7): у разовика и у пакета разовых списывается только «+»
@@ -5806,9 +5823,10 @@ function logDiff(b, d) {
   const out = [], push = (aid, t) => out.push({ aid, t }), byId = l => new Map((l || []).map(x => [x.id, x]));
   const same = (x, y) => JSON.stringify(x === false || x == null ? '' : x) === JSON.stringify(y === false || y == null ? '' : y);
   for (const a of d.athletes) {
-    const sg = b.athSig.get(a.id); if (sg === undefined) { push(a.id, 'добавлен в базу'); continue; }
+    const sg = b.athSig.get(a.id); if (sg === undefined) { push(a.id, 'добавлен в базу'); for (const msg of pauseLog({},a)) push(a.id,msg); continue; }
     if (sg === JSON.stringify(a)) continue;                                    // карточка не менялась
     const o = JSON.parse(sg);
+    for (const msg of pauseLog(o,a)) push(a.id,msg);
     const ch = Object.keys(LOG_F).filter(k => !same(o[k], a[k])).map(k => k === 'refund' ? logRefund(o.refund, a.refund) : k === 'docs' ? logDocs(o.docs, a.docs) : LOG_SHOW.has(k) ? `${LOG_F[k]}: ${logVal(o[k])} → ${logVal(a[k])}` : LOG_F[k]);
     if (ch.length) push(a.id, 'карточка: ' + ch.join(', '));
   }
@@ -8840,7 +8858,7 @@ function vPerson(id) {
       <div class="row no-print sub-acts">${a.status === 'приостановил' ? AB('pause-return', 'ab-pay', '↺', 'Вернулся') + AB('pause-date', 'ab-pause', '⏸', 'Дата перерыва') : ''}${AB('sub-new', a.status === 'приостановил' ? 'ab-plain' : 'ab-pay', '＋', 'Новый<span class="hide-m"> абонемент</span>')}${AB('freeze-new', 'ab-frz', '❄', 'Заморозка')}${a.status === 'приостановил' ? '' : AB('pause-new', 'ab-pause', '⏸', 'Перерыв')}${AB('sub-wait', 'ab-wait', '⏳', 'Ждём оплату')}${AB('leave-new', 'ab-stop', '✕', 'Уход / отказ')}</div>`;
   const payMode = a.noSub ? 'без абонемента' : a.payPerVisit ? 'разово, за каждое посещение' + (a.payPerVisitFrom ? ' с ' + D.ru(a.payPerVisitFrom) : '') : 'абонемент';
   const payModeTxt = a.status === 'ушёл' ? '' : `<div class="small sub-state">Способ оплаты: <b>${payMode}</b> <button class="btn sm no-print" data-act="paymode" data-id="${id}">Изменить</button></div>`;
-  const pausesTxt = (a.pauses || []).length ? `<div class="small muted sub-state">Перерывы: ${a.pauses.map(p => (p.from ? D.ru(p.from) : '…') + ' — ' + D.ru(D.add(p.to, -1))).join('; ')}.</div>` : '';
+  const pausesTxt = pauseRows(a,false);
   const pubTxt = { 'да': 'можно публиковать', 'частично': '<span class="chip warn">частично — смотреть бланк</span>', 'нет': '<span class="chip bad">нельзя публиковать</span>' }[a.publish] || '<span class="chip bad">нет согласия</span>';
   const alert = (() => { const cc = c, pf = provFreeze(id, ix.today, ix.today);   // 23.10.2026: разделы с проблемой открыты сами
     return { subs: !!((cc.debtDates || []).length || cc.pendingSub || (cc.subCalc && cc.subCalc.remaining < 0) || pf), docs: a.status !== 'ушёл' && (docsMissing(a, cc).length > 0 || cc.med === 'просрочена'),
@@ -9282,9 +9300,13 @@ function openPerson(id, pre = {}, onNew = null, convId = '') {
       if (!id && !fd.source) { notice('Укажите, откуда узнали о клубе. Нет подходящего — «+ другой источник…».'); return false; }
       const wasLeft0 = !!id && (ix.ath.get(id) || {}).status === 'ушёл';
       if (fd.status === 'ушёл' && !wasLeft0) { const lr = leaveReasonCheck(fd); if (lr) { notice(lr); return false; } }
-      if (fd.status === 'приостановил') { const pe = pauseFromCheck({ addedAt: fd.addedAt, pauses: id ? (ix.ath.get(id) || {}).pauses : [] }, fd.pauseFrom || ix.today); if (pe) { notice(pe); return false; } }
+      if (fd.status === 'приостановил') { const pe = pauseFromCheck({ addedAt: fd.addedAt, pauses: id ? (ix.ath.get(id) || {}).pauses : [] }, fd.pauseFrom || (id ? '' : ix.today)); if (pe) { notice(pe); return false; } }
       const t = id ? db.athletes.find(x => x.id === id) : conv ? db.athletes.find(x => x.id === convId) : { id: uid('a') };
       const wasLeft = !!id && t.status === 'ушёл', wasPaused = !!id && t.status === 'приостановил';
+      const exit = fd.status === 'ушёл', end = exit && fd.endedAt || ix.today;
+      const checkExit = id && ((wasPaused && fd.status !== 'приостановил') || (exit && (!wasLeft || fd.endedAt !== t.endedAt)));
+      const rows = checkExit ? await pausesForExit(t,end,exit) : null;
+      if (checkExit && !rows) return false;
       const wasGroup = id ? t.group : '';   // 29.10.2026: перевод в «Разово» (или новый в «Разово») — сразу «Оплата разово»
       const w0 = id ? (weighings(t)[0] || {}).kg || '' : '';
       for (const k of PERSON_FIELDS) { if (id && PERSON_NEW_ONLY.has(k)) continue; t[k] = (fd[k] || '').trim(); }
@@ -9295,7 +9317,7 @@ function openPerson(id, pre = {}, onNew = null, convId = '') {
       if (t.status === 'ушёл' && !t.endedAt && !wasLeft) t.endedAt = ix.today;          // п. 12.3.1: от этой даты — 3 года хранения
       if (t.status !== 'ушёл') t.endedAt = '';
       if (t.status === 'приостановил') t.pauseFrom = fd.pauseFrom || (wasPaused ? t.pauseFrom || '' : ix.today);   // №28: дата перерыва — из поля «На перерыве с» (по умолчанию сегодня)
-      if (wasPaused && t.status !== 'приостановил') { t.pauses = [...(t.pauses || []), { from: t.pauseFrom || '', to: ix.today }]; delete t.pauseFrom; if (t.status === 'занимается') setTimeout(() => debtRemind(t.id, ix.today), 300); }
+      if (rows) { t.pauses = rows; delete t.pauseFrom; if (wasPaused && t.status === 'занимается') setTimeout(() => debtRemind(t.id, ix.today), 300); }
       if (!id) t.healthConsent = !!fd.healthConsent;
       if (!id) { t.noSub = !!fd.noSub; { const wasPV = !!t.payPerVisit; t.payPerVisit = !!fd.payPerVisit || (t.group === 'Разово' && wasGroup !== 'Разово' && !t.noSub);   // №13-Б: дата, с которой действует «оплата разово»
         const hist = !!id && ((ix.subsByAth.get(id) || []).some(q => (+q.count || 0) > 1) || (ix.marks.get(id) || []).length > 0);
@@ -10909,13 +10931,31 @@ function printProtocol() {
   w.document.close();
 }
 function vBelts() {
-  const rows = [...ix.ath.values()].filter(a => a.status === 'занимается')
+  const U = ui.attest, mode = U.beltMode || 'active';
+  const all = [...ix.ath.values()]
     .map(a => ({ a, w: latestAward(ix, a.id, ix.today) }))
     .filter(({ w }) => w)
     .sort((x, y) => y.w.date.localeCompare(x.w.date));
-  return `<div class="card no-print"><div class="row"><span class="spacer muted">Текущие пояса и страйпы занимающихся спортсменов. История присвоений — в карточке спортсмена.</span><button class="btn primary" data-act="award-new">Присвоить пояс</button></div></div>
+  const active = all.filter(({a}) => a.status === 'занимается');
+  const inactive = all.filter(({a}) => a.status !== 'занимается');
+  const statuses = [...new Set(['приостановил', 'ушёл', ...db.settings.statuses, ...inactive.map(({a}) => a.status || '')])]
+    .filter(s => s !== 'занимается');
+  const specific = mode === 'inactive' && statuses.includes(U.beltStatus) ? U.beltStatus : null;
+  const rows = mode === 'all' ? all : mode === 'active' ? active :
+    specific === null ? inactive : inactive.filter(({a}) => (a.status || '') === specific);
+  const tabs = [['active','Занимаются',active.length],['inactive','Не занимаются',inactive.length],['all','Все',all.length]];
+  return `<div class="card belt-filter">
+    <div class="seg no-print" role="group" aria-label="Спортсмены с присвоенным поясом">
+      ${tabs.map(([key,label,n]) => `<button type="button" id="belt-${key}" data-act="belt-mode" data-mode="${key}" class="${key === mode ? 'on' : ''}" aria-pressed="${key === mode}"><span>${label}</span><b>${n}</b></button>`).join('')}
+    </div>
+    ${mode === 'inactive' ? `<label class="f no-print"><span>Статус</span><select data-change="belt-status">
+      ${opt('',specific === null ? '' : 's'+specific,'Все, кто не занимается')}
+      ${statuses.map(s => opt('s'+s,specific === null ? '' : 's'+specific,(s ? s[0].toUpperCase()+s.slice(1) : 'Без статуса')+' · '+inactive.filter(({a}) => (a.status || '') === s).length)).join('')}
+    </select></label>` : ''}
+    <div class="row"><span class="spacer small muted" role="status">Показано ${rows.length} из ${all.length} · ${specific === null ? tabs.find(t=>t[0]===mode)[1] : h(specific || 'Без статуса')}</span><button class="btn primary no-print" data-act="award-new">Присвоить пояс</button></div>
+  </div>
   <div class="card flat scroll"><table class="t"><thead><tr><th>Дата</th><th>ФИО</th><th>Пояс</th><th class="r">Страйпы</th><th class="hide-m">Кем присвоено</th></tr></thead><tbody>
-  ${rows.map(({ w, a }) => `<tr class="click" data-act="award-edit" data-id="${w.id}"><td class="num">${D.ru(w.date)}</td><td>${h(fullName(a))}</td><td>${beltHTML(w.belt, w.stripes)} <span class="small hide-m">${h(w.belt)}</span></td><td class="r num">${w.stripes}</td><td class="hide-m small">${h(w.by)}</td></tr>`).join('') || '<tr><td colspan="5" class="empty">У занимающихся спортсменов нет записей о присвоении</td></tr>'}</tbody></table></div>`;
+  ${rows.map(({ w, a }) => `<tr class="click" data-act="award-edit" data-id="${w.id}"><td class="num">${D.ru(w.date)}</td><td>${h(fullName(a))}${mode === "active" ? "" : `<div class="small muted belt-row-status">${h(a.status || "Без статуса")}</div>`}</td><td>${beltHTML(w.belt, w.stripes)} <span class="small hide-m">${h(w.belt)}</span><span class="belt-count small">Страйпы · ${h(w.stripes)}</span></td><td class="r num">${h(w.stripes)}</td><td class="hide-m small">${h(w.by)}</td></tr>`).join('') || '<tr><td colspan="5" class="empty">По выбранному фильтру нет присвоений</td></tr>'}</tbody></table></div>`;
 }
 const NORM_COLS = [['track', 'Трек'], ['sex', 'Пол'], ['from', 'От'], ['to', 'До'], ['pullKind', 'Подтяг.: вид'], ['pullS', 'Подт. стр.'], ['pullB', 'Подт. пояс'], ['pushKind', 'Отжим.: вид'], ['pushS', 'Отж. стр.'], ['pushB', 'Отж. пояс'], ['crS', 'Скр. стр.'], ['crB', 'Скр. пояс'], ['jumpS', 'Прыж. стр.'], ['jumpB', 'Прыж. пояс'], ['legS', 'Подъём ног стр.'], ['legB', 'Подъём ног пояс'], ['monS', 'Рук. стр.'], ['monB', 'Рук. пояс']];
 function vNorms() {
@@ -13705,6 +13745,7 @@ function vData() {
     <label class="f"><span>Ещё раз</span><input type="password" id="pin-new2" inputmode="numeric" autocomplete="off"></label></div>
     <button class="btn primary" data-act="pin-on" style="margin-top:8px">Включить PIN</button>`}</details>
   ${offCard()}
+  ${pauseDiagnostics()}
   ${settingsHeading('Копия в файл')}
   <p>База хранится в этом браузере на этом устройстве. Копия в файле нужна, чтобы ничего не потерять и чтобы работать с компьютера и телефона.</p>
   <div class="stats" style="margin:12px 0"><div class="stat"><b>${db.athletes.length}</b><span class="small muted">спортсменов</span></div><div class="stat"><b>${db.sessions.length}</b><span class="small muted">занятий</span></div><div class="stat"><b>${db.subs.length}</b><span class="small muted">абонементов</span></div><div class="stat"><b>${size} КБ</b><span class="small muted">объём</span></div></div>
@@ -13782,7 +13823,7 @@ async function exportData(newDir) {
 }
 /* 24.10.2026: «Поделиться копией» — системное меню телефона (Яндекс Диск, Telegram, почта…). Android отправляет только «простые» типы файлов,
    поэтому там копия уходит как «…json.txt» — внутри тот же JSON, программа её загружает так же */
-const APP_VER = '18.12.2026 (v329)';   // показывается в «Данные» и на экране PIN — чтобы видеть, обновилась ли программа
+const APP_VER = '20.12.2026 (v332)';   // показывается в «Данные» и на экране PIN — чтобы видеть, обновилась ли программа
 function canShareFiles() { try { return !!(navigator.share && navigator.canShare && navigator.canShare({ files: [new File(['{}'], 'x.txt', { type: 'text/plain' })] })); } catch (e) { return false; } }
 async function shareCopy() {
   const json = await exportPayload(), name = copyName(false), android = /Android/i.test(navigator.userAgent);
@@ -14600,6 +14641,141 @@ function extendDlg(a, q, ret) {                      // 08.11.2026 (вариан
         else debtRemind(a.id, ret); }, 300); } });
 }
 function openFreezeOf(a) { return (db.freezes || []).find(f => f.athleteId === a.id && f.from && !f.to && !f.returned) || null; }
+function pauseLabel(p) {
+  const start = p.from ? 'с ' + D.ru(p.from) : 'начало не указано';
+  return p.to ? start + ' · окончание ' + D.ru(p.to) : start;
+}
+function pauseEntries(a) {
+  const rows = (a.pauses || []).map((p,i) => ({...p, i}));
+  if (a.status === 'приостановил') rows.push({i:'open', from:a.pauseFrom || ''});
+  return rows;
+}
+function pauseDay(v) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
+  const d = new Date(v + 'T00:00:00Z');
+  return Number.isFinite(+d) && d.toISOString().slice(0,10) === v;
+}
+function pauseProblem(a, p) {
+  const open = p.i === 'open';
+  if (!pauseDay(p.from)) return p.from ? 'Неверная дата начала' : 'Не указано начало';
+  if (!open) {
+    if (!pauseDay(p.to)) return p.to ? 'Неверная дата окончания' : 'Не указано окончание';
+    if (p.to === p.from) return 'Начало и окончание в один день';
+    if (p.to < p.from) return 'Окончание раньше начала';
+    if (a.status === 'ушёл' && a.endedAt && p.to > a.endedAt) return 'Перерыв выходит за дату ухода ' + D.ru(a.endedAt);
+  }
+  if (a.addedAt && p.from < a.addedAt) return 'Начало раньше вступления в клуб ' + D.ru(a.addedAt);
+  for (const q of pauseEntries(a)) {
+    if (q.i === p.i || !pauseDay(q.from) || (q.i !== 'open' && (!pauseDay(q.to) || q.to <= q.from))) continue;
+    if ((open || q.from < p.to) && (!q.to || p.from < q.to)) return 'Пересечение с перерывом с ' + D.ru(q.from);
+  }
+  return '';
+}
+function pauseLog(before, after) {
+  const old = pauseEntries(before), added = [], changes = [];
+  for (const p of pauseEntries(after)) {
+    const j = old.findIndex(q => (q.i === 'open') === (p.i === 'open') && q.from === p.from && q.to === p.to);
+    if (j < 0) added.push(p); else old.splice(j,1);
+  }
+  for (const p of added) {
+    const j = old.findIndex(q => q.i === p.i && (q.from === p.from || old.length === 1) || (q.i === 'open' && after.status !== 'приостановил' && q.from === p.from) || (q.from === p.from && p.i !== 'open'));
+    if (j < 0) changes.push('Перерыв добавлен · ' + pauseLabel(p));
+    else {
+      const q = old.splice(j,1)[0];
+      changes.push((q.i === 'open' && p.to ? 'Перерыв завершён · ' : 'Перерыв изменён · ') + pauseLabel(q) + ' → ' + pauseLabel(p));
+    }
+  }
+  return changes.concat(old.map(q => 'Перерыв отменён · ' + pauseLabel(q)));
+}
+async function pausesForExit(a, date, leaving) {
+  const rows = [], actions = [];
+  for (const p of pauseEntries(a)) {
+    const open = p.i === 'open';
+    if (!open && (!leaving || (p.to && p.to <= date && (!p.from || p.from < date)))) {
+      rows.push(a.pauses[p.i]); continue;
+    }
+    if (!pauseDay(p.from) || p.from >= date) actions.push('Убрать перерыв · ' + pauseLabel(p));
+    else {
+      rows.push(open ? {from:p.from,to:date} : {...a.pauses[p.i],to:date});
+      if (!open) actions.push('Завершить перерыв с ' + D.ru(p.from) + ' в день ухода вместо ' + (p.to ? D.ru(p.to) : 'неизвестной даты'));
+    }
+  }
+  if (actions.length && !await uiDialog('Дата ' + (leaving ? 'ухода' : 'возвращения') + ' ' + D.ru(date) + '. Предлагаемые изменения у спортсмена ' + shortName(a) + '\n\n' + actions.join('\n') + '\n\nПрименить изменения вместе с сохранением?', {ok:'Применить', cancelText:'Назад'})) return null;
+  return rows;
+}
+function pauseActions(a,i) {
+  const attrs = ' data-id="' + h(a.id) + '" data-index="' + i + '"';
+  return '<div class="row no-print" style="flex-wrap:wrap;gap:6px"><button type="button" class="btn sm" data-act="pause-edit"' + attrs + '>Изменить даты</button><button type="button" class="btn sm" data-act="pause-undo"' + attrs + '>Отменить перерыв</button></div>';
+}
+function pauseRows(a, issuesOnly) {
+  return pauseEntries(a).reverse().map(p => {
+    const issue = pauseProblem(a,p);
+    if (!issue && issuesOnly) return '';
+    return '<div class="sub-state small" style="margin:10px 0;padding:10px;border:1px solid var(--line);border-radius:10px">' +
+      (p.i === 'open' ? 'Текущий перерыв' : 'Перерыв') + ' · ' + h(pauseLabel(p)) +
+      (issue ? '<div style="color:var(--bad)"><b>' + h(issue) + '</b></div>' : '') + pauseActions(a,p.i) + '</div>';
+  }).join('');
+}
+function pauseDiagnostics() {
+  const items = [];
+  for (const a of db.athletes) {
+    const rows = pauseRows(a,true);
+    if (rows) items.push('<div style="margin-top:14px"><button type="button" class="btn sm" data-go="#person/' + h(a.id) + '">' + h(fullName(a)) + '</button> · ' + h(a.status) + rows + '</div>');
+  }
+  return settingsHeading('Диагностика базы') + '<h3>Перерывы</h3>' +
+    (items.length ? '<b style="color:var(--bad)">Проверьте даты у спортсменов · ' + items.length + '</b><p class="small">Окончание — первый день после перерыва. Если записи быть не должно, отмените её.</p>' + items.join('') : 'Ошибок в датах перерывов нет.') + '</details>';
+}
+function editPause(el) {
+  const a = db.athletes.find(x => x.id === el.dataset.id);
+  if (!a) return;
+  const i = el.dataset.index === 'open' ? 'open' : Number(el.dataset.index);
+  const p = pauseEntries(a).find(q => q.i === i);
+  if (!p) return;
+  const open = i === 'open', before = JSON.stringify(pauseEntries(a));
+  modal('Перерыв · ' + shortName(a), '<div class="fgrid">' +
+    F('from','На перерыве с',p.from || '', 'date','required') +
+    (open ? '' : F('to','Окончание перерыва',p.to || '', 'date','required')) +
+    '</div><p class="small muted">' + (open ? 'Чтобы завершить перерыв, нажмите «Вернулся» в карточке.' : 'Окончание — дата возвращения или ухода. Этот день в перерыв не входит.') + '</p>',
+    {async onSubmit(fd) {
+      if (!db.athletes.includes(a) || before !== JSON.stringify(pauseEntries(a))) { notice('Запись изменилась. Откройте её заново.'); return false; }
+      const next = {...p,from:fd.from,...(open ? {} : {to:fd.to})};
+      const remove = !open && fd.from && fd.from === fd.to;
+      if (remove) {
+        if (!await ask('Начало и окончание совпадают. Убрать перерыв ' + pauseLabel(p) + '?', {ok:'Убрать'})) return false;
+      } else {
+        const issue = pauseProblem(a,next);
+        if (issue) { notice(issue); return false; }
+      }
+      const old = a.pauses, start = a.pauseFrom;
+      if (open) a.pauseFrom = fd.from;
+      else a.pauses = remove ? old.filter((_,n) => n !== i) : old.map((q,n) => n === i ? {...q,from:fd.from,to:fd.to} : q);
+      render.keepScroll = true;
+      if (!await persist(remove ? 'Перерыв отменён' : 'Даты перерыва сохранены',null,true)) {
+        if (open) a.pauseFrom = start; else a.pauses = old;
+        render.ixKey = null; render(); return false;
+      }
+    }});
+}
+async function undoPause(el) {
+  const a = db.athletes.find(x => x.id === el.dataset.id);
+  if (!a) return;
+  const i = el.dataset.index, current = i === 'open';
+  const p = current ? {from:a.pauseFrom} : a.pauses?.[i];
+  if (!p || (current && a.status !== 'приостановил')) return;
+  const effect = current ? 'Статус станет «занимается».' : 'Текущий статус сохранится.';
+  if (!await uiDialog(`${shortName(a)}. Убрать перерыв из истории?\n${pauseLabel(p)}.\n\n${effect} Отметки, оплаты и заморозки сохранятся.`,
+    {ok:'Убрать', cancelText:'Оставить', danger:true})) return;
+  if (!db.athletes.includes(a) || (current ? a.status !== 'приостановил' || a.pauseFrom !== p.from : a.pauses?.[i] !== p)) return;
+  const old = a.pauses;
+  if (current) { delete a.pauseFrom; a.status = 'занимается'; }
+  else a.pauses = old.filter((_, n) => n !== Number(i));
+  render.keepScroll = true;
+  if (!await persist('Перерыв отменён', null, true)) {
+    if (current) { a.status = 'приостановил'; a.pauseFrom = p.from; }
+    else a.pauses = old;
+    render.ixKey = null; render();
+  }
+}
 function openPause(id) {
   const a = db.athletes.find(x => x.id === id); if (!a || a.status !== 'занимается') return;
   modal('Перерыв: ' + shortName(a), `${owedBox(a.id, 'Запросите оплату — на перерыве долг останется в «Требует внимания» на «Сегодня».')}<div class="fgrid">${F('from', 'На перерыве с', ix.today, 'date', 'required')}</div>
@@ -14617,12 +14793,13 @@ function openLeave(id) {
     ${RB('refund', 'Заявление об отказе от договора', 'Клиент сообщил, что отказывается (п. 10–11 оферты): дальше — окно отказа с датой заявления, способом, причиной и расчётом возврата.', true)}
     ${RB('left', 'Перестал ходить, заявления нет', 'Статус «ушёл» без расчёта возврата. Если потом придёт заявление — оформите отказ отдельно.', false)}
     <div class="wide fgrid" id="lv-left" style="display:none;margin:0">${F('date', 'Договор прекращён (дата)', ix.today, 'date')}${FS('leaveReason', 'Причина ухода', [['', '— выберите —'], ...(S.leaveReasons || LEAVE_REASONS)], '')}<label class="f wide"><span>Причина: подробнее</span><textarea name="leaveNote" rows="2" placeholder="коротко, без медицинских подробностей"></textarea></label></div></div>`,
-  { submit: 'Далее', onSubmit(fd) {
+  { submit: 'Далее', async onSubmit(fd) {
       if (fd.kind !== 'left') { setTimeout(() => openRefuse(id), 60); return; }
       if (!fd.date) { notice('Укажите дату прекращения договора'); return false; }
       if (a.addedAt && fd.date < a.addedAt) { notice('Дата раньше даты «В клубе с» (' + D.ru(a.addedAt) + ')'); return false; }
       const lr = leaveReasonCheck(fd); if (lr) { notice(lr); return false; }
-      if (a.status === 'приостановил') { a.pauses = [...(a.pauses || []), { from: a.pauseFrom || '', to: fd.date }]; delete a.pauseFrom; }
+      const rows = await pausesForExit(a, fd.date, true); if (!rows) return false;
+      a.pauses = rows; delete a.pauseFrom;
       a.status = 'ушёл'; a.endedAt = fd.date; a.leaveReason = fd.leaveReason; a.leaveNote = String(fd.leaveNote || '').trim();
       render.keepScroll = true; persist(shortName(a) + ': ушёл ' + D.ru(fd.date)); } });
   const d = document.getElementById('dlg'), box = d.querySelector('#lv-left'), sb = d.querySelector('button[type=submit]');
@@ -14695,6 +14872,8 @@ function openRefuse(id) {
     const P = refusePreview(a, fd.date), sum = Math.max(0, Math.round(+fd.sum || 0));
     if (sum < P.total && !await ask(`Сумма меньше расчётной (${P.total.toLocaleString('ru')} ₽). Удерживать можно только фактические расходы, подтверждённые документами (п. 10.4.1, 10.4.6.1). Продолжить?`)) return false;
     if (sum > P.total && !await ask(`Сумма больше расчётной (${P.total.toLocaleString('ru')} ₽). Вернуть больше по своему решению?`)) return false;
+    const rows = await pausesForExit(a, fd.date, true); if (!rows) return false;
+    a.pauses = rows; delete a.pauseFrom;
     a.status = 'ушёл'; a.endedAt = fd.date; a.leaveReason = fd.leaveReason; a.leaveNote = String(fd.leaveNote || '').trim();
     if (a.refund) { a.refundsPast = [...(a.refundsPast || []), a.refund]; }   // 13.11.2026: прежний отказ (до возвращения из архива) не теряем
     a.refund = { date: fd.date, how: fd.how, howNote: String(fd.howNote || '').trim(), sum, calcSum: P.total, due: D.add(fd.date, 10), lines: P.rows, paidAt: sum > 0 ? '' : fd.date, checkAt: sum > 0 ? '' : fd.date };
@@ -15349,19 +15528,29 @@ const ACT = {
   'ext-cert': el => { const a = db.athletes.find(x => x.id === el.dataset.id); closeModal(); const f = a && (db.freezes || []).filter(f => f.athleteId === a.id).sort((x, y) => (y.from || '').localeCompare(x.from || ''))[0]; if (f) setTimeout(() => openFreeze(f.id, a.id), 150); },
   'ext-no': el => { closeModal(); render.keepScroll = true; persist('Без продления'); },
   'frz-close-pause': el => { const a = db.athletes.find(x => x.id === el.dataset.id), f = a && openFreezeOf(a); if (!f || !a.pauseFrom) return; f.to = D.add(a.pauseFrom, -1); render.keepScroll = true; persist('Заморозка закрыта ' + D.ru(f.to) + ' — дальше перерыв'); }, 'leave-new': el => openLeave(el.dataset.id), 'leave-return': el => archReturn(el.dataset.id), 'arch-return': el => archReturn(el.dataset.id),
+  'pause-edit': el => editPause(el),
+  'pause-undo': el => undoPause(el),
   'pause-date': el => { const a = db.athletes.find(x => x.id === el.dataset.id); if (!a) return;   // №28
-    modal('Перерыв: ' + shortName(a), `<div class="fgrid">${F('from', 'На перерыве с', a.pauseFrom || ix.today, 'date', 'required')}</div>
+    modal('Перерыв: ' + shortName(a), `<div class="fgrid">${F('from', 'На перерыве с', a.pauseFrom || '', 'date', 'required')}</div>
       <p class="small muted">С этой даты человек не показывается в списке группы. Занятия по абонементу во время перерыва списываются, как и раньше.</p>`,
     { onSubmit(fd) { const pe = pauseFromCheck(a, fd.from); if (pe) { notice(pe); return false; }
       a.pauseFrom = fd.from; render.keepScroll = true; persist(shortName(a) + ': на перерыве с ' + D.ru(fd.from)); } }); },
   'pause-return': el => { const a = db.athletes.find(x => x.id === el.dataset.id); if (!a) return;
-    modal('Вернулся: ' + shortName(a), `<div class="fgrid">${F('from', 'На перерыве с', a.pauseFrom || '', 'date', 'max="' + ix.today + '"')}${F('to', 'Вернулся с', ix.today, 'date', 'required')}</div>
+    modal('Вернулся: ' + shortName(a), `<div class="fgrid">${F('from', 'На перерыве с', a.pauseFrom || '', 'date', 'required max="' + ix.today + '"')}${F('to', 'Вернулся с', ix.today, 'date', 'required')}</div>
       <p class="small muted">С этой даты человек снова в списке группы и в отметках. Занятия во время перерыва по абонементу списываются, как и раньше («приостановил»).</p>`,
-    { submit: 'Вернулся', onSubmit(fd) {
+    { submit: 'Вернулся', async onSubmit(fd) {
       if (!fd.to) { notice('Укажите дату возвращения'); return false; }
-      if (fd.from && fd.to <= fd.from) { notice('Дата возвращения должна быть позже начала перерыва'); return false; }
+      const from = fd.from || a.pauseFrom || '';
+      const problem = pauseFromCheck(a, from);
+      if (problem) { notice(problem); return false; }
+      if (fd.to < from) { notice('Возвращение раньше начала перерыва. Проверьте даты.'); return false; }
+      if (fd.to === from) {
+        if (!await ask('Начало и возвращение совпадают (' + D.ru(from) + '). Отменить перерыв и вернуть статус «занимается»?', {ok:'Убрать'})) return false;
+        delete a.pauseFrom; a.status = 'занимается'; render.keepScroll = true;
+        persist('Перерыв отменён'); return;
+      }
       const q = sickToExtend(a);
-      a.pauses = [...(a.pauses || []), { from: fd.from || '', to: fd.to }]; delete a.pauseFrom; a.status = 'занимается';
+      a.pauses = [...(a.pauses || []), { from, to: fd.to }]; delete a.pauseFrom; a.status = 'занимается';
       render.keepScroll = true; persist(shortName(a) + ': вернулся с ' + D.ru(fd.to) + ' — снова в списке группы');
       if (q) setTimeout(() => extendDlg(a, q, fd.to), 250); else payAskAfter(a.id, fd.to, `Вернулся с ${D.ru(fd.to)}.`); } }); },
   'lead-new': () => openLead(null), 'lead-edit': el => openLead(el.dataset.id), 'lead-convert': el => leadToCand(el.dataset.id),
@@ -15878,6 +16067,12 @@ const ACT = {
   'freeze-new': el => openFreeze(null, el.dataset.id), 'freeze-edit': el => openFreeze(el.dataset.id),
   'freeze-del': async el => { if (!await ask('Удалить заморозку?')) return; db.freezes = db.freezes.filter(f => f.id !== el.dataset.id); closeModal(); persist('Заморозка удалена'); },
   'freeze-mark': el => { closeModal(); markFreeze(el.dataset.id); },
+  'belt-mode': el => {
+    ui.attest.beltMode = el.dataset.mode;
+    ui.attest.beltStatus = null;
+    rerender();
+    document.getElementById(el.id)?.focus({preventScroll:true});
+  },
   'award-new': el => openAward(null, el.dataset.id), 'award-edit': el => openAward(el.dataset.id),
   'award-del': async el => { if (!await ask('Удалить запись о присвоении?')) return; db.awards = db.awards.filter(w => w.id !== el.dataset.id); closeModal(); persist('Удалено'); },
   'msg': el => openMsg(el.dataset.id, el.dataset.tpl, el.dataset.extra ? JSON.parse(el.dataset.extra) : {}, el.dataset.sub || null, el.dataset.key || ''),
@@ -17112,6 +17307,11 @@ async function onChange(e) {
   else if (k === 'subs-pto') { if (v) { ui.subs.pTo = v; ui.subs.filter = 'period'; rerender(); } }
   else if (k === 'jmgroup') { ui.journal.mgroup = v; render.forceFocus = true; rerender(); }
   else if (k === 'jmonth-input') { if (v) { ui.journal.month = v; render.forceFocus = true; rerender(); } else el.value = ui.journal.month; }
+  else if (k === 'belt-status') {
+    ui.attest.beltStatus = v ? v.slice(1) : null;
+    rerender();
+    $('[data-change="belt-status"]')?.focus({preventScroll:true});
+  }
   else if (k === 'attest-group') { ui.attest.group = v; rerender(); }
   else if (k === 'attest-adm') { ui.attest.adm = v; rerender(); }
   else if (k === 'test-date') { ui.attest.date = v; rerender(); }
