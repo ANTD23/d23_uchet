@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="ru"><head><meta charset="utf-8">
-<meta name="d23-release" content="335">
+<meta name="d23-release" content="337">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="theme-color" content="#1C1F23">
 <meta name="color-scheme" content="light dark">
@@ -630,6 +630,89 @@ details.legend-d .legend{padding:4px 0 6px}
 .mrow-h{display:flex;align-items:center;gap:12px;flex:1 1 280px;min-width:0}
 .mrow-bl{display:flex;flex-direction:column;align-items:center;gap:4px;flex:none} .tr-mini{font:inherit;font-size:.8125rem;font-weight:600;line-height:1.2;padding:3px 8px;min-height:28px;min-width:64px;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--ink);cursor:pointer} .tr-mini.on{background:var(--accent-btn);border-color:var(--accent-btn);color:var(--accent-btn-ink)}
 .mrow .mchips{gap:6px;margin-top:4px}
+.pd-mini{display:none}
+.pd-list{display:grid;grid-template-columns:minmax(0,auto) minmax(0,1fr);align-items:baseline;gap:8px 12px;margin:8px 0 12px;font-size:.94rem}
+.pd-list dt{color:var(--ink-2);max-width:8.5rem}
+.pd-list dd{margin:0;font-weight:600;text-align:right}
+.pd-list small{color:var(--ink-2);font-weight:400;white-space:nowrap}
+.pd-actions{display:flex;gap:8px;flex-wrap:wrap}
+.pd-actions .btn{flex:1 1 auto;min-height:42px}
+.pd-card,.pc-card{overflow-wrap:anywhere}
+.pd-card>details,.pc-card>details,.pd-note{border-top:1px solid var(--line);margin-top:10px}
+.pd-card>details+details{margin-top:0}
+.pd-card summary,.pc-card summary{padding:11px 0;cursor:pointer;font-weight:650;font-size:.95rem}
+.pd-card>details:last-child:not([open]){margin-bottom:-8px}
+.pd-note>div:first-child{display:flex;align-items:center;justify-content:space-between}
+.pd-copy{white-space:pre-wrap;line-height:1.4;font-size:.94rem}
+.pd-copy:not(.expanded){display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+.pd-read{background:none;border:none;padding:9px 0;color:var(--sick);font-weight:650;cursor:pointer}
+.pd-debt{color:var(--bad);background:var(--bad-bg);border-radius:9px;padding:7px 10px;font-weight:700}
+.pd-weight{display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:8px 4px;font-variant-numeric:tabular-nums;font-size:.87rem}
+.pd-weight>:nth-child(-n+3){color:var(--ink-2);font-size:.8rem}
+.pd-weight>:nth-child(3n){text-align:right}
+#pw-prev,#pw-delta:not(:empty){margin:4px 0 14px}
+.pc-card>summary{font-size:1.17rem;padding:4px 0}
+.pc-card>summary>span{display:inline-flex;flex-wrap:wrap;gap:6px;margin-left:5px}
+.pc-card summary small{font-size:.85rem;color:var(--ink-2)}
+.pc-card summary .pc-good{color:var(--ok)}
+.pc-red,.pc-orange{border-radius:20px;min-width:26px;text-align:center;font-size:.91rem;padding:2px 7px;color:var(--bad);background:var(--bad-bg)}
+.pc-orange{color:var(--warn);background:var(--warn-bg)}
+.pc-item{margin:9px 0 0;padding:9px 11px;border-radius:10px;background:var(--surface-2);font-size:.93rem}
+.pc-item>strong{display:block;margin-bottom:3px}
+.pc-urgent .pc-item{background:var(--bad-bg);color:var(--bad)}
+.pc-todo .pc-item{background:var(--warn-bg);color:var(--warn)}
+.pc-info .pc-item{background:var(--sick-bg);color:var(--sick)}
+.pc-item .btn,.pc-item .row{max-width:100%;flex-wrap:wrap;white-space:normal}
+.pc-item .pd-actions{margin-top:8px}
+.pc-item.psum-next{border-top:2px solid var(--ink-3);margin-top:18px;padding-top:12px;background:var(--ok-bg);color:var(--ok)}
+@media screen and (max-width:860px),screen and (max-height:500px) and (pointer:coarse){
+ .card.sec-closed .pd-mini:not(:empty){display:inline-block;font-size:.84rem;line-height:1.3;vertical-align:middle;font-weight:550;color:var(--ink-2);max-width:100%}
+ .card.sec-closed .sub-head .sub-box{display:none}
+}
+.pd-span{display:inline-block}
+.pd-card>h2{margin-bottom:4px}
+.pd-card>.sec-head{min-height:40px}
+.pc-todo .pc-item>div>b{color:inherit!important}
+.pd-card .pd-actions .btn{justify-content:center}
+
+.pv{min-width:0;overflow-wrap:anywhere}
+.pv-line,.pv-stats,.pv-buttons,.pv-pct{display:flex;align-items:center;justify-content:space-between;gap:7px}
+.pv-line select{min-width:0;flex:1;font-size:.94rem;min-height:42px}
+.pv-line .btn{min-width:42px;font-size:1.25rem;padding:0 10px}
+.pv-line .ghost{font-size:1rem;text-transform:capitalize}
+.pv-stats{margin:10px 0;gap:5px;font-size:.84rem}
+.pv-stats span{flex:auto;display:flex;align-items:center;justify-content:center;gap:4px;flex-wrap:wrap;border-radius:9px;padding:7px 2px;background:var(--ok-bg);color:var(--ok)}
+.pv-stats span:nth-child(2){background:var(--bad-bg);color:var(--bad)}
+.pv-stats span:last-child{background:var(--sick-bg);color:var(--sick)}
+.pv-stats b{font-size:1.05rem}
+.pv-pct,.pv-count{font-size:.85rem;margin:8px 0}
+.pv-pct i,.pv-pct b{height:6px;border-radius:6px;display:block}
+.pv-pct i{flex:1;background:var(--line)}
+.pv-pct b{background:var(--ok)}
+.pv-month{margin-top:12px;padding:9px 0 0;border-top:1px solid var(--line);touch-action:pan-y pinch-zoom}
+.pv-grid{display:grid;grid-template-columns:3.7rem repeat(var(--days),minmax(0,1fr));gap:8px 9px;margin:6px 4px 12px;align-items:center;text-align:center;font-variant-numeric:tabular-nums}
+.pv-grid>span{font-size:.78rem;color:var(--ink-2);line-height:1.2}
+.pv-grid>div{display:grid;gap:9px;min-width:0}
+.pv-grid .cell-m{display:flex;align-items:center;justify-content:space-evenly;width:100%;min-height:41px;height:auto;border:0;padding:4px 1px;gap:2px;flex-wrap:wrap;font-size:.94rem;line-height:1.1;border-radius:9px;cursor:pointer}
+.pv-grid .cell-m span{font-weight:500}
+.pv-grid .pv-empty{background:var(--surface-2);color:var(--ink-2);border:1px solid var(--line-strong)}
+.pv-grid .pv-today span{text-decoration:underline;text-underline-offset:3px}
+.pv-grid .ring-next.wait{box-shadow:0 0 0 2px var(--surface),0 0 0 4px var(--bad)}
+.pv-grid .ring-cert{outline:2px dashed var(--next-ring);outline-offset:2px}
+.pv-wide{grid-template-columns:repeat(var(--days),minmax(0,1fr))}
+.pv-wide .cell-m{flex-direction:column;font-size:.84rem}
+.pv-jump{display:block;color:var(--sick);font-weight:600;border:0;background:none;padding:9px 0;cursor:pointer;text-align:left}
+.pv-adm{border-block:1px solid var(--line);margin:8px 0 12px;padding:0 0 2px}
+.pv-adm summary{padding:12px 0;font-size:.92rem;font-weight:650;cursor:pointer}
+.pv-buttons .btn{flex:auto;white-space:normal;min-width:0}
+@media print{.pv-desktop{display:block!important}}
+.pv-detail{display:grid;gap:8px;line-height:1.35;margin-bottom:16px}
+.pv-detail>div:first-child{color:var(--ink-2)}
+.pv-detail>div:nth-child(2){font-size:1.15rem;font-weight:700}
+.pv-detail>div:nth-child(2):first-letter{text-transform:uppercase}
+.pv-detail>div:nth-child(3){border-top:1px solid var(--line);padding-top:10px;font-weight:650}
+.pv-grid .cell-m b{overflow-wrap:anywhere;max-width:100%}
+
 .mc{padding:0 14px 12px;overflow-wrap:anywhere}
 .mc-item{--accent:var(--ok);--wash:var(--ok-bg);padding:11px 12px 6px;border-radius:12px;background:var(--surface-2);border:1px solid var(--line);margin:4px 0 10px}
 .mc-next{--accent:var(--sick);--wash:var(--sick-bg)}
@@ -2201,6 +2284,7 @@ function calcChain(ix, aid, og, list, shared, paidState, paidOnly) {
       if (mk === 'б' && m.date >= (ix.db.settings.sickCheckFrom || '') && !fr.some(x => inFr(x, m.date))) charged = true;
       // п. 9.5.7 «б»: после Базовой даты и до дня возобновления занятия не списываются (пока ждём возвращения — тоже)
       if (m.mark === 'н' && fr.some(x => x.f.subId === p.id && !frUnconf(x) && (x.c.mode === 'b' || x.c.mode === 'wait') && x.c.base && m.date > x.c.base && (!x.c.ret || m.date < x.c.ret))) charged = false;
+      if (used < cap) (r.lessonLog ||= []).push({sid:m.sid, mark:mk, auto:!!m.auto, charged, n:carry+used+Number(charged), prov});
       if (!charged) { if (used < cap) { if (mk === 'б') r.sick++; else if (mk === 'с') r.comp++; else if (mk === 'о') r.cancel++; if (mk === 'б' || mk === 'с' || mk === 'о') (r.extDates = r.extDates || []).push({ d: m.date, k: mk }); } continue; }   // 25.10.2026: даты, сдвинувшие срок
       if (used >= cap) break;
       m.used = true; used++; if (m.auto) { r.blank = (r.blank || 0) + 1; (r.autoSessions ||= []).push([m.sid, mk]); }
@@ -6424,7 +6508,7 @@ function renderNow(calculated) {
   mountSessionReceipt(v, arg);
   tabbarObserver?.disconnect();
   if (tabbarObserver) tabbarObserver.observe(document.querySelector('.tabbar'), {box:'border-box'});
-  if (v === 'person') applySections();
+  if (v === 'person') { applySections(); mountVisits(); fitProfileNote(); }
   nfFit(); foldHints(); segTails(); tableTails(); document.querySelectorAll('input[data-mixed]').forEach(i => { i.indeterminate = true; }); { const cm = document.querySelector('details[data-catmenu][open]'); if (cm) catFit(cm); }
   { const mn = document.querySelector('main'); if (mn) dateClear(mn, 'input[type=date]:not([required]):not([data-noclr]):not([disabled])'); }   // 26.10.2026: «✕» у дат и на страницах (настройки, выезды…), не только в окнах
   const jm = v === 'journal' && ui.journal.tab === 'month';
@@ -8044,7 +8128,7 @@ function focusReviewList() {
   if (first && bar) window.scrollBy(0, first.getBoundingClientRect().top - bar.offsetHeight - (parseFloat(getComputedStyle(bar).top) || 0) - 8);
 }
 PHONE_MQ.addEventListener('change', () => {
-  if (document.querySelector('main [data-change="session-group"]')) rerender();
+  if (document.querySelector('main [data-change="session-group"],main .person-card')) rerender();
 });
 function endReview() { ui.sessionControls = null; ui.unmarkedSession = null; ui.reviewIds = null; }
 function completionPreview(s, people) {
@@ -8978,6 +9062,330 @@ function refreshSubList() {
   rerender();
   if (open) document.querySelector('.mc-history')?.setAttribute('open','');
 }
+let visitContext, visitPage;
+function visitLedger(subs) {
+  const ledger = new Map();
+  for (const p of subs) {
+    const r = ix.subCalc.get(p.id);
+    if (!r) continue;
+    const put = e => {
+      const old = ledger.get(e.sid);
+      if (!old || (!old.charged && e.charged)) ledger.set(e.sid,{...e,p,r});
+    };
+    for (const e of r.lessonLog || []) put(e);
+    if (p.visitPlan || p.visitSession) for (const e of r.plusList || []) put({...e,mark:'+',charged:true});
+    (r.debtSessions || []).forEach((sid,i)=>put({sid,mark:'+',debt:i+1,charged:true}));
+  }
+  return ledger;
+}
+function visitMonth(ctx,ym,ledger) {
+  const {a,marks,RG,ringOf,ahead} = ctx, groups = new Set(), days = new Map();
+  const [first,last] = monthBounds(ym);
+  for (let d=first; d<=last; d=D.add(d,1)) groups.add(groupOn(a,d));
+  groups.add(a.group2);
+  const bySid = new Map(marks.map(m=>[m.sid,m]));
+  const add = x => {
+    if (!days.has(x.date)) days.set(x.date,[]);
+    days.get(x.date).push(x);
+  };
+  const seen = new Set();
+  function session(s) {
+    const m = bySid.get(s.id), rec = ledger.get(s.id);
+    const auto = ix.autoCharges.get(s.id)?.get(a.id) || (rec?.auto && rec.mark);
+    if (!m && !auto && (!inGroupOn(a,s.group,s.date) || pausedOn(a,s.date) ||
+        (a.addedAt && s.date<a.addedAt) || (a.status==='ушёл' && s.date >= (a.endedAt || ix.today)) ||
+        s.holidayColumn || (!everScheduled(ix.group.get(s.group)) && !s.marks?.[a.id]) || (a.candFrom && a.status==='кандидат' && s.date<a.candFrom))) return;
+    if (s.id) seen.add(s.id);
+    const mark = m?.mark || auto || '', ring = m && ringOf(m);
+    const code = mark==='б' && isBS(ix,a.id,s.date) ? 'бс' : mark==='+' && rec?.r.pkg && rec.n ? rec.n+'/'+subTotal(rec.p) : mark;
+    add({s,m,date:s.date,group:s.group,time:s.time,mark,code,auto:!m && !!auto,rec,rings:ring?[ring]:[]});
+  }
+  for (const g of groups) if (g) for (const s of journalMonthColumns(g,ym)) session(s);
+  for (const m of marks) if (m.date.startsWith(ym) && !seen.has(m.sid)) {
+    const s = ix.sessionsSorted[ix.sessionOrder.get(m.sid)]; if (s) session(s);
+  }
+  for (const [date,cls,text,time,source,sid] of ahead) {
+    if (!date.startsWith(ym)) continue;
+    const q = cls==='ring-last'?RG.plan.get(date):cls==='ring-cert'?RG.cert.get(date):source || RG.next.get(date);
+    const group = (sid && ix.sessionsSorted[ix.sessionOrder.get(sid)]?.group) || q?.onlyGroup || groupOn(a,date);
+    let x = days.get(date)?.find(y=>!y.mark && (!sid || y.s?.id===sid) && (!time || y.time===time) && (!group || y.group===group));
+    if (!x) { x={date,time,group,rings:[]}; add(x); }
+    x.rings.push([cls+(q?.pending?' wait':''),text]);
+  }
+  return [...days.values()].flat().sort(sessionCompare);
+}
+function visitDetail(a,x) {
+  const {s,m,date,rec,mark,group,rings} = x;
+  const parts = [[group,s?.id ? sessionLabel(s) : x.time].filter(Boolean).join(' · ')];
+  if (mark) parts.push((x.auto?'Расчётная отметка · ':'')+(MARKS[mark]?.label || mark)+(m?.trial?' · пробное':''));
+  else parts.push(date>=ix.today?'По расписанию · отметки нет':'Отметки нет');
+  if (rec) {
+    const {p,r,n} = rec, limit = subTotal(p);
+    parts.push(rec.debt?'В долг · '+rec.debt : rec.charged ? (rec.prov?'Списано предварительно':'Списано') : 'Не списано');
+    if (p.pending) parts.push('Ждём оплату');
+    parts.push((r.pkg?'Пакет':'Абонемент') + (r.first?' с '+D.ru(r.first):''));
+    if (rec.charged && n) parts.push('Занятие '+n+' из '+limit);
+    if (n!=null) parts.push('Остаток после занятия · '+Math.max(0,limit-n));
+    if (rec.debt) parts.push('Остаток после занятия · 0');
+    if (rec.prov && r.certEnd) parts.push('Со справкой срок может измениться до '+D.ru(r.certEnd));
+    if (!rec.charged && r.baseEnd && ['б','с','о'].includes(rec.mark) && r.extDates?.some(v=>v.d===date))
+      parts.push('Срок продлён с '+D.ru(r.baseEnd)+' до '+D.ru(r.end));
+  } else if (m?.trial && trialIsFree(db.settings,m.trialV,date)) parts.push('Бесплатное пробное · не списано');
+  else if (ix.unpaidSessions.get(a.id)?.includes(s?.id)) parts.push('Посещение не оплачено');
+  else if (mark) parts.push('Не списано с абонемента');
+  for (const f of ix.freezesByAth.get(a.id)||[]) {
+    const span = freezeRange(ix,f);
+    if (span && span.from<=date && span.to>=date) parts.push('Заморозка · '+freezeState(freezeCalcCached(ix,f),f)+(isBS(ix,a.id,date)?' · справка внесена':''));
+  }
+  parts.push(...rings.map(r=>r[1]));
+  modal(D.ru(date)+', '+DOW_FULL[D.dow(date)],'<div class="pv-detail">'+parts.filter(Boolean).map(v=>'<div>'+h(v)+'</div>').join('')+'</div>'+
+    (s?.id?`<button type="button" class="btn primary" data-act="pv-session" data-id="${h(s.id)}">Открыть занятие</button>`:''));
+}
+function visitGrid(rows) {
+  if (!rows.length) return '<p class="muted small">В этом месяце тренировок нет</p>';
+  const weeks=new Map(), cols=[...new Set(rows.map(x=>D.dow(x.date)))].sort();
+  rows.forEach((x,i)=>{
+    const day=D.dow(x.date), week=D.add(x.date,-day);
+    if (!weeks.has(week)) weeks.set(week,{});
+    const cls=({'+':'m-plus','н':'m-n','б':'m-b','с':'m-s','о':'m-o',[CANCEL_CHARGED]:'m-o'})[x.mark] || 'pv-empty';
+    const label=[D.ru(x.date),x.group,x.time,MARKS[x.mark]?.label || 'без отметки',...x.rings.map(r=>r[1])].filter(Boolean).join(', ');
+    const slot=weeks.get(week);
+    slot[day]=(slot[day]||'')+`<button type="button" data-pv="cell" data-index="${i}" aria-label="${h(label)}" class="cell-m ${cls} ${x.rings.map(r=>r[0]).join(' ')} ${x.date===ix.today?'pv-today':''}"><span>${x.date.slice(8)}</span><b>${h(x.code||'') }${x.auto?'*':''}</b></button>`;
+  });
+  const wide=cols.length>4;
+  return `<div class="pv-grid ${wide?'pv-wide':''}" style="--days:${cols.length}">${wide?'':'<span>Неделя</span>'}${cols.map(i=>'<span>'+DOW[i]+'</span>').join('')}${[...weeks].map(([w,row])=>
+    (wide?'':`<span>${D.short(w)}<br>– ${D.short(D.add(w,6))}</span>`)+cols.map(i=>'<div>'+(row[i]||'')+'</div>').join('')).join('')}</div>`;
+}
+const visitRanges=[['month','Выбранный месяц'],['30','Последние 30 дней'],['90','Последние 90 дней'],['6','Последние 6 месяцев'],['year','С начала года'],['active','Действующий абонемент'],['prev','Предыдущий абонемент'],['all','За всё время'],['custom','Свой период']];
+function visitStats(ctx,ym,range,ledger) {
+  const {marks,c,subs}=ctx, today=ix.today;
+  let list=marks, note='';
+  if (range==='active' || range==='prev') {
+    const current=c.subCalc?.remaining>0 && !c.subCalc.terminated && !c.sub?.visitSession ? c.sub : null;
+    const p=range==='active'?current:subs.filter(v=>{
+      const r=ix.subCalc.get(v.id);
+      return v!==current && !v.visitSession && !v.visitPlan?.parentId && r?.first && r.first<=today &&
+        (r.remaining<=0 || r.terminated || (r.next && r.next<=today));
+    }).sort((x,y)=>subFirst(ix,y).localeCompare(subFirst(ix,x)))[0];
+    if (!p) return '<div class="small muted">Нет '+(range==='active'?'действующего':'предыдущего')+' абонемента</div>';
+    const r=ix.subCalc.get(p.id);
+    list=marks.filter(m=>ledger.get(m.sid)?.p===p && !ledger.get(m.sid).debt);
+    note='С '+D.ru(r.first)+' · по отметкам';
+  } else {
+    const [from,to]=range==='month'?monthBounds(ym):range==='custom'?[meta.pvFrom,meta.pvTo]:
+      [range==='year'?today.slice(0,4)+'-01-01':range==='6'?D.add(addMonths(today,-6),1):range==='all'?'':D.add(today,1-Number(range)),today];
+    list=marks.filter(m=>m.date>=from && m.date<=to);
+  }
+  const [yes,no,sick]=['+','н','б'].map(k=>list.filter(m=>m.mark===k).length);
+  const pct=yes+no?Math.round(100*yes/(yes+no)):null;
+  return `${note?'<div class="small muted">'+note+'</div>':''}
+    <div class="pv-stats"><span>Был <b>${yes}</b></span><span>Не был <b>${no}</b></span><span>Болел <b>${sick}</b></span></div>
+    <div class="pv-pct">Посещаемость <i><b style="width:${pct||0}%"></b></i><strong>${pct==null?'—':pct+'%'}</strong></div>`;
+}
+function mountVisits(){
+  const root=document.querySelector('main .pv'),ctx=visitContext;
+  if (!root || !ctx || ctx.a.id!==root.dataset.id) return;
+  const {a,marks,ahead}=ctx,main=root.querySelector('.pv-main'),ledger=visitLedger(ctx.subs);
+  const now=ix.today.slice(0,7);
+  if (visitPage?.id!==a.id) visitPage={id:a.id,month:now};
+  let rows;
+  function draw(ym=visitPage.month){
+    visitPage.month=ym;
+    const range=visitRanges.some(([v])=>v===meta.pvRange)?meta.pvRange:'90';
+    rows=visitMonth(ctx,ym,ledger);
+    const upcoming=ahead.filter(([d])=>d.slice(0,7)>ym);
+    const count=k=>marks.filter(m=>m.date.startsWith(ym)&&m.mark===k).length;
+    main.innerHTML=`<div class="pv-line"><select aria-label="Период статистики">${visitRanges.map(([k,t])=>opt(k,range,t)).join('')}</select>
+      <button class="btn sm" data-pv="help" aria-label="Обозначения">ⓘ</button></div>
+      ${range==='custom'?`<button class="btn sm" data-pv="custom">${D.ru(meta.pvFrom)} — ${D.ru(meta.pvTo)}</button>`:''}
+      ${visitStats(ctx,ym,range,ledger)}
+      <div class="pv-month"><div class="pv-line"><button class="btn sm" data-pv="back" aria-label="Предыдущий месяц">‹</button>
+      <button data-pv="now" aria-label="${ymRu(ym)}. Вернуться к текущему месяцу" class="btn sm ghost" aria-live="polite">${ymRu(ym)}</button>
+      <button class="btn sm" data-pv="forward" aria-label="Следующий месяц">›</button></div>
+      ${visitGrid(rows)}
+      ${range!=='month'?`<div class="pv-count muted">За месяц · был ${count('+')} · не был ${count('н')} · болел ${count('б')}</div>`:''}</div>
+      ${upcoming.map(([d,cl,t])=>`<button class="pv-jump" data-pv="jump" data-date="${d}">${D.ru(d)} · ${cl==='ring-cert'?'Конец со справкой':cl==='ring-last'?'Конец по прогнозу':t.includes('ждём')?'Начало · ждём оплату':'Начало абонемента'} ›</button>`).join('')}`;
+    const badge=root.closest('.card').querySelector('.pd-rate');
+    const period=range==='custom'?D.ru(meta.pvFrom)+' – '+D.ru(meta.pvTo):range==='month'?ymRu(ym):visitRanges.find(([k])=>k===range)[1];
+    badge.textContent=(main.querySelector('.pv-pct strong')?.textContent||'—')+' · '+period;
+  }
+  function move(n){draw(addMonths(visitPage.month+'-01',n).slice(0,7));}
+  function save(v){meta.pvRange=v;writeMeta();draw();}
+  function custom(){
+    modal('Период статистики',`<label>С<input type="date" required name="start" value="${h(meta.pvFrom||visitPage.month+'-01')}"></label>
+    <label>По<input type="date" required name="end" value="${h(meta.pvTo||monthBounds(visitPage.month)[1])}"></label>`,
+    {watch:false,submit:'Применить',onSubmit:fd=>{
+      const start=fd.start,end=fd.end;
+      if(!backupDate(start)||!backupDate(end)||start>end){toast('Проверьте начало и конец периода');return false;}
+      meta.pvFrom=start;meta.pvTo=end;save('custom');
+    }});
+  }
+  root.addEventListener('change',e=>{
+    if(!e.target.matches('.pv-main select')) return;
+    if(e.target.value==='custom'){e.target.value=meta.pvRange||'90';custom();}
+    else save(e.target.value);
+  });
+  root.addEventListener('click',e=>{
+    const el=e.target.closest('[data-pv]');if(!el)return;
+    switch(el.dataset.pv){
+      case 'help':modal('Обозначения',`<p>+ был · н не был · б болел · бс болел со справкой · с соревнования</p>
+      <p>о отменено · о− отменено без продления · 3/8 третье посещение из восьми.</p>
+      <p>Дата без знака — нет отметки. Звёздочка обозначает расчётную отметку. В статистике учитываются внесённые отметки. Процент — доля «был» среди «был» и «не был».</p>
+      <p>Оранжевая рамка — конец абонемента, пунктир — окончание со справкой. Зелёная — начало оплаченного, красная — ждём оплату.</p>
+      <p>Нажмите на занятие для подробностей или на название месяца для возврата к текущему.</p>`);break;
+      case 'custom':custom();break;
+      case 'cell':visitDetail(a,rows[+el.dataset.index]);break;
+      case 'now':draw(now);break;
+      case 'back':move(-1);break;
+      case 'forward':move(1);break;
+      case 'jump':draw(el.dataset.date.slice(0,7));break;
+      case 'journal':
+        Object.assign(ui.journal,{tab:'month',month:visitPage.month,mgroup:groupOn(a,visitPage.month===now?ix.today:visitPage.month+'-01')||rows[0]?.group||a.group});
+        location.hash='#journal';break;
+    }
+  });
+  let touch;
+  main.addEventListener('touchstart',e=>{touch=e.touches.length===1&&e.target.closest('.pv-month')?e.touches[0]:null;},{passive:true});
+  main.addEventListener('touchend',e=>{
+    if(!touch)return;
+    const dx=e.changedTouches[0].clientX-touch.clientX,dy=e.changedTouches[0].clientY-touch.clientY;touch=null;
+    if(Math.abs(dx)>60&&Math.abs(dx)>2*Math.abs(dy)){if(e.cancelable)e.preventDefault();move(dx<0?1:-1);}
+  },{passive:false});
+  draw();
+}
+function profileSpan(from,to,exact=false) {
+  if(!backupDate(from)||!backupDate(to)||from>to)return '';
+  let n=(Number(to.slice(0,4))-Number(from.slice(0,4)))*12+Number(to.slice(5,7))-Number(from.slice(5,7));
+  if(addMonths(from,n)>to)n--;
+  const years=Math.floor(n/12),months=n%12,days=D.diff(addMonths(from,n),to);
+  return [years && years+' '+plural(years,'год','года','лет'),months && months+' '+plural(months,'месяц','месяца','месяцев'),
+    (exact || !n) && (days || !n) && (days+' '+plural(days,'день','дня','дней'))].filter(Boolean).join(' ');
+}
+function weightDelta(kg,prev) {
+  const num=v=>Number(String(v).trim().replace(',','.'));
+  if(!prev || !(num(prev.kg)>0) || !(num(kg)>0))return '—';
+  const d=Math.round(num(kg)*100)-Math.round(num(prev.kg)*100);
+  return (d>0?'+':d<0?'−':'')+(Math.abs(d)/100).toLocaleString('ru')+' кг';
+}
+function profileWeigh(id) {
+  const a=db.athletes.find(x=>x.id===id); if(!a)return;
+  const list=weighings(a);
+  modal('Взвешивание',`<div id="pw-prev" class="small muted"></div>
+    ${F('kg','Новый вес, кг','','text','inputmode="decimal" required placeholder="Например, 32,5"')}
+    <div id="pw-delta" aria-live="polite"></div>
+    ${F('date','Дата взвешивания',ix.today,'date','required max="'+ix.today+'"')}
+    <div class="small muted" id="pw-replace"></div>`,{submit:'Записать',onSubmit(fd){
+      const kg=String(fd.kg||'').trim().replace('.',',');
+      if(!/^\d{1,3}(,\d{1,2})?$/.test(kg)||!(+kg.replace(',','.')>0)||+kg.replace(',','.')>250){notice('Укажите вес в килограммах до 250, например 32,5');return false;}
+      if(!backupDate(fd.date)||fd.date>ix.today){notice('Проверьте дату взвешивания');return false;}
+      if(list.length>=3 && list[2].date>fd.date){notice('Сохраняются три последних взвешивания. Выберите более позднюю дату.');return false;}
+      addWeighing(a,kg,fd.date);render.keepScroll=true;persist('Взвешивание: '+kg+' кг, '+D.ru(fd.date));
+    }});
+  const form=document.getElementById('dlg-form'),kg=form.elements.kg;
+  const update=()=>{
+    const date=form.elements.date.value,prev=list.find(w=>w.date && w.date<date),same=list.find(w=>w.date===date);
+    form.querySelector('#pw-prev').innerHTML=prev?'Предыдущее · '+weighLine(prev):'Нет более раннего измерения с датой';
+    form.querySelector('#pw-delta').textContent=prev && kg.value?'Изменение веса · '+weightDelta(kg.value,prev):'';
+    form.querySelector('#pw-replace').textContent=same?'Запись за эту дату ('+same.kg+' кг) будет заменена.':list.length>=3?'Хранятся три последних измерения.':'';
+  };
+  form.addEventListener('input',update);form.addEventListener('change',update);update();kg.focus();
+}
+function profileNote(id) {
+  const a=db.athletes.find(x=>x.id===id);if(!a)return;
+  modal('Примечание',`<label class="f"><span>${h(shortName(a))}</span><textarea name="note" rows="6">${h(a.note)}</textarea></label>`,{onSubmit(fd){
+    a.note=fd.note.trim();render.keepScroll=true;persist('Примечание · '+shortName(a));
+  }});
+  document.querySelector('#dlg textarea').focus();
+}
+function profileData(a,c,debt,more,transfers) {
+  const id=h(a.id),list=weighings(a),w=list[0],age=c.age!=null?c.age+' '+plural(c.age,'год','года','лет'):'';
+  const end=a.endedAt && a.endedAt<ix.today?a.endedAt:ix.today,span=profileSpan(a.addedAt,end);
+  const row=(k,v)=>v?`<dt>${k}</dt><dd>${v}</dd>`:'';
+  const note=String(a.note||'').trim(), editNote=`<button class="btn sm ghost" data-act="profile-note" data-id="${id}" aria-label="Изменить примечание">${note?'✎':'Добавить примечание'}</button>`;
+  return `<div class="card pd-card">
+    <h2><button class="sub-section-toggle">Данные</button> <span class="pd-mini">${h([age,w&&w.kg+' кг'].filter(Boolean).join(' · '))}</span></h2>
+    ${debt?`<div class="pd-debt">Долг · ${h(lessonDebtText(debt))}</div>`:''}
+    <dl class="pd-list">
+    ${row('Дата рождения',a.birth?h([D.ru(a.birth),age].filter(Boolean).join(' · ')):'<span class="data-debt">Не указана</span>')}
+    ${row('В клубе с',a.addedAt?D.ru(a.addedAt)+(span?' · <span class="pd-span">'+h(span)+'</span>':''):'')}
+    ${row('Вес',w?`<b>${h(w.kg)} кг</b>${w.date?' <small>'+D.ru(w.date)+'</small>':''}`:'Не внесён')}
+    </dl>
+    <div class="pd-actions"><button class="btn sm primary" data-act="profile-weigh" data-id="${id}">Взвесить</button><button class="btn sm" data-act="person-edit" data-id="${id}">Изменить</button></div>
+    ${note?`<div class="pd-note"><div><b>Примечание</b>${editNote}</div><div class="pd-copy">${h(note)}</div><button hidden class="pd-read" data-act="profile-more" aria-expanded="false">Показать полностью</button></div>`:''}
+    <details><summary>Дополнительные сведения</summary><dl class="pd-list">
+    ${row('Пол',h(a.sex==='М'?'Мужской':a.sex==='Ж'?'Женский':a.sex))}
+    ${row('Дата рождения',D.ru(a.birth))}${row('Возраст',profileSpan(a.birth,ix.today,true))}
+    ${row('В клубе',profileSpan(a.addedAt,end,true))}
+    ${more}</dl>${note?'':editNote}</details>
+    ${w?`<details><summary>Взвешивания · ${list.length}</summary>
+    <div class="pd-weight"><span>Дата</span><span>Вес</span><span>Изменение</span>
+    ${list.map((z,i)=>`<span>${D.ru(z.date)||'Без даты'}</span><b>${h(z.kg)} кг</b><span>${list[i+1]?.date?weightDelta(z.kg,list[i+1]):'—'}</span>`).join('')}</div>
+    <button class="btn sm ghost" data-act="weigh-new" data-id="${id}">Управление записями</button></details>`:''}
+    ${transfers?`<details><summary>Переводы · ${a.transfers.length}</summary>${transfers}</details>`:''}
+    </div>`;
+}
+function fitProfileNote(){
+  const copy=document.querySelector('.pd-copy');
+  if(copy && copy.clientHeight && !copy.classList.contains('expanded'))copy.nextElementSibling.hidden=copy.scrollHeight<=copy.clientHeight+1;
+}
+window.addEventListener('resize',fitProfileNote);
+
+function profileControl(a,c,rows){
+  const next=paidNext(c),debt=currentLessonDebt(a),active=a.status==='занимается',left=a.status==='ушёл';
+  const urgent=[],todo=[],info=[],other=[];
+  const action=(act,label,id=a.id)=>`<button class="btn sm no-print" data-act="${act}" data-id="${h(id)}">${label}</button>`;
+  function add(list,k,v,buttons='',cls=''){
+    list.push(`<div class="pc-item ${cls}"><strong>${h(k)}</strong><div>${v}</div>${buttons?'<div class="pd-actions">'+buttons+'</div>':''}</div>`);
+  }
+  if(debt)add(urgent,'Долг · '+lessonDebtText(debt),lessonDebtDetails(debt),
+    (left?'':c.pendingSub?action('sub-edit','Открыть оплату',c.pendingSub.id):action('sub-new','Оплата'))+action('msg','Написать'));
+  if(a.status==='приостановил')add(info,'Перерыв',a.pauseFrom?'С '+D.ru(a.pauseFrom):'Дата начала не указана');
+  if(left)add(other,'Архив',a.endedAt?'С '+D.ru(a.endedAt):'Спортсмен ушёл');
+  for(const [k,v,cls,flag,target] of rows){
+    if(next && !c.sub && k==='Абонемент' && !flag)continue;
+    if(flag==='pending'){
+      const button=action('sub-edit','Открыть оплату',c.pendingSub.id);
+      if(!debt?.pend) add(todo,'Ждём оплату',v,button);
+      else add(other,'Ожидание оплаты',v);
+    } else if(flag==='debt' && debt) continue;
+    else if(flag==='error' || flag==='ask' || flag==='open'){
+      add(flag==='error'?urgent:flag==='ask'?todo:info,k,v,action('freeze-edit','Открыть заморозку',target));
+    } else if(k==='Медсправка')add(c.med==='просрочена'?urgent:todo,k,c.med==='истекает'?'Истекает '+D.ru(a.medUntil):v,action('docs-edit','Открыть документы'));
+    else if(k==='Инструктаж')add(todo,k,v,action('brief-new','Отметить инструктаж'));
+    else if(k==='Документы'||k==='Не хватает')add(todo,'Документы',k==='Не хватает'?'Не хватает · '+v:v,action('docs-edit','Открыть документы'));
+    else if(flag==='notice'){
+      const title=k==='Срок сообщён'?'Сообщить срок':k==='Об окончании'?'Сообщить об окончании':k;
+      add(todo,title,v);
+    }
+    else add(other,k,v,'',cls||'');
+  }
+  if(active){
+    if(!c.med)add(todo,'Медсправка','Срок не указан',action('docs-edit','Открыть документы'));
+    if(!briefNeed(a,ix.today))add(other,'Инструктаж',a.briefings?.length?'Проведён':'Сейчас не требуется');
+    if(!docsMissing(a,c).length && c.age!=null)add(other,'Документы','Обязательные бланки отмечены');
+    if(!a.birth)add(todo,'Дата рождения','Не указана',action('person-edit','Изменить данные'));
+  }
+  if(c.med==='действует')add(other,'Медсправка','До '+D.ru(a.medUntil));
+  if(next && !rows.some(row=>row[2]==='psum-next') && !left)add(other,next.title,next.units+(next.r.pkg&&!next.p.visitPlan?' · без срока':''),'','psum-next');
+  const issues=urgent.length+todo.length;
+  const allGood=active && backupDate(a.birth) && backupDate(a.medUntil) && !issues && !info.length && c.age!=null && c.med==='действует' &&
+    !c.noParentPhone && !c.pendingSub && !c.subCalc?.terminated &&
+    (c.subCalc?.remaining>0 || next || a.noSub || a.payPerVisit);
+  const counters=`${urgent.length?'<span class="pc-red" aria-label="Срочно '+urgent.length+'">'+urgent.length+'</span>':''}${todo.length?'<span class="pc-orange" aria-label="Требуют внимания '+todo.length+'">'+todo.length+'</span>':''}`;
+  return `<details class="card pc-card" ${issues?'open':''}>
+    <summary>Контроль <span>${counters || (allGood?'<small class="pc-good">✓ Всё в порядке</small>':info.length?'<small>Есть сведения</small>':'')}</span></summary>
+    <div class="pc-urgent">${urgent.join('')}</div><div class="pc-todo">${todo.join('')}</div><div class="pc-info">${info.join('')}</div>
+    ${other.length && (issues||info.length)?'<details><summary>Остальные сведения</summary>'+other.join('')+'</details>':other.join('')}
+    </details>`;
+}
+function profileBalance(c){
+  const s=c.subCalc,q=paidNext(c);
+  if(c.pendingSub)return 'Ждём оплату';
+  if(s && !s.terminated && s.remaining>0 && !s.notActive)return 'Осталось '+s.remaining+' из '+subTotal(c.sub);
+  if(q)return q.text;
+  if(s && !s.terminated)return s.remaining<0?'Долг · '+(-s.remaining):'Использован';
+  return '';
+}
 function vPerson(id) {
   const a = ix.ath.get(id);
   if (!a) return '<div class="card"><p>Спортсмен не найден.</p><a class="btn" href="#people">К списку</a></div>';
@@ -9007,12 +9415,13 @@ function vPerson(id) {
     const session = ix.sessionsSorted[ix.sessionOrder.get(key)];
     const date = session?.date ?? key;
     if (marks.some(m => session ? m.sid === key : m.date === date)) return [];
-    return [[date, 'ring-next', qLbl(q) + ' (по расписанию)', session?.time || '']];
+    return [[date, 'ring-next', qLbl(q) + ' (по расписанию)', session?.time || '',q,session?.id]];
   });
   const ahead = [...[...RG.plan].map(([d, p]) => [d, 'ring-last', 'последнее занятие ' + pLbl(p) + ' (по прогнозу)' + extTip(p), '']),
     ...[...RG.cert].map(([d, p]) => [d, 'ring-cert', 'если принесёт справку: последнее занятие ' + pLbl(p), '']),
     ...nextAhead].filter(([date]) => backupDate(date) && date >= ix.today)
     .sort((x, y) => x[0].localeCompare(y[0]) || x[3].localeCompare(y[3]));
+  visitContext = {a,c,marks,subs,RG,ahead,ringOf};
   const ringsAhead = ahead.length ? `<div class="small muted" style="margin-top:10px">Впереди</div><div class="row" style="gap:6px 4px;margin-top:4px;flex-wrap:wrap">${ahead.map(([d, cl, t, time]) => `<button type="button" class="mlast" data-act="mark-info" data-txt="${h(D.ru(d) + ', ' + DOW_FULL[D.dow(d)] + (time ? ' · ' + time : '') + ' — ' + t)}" title="${h(t)}"><span class="cell-m m-none ${cl}"></span><small>${D.short(d)}</small></button>`).join('')}</div>` : '';
   const cnt = k => marks.filter(m => m.mark === k && m.date >= D.add(ix.today, -90)).length;
   const debt = currentLessonDebt(a);
@@ -9070,18 +9479,24 @@ function vPerson(id) {
       return `<details class="contacts contacts-d"${ui.contactsOpen === a.id ? ' open' : ''} data-contacts data-id="${a.id}"><summary><b>Родители и телефоны</b><span class="small muted">${h(who)}${c.contact ? ' · основной: ' + h(fmtPhone(cleanPhone(c.contact))) : ''}</span>${c.noParentPhone ? '<span class="chip bad">нет телефона родителя</span>' : ''}</summary>${html}</details>`; })()}</div>
   ${profileRoutes(a)}
   ${personTasksCard(a)}
-  <div class="card${alert.data ? ' sec-alert' : ''}"><h2>Данные</h2><dl class="kv">
+  ${PHONE_MQ.matches ? profileData(a,c,debt,`${a.cand ? kv('В архиве с', a.endedAt ? D.ru(a.endedAt) + (candDebt(a) ? ' · не оплатил пробное — хранится до оплаты или списания долга, не дольше ' + D.ru(candDebtTo(a)) : ' · обезличить ' + D.ru(keepFor(a))) : '') : kv('Договор прекращён', a.endedAt ? D.ru(a.endedAt) + ' · хранить до ' + D.ru(keepUntil(a.endedAt)) : '')}
+    ${kv('Команда', a.otherTeam ? 'другая' + (a.teamName ? ' — ' + h(a.teamName) : '') + ', к аттестации не допускается' : '')}
+    ${kv('Откуда узнали', h(a.source || '') + ((db.leads || []).some(L => L.aid === a.id) ? `${a.source ? " · " : ""}<a href="#" data-act="lead-edit" data-id="${h((db.leads.find(L => L.aid === a.id) || {}).id)}">заявка</a>` : ''))}${kv('Пробное занятие', (ix.marks.get(id) || []).filter(m => m.trial).map(m => D.ru(m.date)).join(', '))}`,`${(a.transfers || []).length ? `<ul class="list">${[...a.transfers].sort((x, y) => y.date.localeCompare(x.date)).map(t => `<li style="padding:6px 0"><div class="who small">с ${D.ru(t.date)}: ${h(t.from || '—')} → <b style="display:inline">${h(t.to)}</b></div><button class="btn sm ghost no-print" data-act="transfer-del" data-id="${id}" data-tid="${t.id}" aria-label="Удалить перевод">✕</button></li>`).join('')}</ul>` : ''}`) : `<div class="card${alert.data ? ' sec-alert' : ''}"><h2>Данные</h2><dl class="kv">
     ${debt ? kv('Долг по занятиям', '<strong class="data-debt">'+h(lessonDebtText(debt))+'</strong>') : ''}
     ${kv('Дата рождения', [D.ru(a.birth), c.age != null ? c.age + ' ' + plural(c.age, 'год', 'года', 'лет') : '', a.sex ? String(a.sex).toLowerCase() : ''].filter(Boolean).join(' · '))}${!a.birth && a.sex ? kv('Пол', h(a.sex)) : ''}${kv('Вес', weighHTML(a, false) + `<span class="row no-print" style="gap:6px;margin-top:6px;flex-wrap:wrap"><input type="text" name="wq" inputmode="decimal" placeholder="кг" aria-label="Новый вес, кг" style="width:84px;min-height:34px;padding:4px 8px"><button class="btn sm" data-act="weigh-quick" data-id="${id}">Записать</button><button class="btn sm ghost" data-act="weigh-new" data-id="${id}" title="Взвешивание другой датой">другой датой…</button></span>`)}
     ${a.cand ? kv('В архиве с', a.endedAt ? D.ru(a.endedAt) + (candDebt(a) ? ' · не оплатил пробное — хранится до оплаты или списания долга, не дольше ' + D.ru(candDebtTo(a)) : ' · обезличить ' + D.ru(keepFor(a))) : '') : kv('Договор прекращён', a.endedAt ? D.ru(a.endedAt) + ' · хранить до ' + D.ru(keepUntil(a.endedAt)) : '')}
     ${kv('Команда', a.otherTeam ? 'другая' + (a.teamName ? ' — ' + h(a.teamName) : '') + ', к аттестации не допускается' : '')}
     ${kv('В клубе с', D.ru(a.addedAt))}${kv('Откуда узнали', h(a.source || '') + ((db.leads || []).some(L => L.aid === a.id) ? ` · <a href="#" data-act="lead-edit" data-id="${h((db.leads.find(L => L.aid === a.id) || {}).id)}">заявка</a>` : ''))}${kv('Пробное занятие', (ix.marks.get(id) || []).filter(m => m.trial).map(m => D.ru(m.date)).join(', '))}${kv('Примечание', h(a.note))}</dl>
-    ${(a.transfers || []).length ? `<h3 style="margin-top:14px">Переводы</h3><ul class="list">${[...a.transfers].sort((x, y) => y.date.localeCompare(x.date)).map(t => `<li style="padding:6px 0"><div class="who small">с ${D.ru(t.date)}: ${h(t.from || '—')} → <b style="display:inline">${h(t.to)}</b></div><button class="btn sm ghost no-print" data-act="transfer-del" data-id="${id}" data-tid="${t.id}" aria-label="Удалить перевод">✕</button></li>`).join('')}</ul>` : ''}</div>
+    ${(a.transfers || []).length ? `<h3 style="margin-top:14px">Переводы</h3><ul class="list">${[...a.transfers].sort((x, y) => y.date.localeCompare(x.date)).map(t => `<li style="padding:6px 0"><div class="who small">с ${D.ru(t.date)}: ${h(t.from || '—')} → <b style="display:inline">${h(t.to)}</b></div><button class="btn sm ghost no-print" data-act="transfer-del" data-id="${id}" data-tid="${t.id}" aria-label="Удалить перевод">✕</button></li>`).join('')}</ul>` : ''}</div>`}
   ${personSummary(a, c, freezes)}
-  <div class="card${alert.visits ? ' sec-alert' : ''}"><div class="row" style="justify-content:space-between"><h2>Посещения</h2><button class="btn sm no-print" data-act="athlete-report" data-id="${id}">Печать за период</button></div><div class="stats" style="margin-bottom:10px"><div class="stat"><b>${cnt('+')}</b><span class="small muted">был, 90 дней</span></div><div class="stat"><b>${cnt('н')}</b><span class="small muted">не был</span></div><div class="stat"><b>${cnt('б')}</b><span class="small muted">болел</span></div></div>
+  <div class="card${alert.visits ? ' sec-alert' : ''}"><div class="row" style="justify-content:space-between"><h2>Посещения <span class="pd-mini pd-rate"></span></h2><button class="btn sm no-print hide-m" data-act="athlete-report" data-id="${id}">Печать за период</button></div><div class="show-m no-print pv" data-id="${h(id)}"><div class="pv-main"></div>
+    <details class="pv-adm"><summary>Аттестация · ${adm.pct == null ? '' : Math.round(adm.pct*100)+'% · '}${adm.status.startsWith('допущен')?'Допущен':adm.status.startsWith('нет:')?'Нет допуска':h(adm.status)}</summary>
+    <div class="small">Допуск к аттестации ${D.ru(S.attest.next)}: <b>${h(adm.status)}</b> <button class="btn sm no-print" data-act="manual-admit" data-id="${id}">Допуск и этапы</button>${adm.pct != null ? ` — ${Math.round(adm.pct * 100)}% посещений` : ''}${adm.adult && !adm.late && !adm.other && !adm.manual ? '<br>С 16 лет посещаемость для допуска не требуется.' : adm.total && !adm.adult ? `<br>${h(admLine(adm))}` : ''}${admT3(adm) ? `<br>${h(admT3(adm))}` : ''}</div>
+    </details><div class="pv-buttons"><button class="btn sm" data-pv="journal">Открыть журнал</button><button class="btn sm" data-act="athlete-report" data-id="${id}">Печать</button></div>
+    </div><div class="hide-m pv-desktop"><div class="stats" style="margin-bottom:10px"><div class="stat"><b>${cnt('+')}</b><span class="small muted">был, 90 дней</span></div><div class="stat"><b>${cnt('н')}</b><span class="small muted">не был</span></div><div class="stat"><b>${cnt('б')}</b><span class="small muted">болел</span></div></div>
     <div class="small">Допуск к аттестации ${D.ru(S.attest.next)}: <b>${h(adm.status)}</b> <button class="btn sm no-print" data-act="manual-admit" data-id="${id}">Допуск и этапы</button>${adm.pct != null ? ` — ${Math.round(adm.pct * 100)}% посещений` : ''}${adm.adult && !adm.late && !adm.other && !adm.manual ? '<br>С 16 лет посещаемость для допуска не требуется.' : adm.total && !adm.late && !adm.other ? `<br>${h(admLine(adm))}` : ''}${admT3(adm) ? `<br>${h(admT3(adm))}` : ''}</div>
-    ${ringsAhead}<div class="small muted" style="margin-top:10px">Последние ${Math.min(24, marks.length) || ''} ${plural(Math.min(24, marks.length), 'отметка', 'отметки', 'отметок')}, новые слева · нажмите — дата и группа</div><div class="row" style="gap:6px 4px;margin-top:4px;flex-wrap:wrap">${marks.slice(0, 24).map(m => { const rg = ringOf(m); return `<button type="button" class="mlast" data-act="mark-info" data-txt="${h(D.ru(m.date) + ', ' + DOW_FULL[D.dow(m.date)] + (m.group ? ' · ' + m.group : '') + ' — ' + (m.mark === 'б' && isBS(ix, id, m.date) ? 'болел, справка внесена (бс)' : MARKS[m.mark] ? MARKS[m.mark].label : m.mark) + (m.trial ? ' (пробное)' : '') + (rg ? ' · ' + rg[1] : ''))}" title="${D.ru(m.date)} ${h(m.group)}${rg ? ' — ' + rg[1] : ''}"><span class="cell-m ${{ '+': 'm-plus', 'н': 'm-n', 'б': 'm-b', 'о': 'm-o', 'с': 'm-s' }[m.mark] || ''}${rg ? ' ' + rg[0] : ''}">${h(m.mark === 'б' && isBS(ix, id, m.date) ? 'бс' : m.mark)}</span><small>${D.short(m.date)}</small></button>`; }).join('') || '<span class="muted">Отметок нет</span>'}</div>${marks.length > 24 ? `<div class="small muted" style="margin-top:6px">Все отметки — «Печать за период» или «Посещения» → «Месяц».</div>` : ''}</div>
-  <div class="card flat${alert.subs ? ' sec-alert' : ''}${a.status === 'ушёл' ? ' sub-left' : ''}"><div class="row sub-head" style="padding:14px 16px 10px"><h2 style="margin:0"><button type="button" class="sub-section-toggle">Абонементы</button></h2><span class="spacer"></span><div class="sub-box">${payModeTxt}${subActs}${pausesTxt}</div></div>
+    ${ringsAhead}<div class="small muted" style="margin-top:10px">Последние ${Math.min(24, marks.length) || ''} ${plural(Math.min(24, marks.length), 'отметка', 'отметки', 'отметок')}, новые слева · нажмите — дата и группа</div><div class="row" style="gap:6px 4px;margin-top:4px;flex-wrap:wrap">${marks.slice(0, 24).map(m => { const rg = ringOf(m); return `<button type="button" class="mlast" data-act="mark-info" data-txt="${h(D.ru(m.date) + ', ' + DOW_FULL[D.dow(m.date)] + (m.group ? ' · ' + m.group : '') + ' — ' + (m.mark === 'б' && isBS(ix, id, m.date) ? 'болел, справка внесена (бс)' : MARKS[m.mark] ? MARKS[m.mark].label : m.mark) + (m.trial ? ' (пробное)' : '') + (rg ? ' · ' + rg[1] : ''))}" title="${D.ru(m.date)} ${h(m.group)}${rg ? ' — ' + rg[1] : ''}"><span class="cell-m ${{ '+': 'm-plus', 'н': 'm-n', 'б': 'm-b', 'о': 'm-o', 'с': 'm-s' }[m.mark] || ''}${rg ? ' ' + rg[0] : ''}">${h(m.mark === 'б' && isBS(ix, id, m.date) ? 'бс' : m.mark)}</span><small>${D.short(m.date)}</small></button>`; }).join('') || '<span class="muted">Отметок нет</span>'}</div>${marks.length > 24 ? `<div class="small muted" style="margin-top:6px">Все отметки — «Печать за период» или «Посещения» → «Месяц».</div>` : ''}</div></div>
+  <div class="card flat${alert.subs ? ' sec-alert' : ''}${a.status === 'ушёл' ? ' sub-left' : ''}"><div class="row sub-head" style="padding:14px 16px 10px"><h2 style="margin:0"><button type="button" class="sub-section-toggle">Абонементы</button> <span class="pd-mini">${h(profileBalance(c))}</span></h2><span class="spacer"></span><div class="sub-box">${payModeTxt}${subActs}${pausesTxt}</div></div>
   ${mobileSubscriptions(a,subs,subsCtl,SS,perFrom)}<div class="hide-m mc-desktop">${subsCtl}${subs.length ? `<div class="scroll tail-x"><table class="t"><thead><tr><th>Действует с</th><th class="r">Занятий</th><th class="r">Сумма</th><th class="r">Был</th><th class="r">Не был</th><th class="r">Болел</th><th class="r">Остаток</th><th>Окончание</th><th></th></tr></thead><tbody>
   ${shownSubs.map(p => { const r = ix.subCalc.get(p.id); return `<tr class="click" data-act="sub-edit" data-id="${p.id}"><td class="num">${startLabel(p, r)}${p.onlyGroup ? ' <span class="chip">' + h(p.onlyGroup) + '</span>' : ''}</td><td class="r num">${p.count}${+p.bonus > 0 ? ` <span class="chip ok" title="${h(p.bonusNote || 'решение тренера')}">+${p.bonus}</span>` : ''}</td><td class="r num">${amountCell(p)}</td><td class="r num">${r.was}</td><td class="r num">${r.missed}</td><td class="r num">${r.sick}${r.sickCharged ? ' (спис. ' + r.sickCharged + ')' : ''}</td><td class="r num"><b>${r.remaining}</b></td><td class="num">${r.end ? D.ru(r.end) + (r.baseEnd ? `<div class="small muted" title="${h('Срок ' + extNote(r))}">было ${D.short(r.baseEnd)}, +${r.extDates.length}</div>` : '') : (r.endKind === 'nosched' ? '<span class="small muted">нет расписания</span>' : r.endKind === 'pkg' ? '<span class="small muted">пакет, без срока</span>' : '')}</td><td><span class="chip ${r.tone}">${h(r.status)}</span>${notifyBadges(p, r)}</td></tr>`; }).join('')}</tbody></table></div>${subsMore}` : '<div class="empty">Абонементов нет</div>'}</div>
   ${freezes.length ? `<div style="padding:8px 16px 14px"><h3>Заморозки по болезни</h3>${[...new Set(freezes.map(f => f.subId))].map(sid => sid === review?.p.id ? review : periodReview(subs.find(p => p.id === sid))).filter(Boolean).map(reviewBox).join('')}<ul class="list">${freezes.map(f => { const fc = calcFreeze(ix, f); return `<li class="click" data-act="freeze-edit" data-id="${f.id}"><div class="who"><b>${D.ru(f.from)} — ${f.to ? D.ru(f.to) : '…'}</b><span class="small">${h(fc.text)}</span></div><span class="chip ${{ 'прекращена': 'bad', 'ошибка': 'bad', 'предварительно': 'warn', 'оформлена': 'ok' }[freezeState(fc, f)] || 'sick'}">${freezeState(fc, f)}</span></li>`; }).join('')}</ul></div>` : ''}</div>
@@ -9097,37 +9512,37 @@ function personSummary(a, c, freezes) {
   const L = [], s = c.subCalc, left = a.status === 'ушёл';
   if (left || (s && s.terminated)) { /* 08.11.2026: договор, причина и возврат — в блоке «Абонементы» */ }
   else if (c.pendingSub) { const e = notifyState(c.pendingSub, 'end');
-    L.push(['Абонемент', '<b style="color:var(--bad)">ждём оплату</b>' + (c.pendingCalc && c.pendingCalc.charged ? ', в долг ' + c.pendingCalc.charged + ' зан.' : '') + (e ? ' · <span class="warned">✉ предупреждён ' + D.ru(e.at) + '</span>' : '')]); }
+    L.push(['Абонемент', '<b style="color:var(--bad)">ждём оплату</b>' + (c.pendingCalc && c.pendingCalc.charged ? ', в долг ' + c.pendingCalc.charged + ' зан.' : '') + (e ? ' · <span class="warned">✉ предупреждён ' + D.ru(e.at) + '</span>' : ''),null,'pending']); }
   else if (s) {
     if (s.notActive) L.push(['Абонемент', 'оплачен, не активирован' + (s.autoDate ? ' (автоактивация ' + D.ru(s.autoDate) + ')' : '')]);
-    else if (s.remaining < 0) L.push(['Абонемент', '<b style="color:var(--bad)">долг ' + (-s.remaining) + ' зан.</b>']);
+    else if (s.remaining < 0) L.push(['Абонемент', '<b style="color:var(--bad)">долг ' + (-s.remaining) + ' зан.</b>',null,'debt']);
     else L.push([s.pkg ? 'Пакет разовых' : 'Абонемент', (s.remaining === 0 ? 'использован' : 'осталось <b>' + s.remaining + '</b> ' + plural(s.remaining, 'занятие', 'занятия', 'занятий') + (s.pkg ? ' из ' + subTotal(c.sub) + ', без срока' : '')) + (s.end ? (s.endKind === 'fact' ? ', последнее ' : ', до ') + D.ru(s.end) : '') + (extNote(s) ? `<div class="small" style="font-weight:500;color:var(--ink-2)">Срок ${h(extNote(s))}</div>` : '') + (s.provSick && s.certEnd ? ` <span class="chip sick freeze-hint" title="Пока справки нет, занятия болезни (${s.provDates.map(d => D.short(d)).join(', ')}) списываются. Справка внесена — срок продлится">${certHint(s)}</span>` : '')]);
     if (!left && !s.notActive && (+c.sub.count || 0) > 1) {          // ушёл — сообщать о сроке и окончании уже некому
       const q = notifyState(c.sub, 'period'), e = notifyState(c.sub, 'end'), sid = c.sub.id;
       const btns = (ty, tpl) => `<span class="row no-print" style="gap:6px;margin-top:4px"><button class="btn sm" data-act="msg" data-id="${a.id}" data-sub="${sid}" data-tpl="${tpl}">Написать</button><button class="btn sm ghost" data-act="notify-mark" data-sub="${sid}" data-type="${ty}" title="Сообщение отправлено не из программы">Уже отправил</button></span>`;
       if (!s.pkg && (q || s.first >= (db.settings.notifyFrom || '9999'))) L.push(['Срок сообщён', q ? '✓ ' + D.ru(q.at) + ' ' + notifyUndoButton(sid, 'period') + (q.stale ? ` <span class="chip warn">срок изменился: теперь до ${D.ru(q.now)}</span><br><span class="small">было до ${D.ru(q.end)}${h(periodWhy(c.sub, s, q))}</span>` + btns('period', 'Абонемент продлён') : '')
-        : (s.first >= (db.settings.notifyFrom || '9999') ? '<span class="muted">не отмечено</span>' + btns('period', 'Абонемент активирован') : '<span class="muted">—</span>')]);
+        : (s.first >= (db.settings.notifyFrom || '9999') ? (PHONE_MQ.matches ? (s.end ? 'До ' + D.ru(s.end) : 'Срок не сообщён') : '<span class="muted">не отмечено</span>') + btns('period', 'Абонемент активирован') : '<span class="muted">—</span>'),null,!q||q.stale?'notice':'']);
       if (s.remaining <= 0 && !c.nextSub) {
         const final = endNotice(c.sub, s);
         if (e && (!final || final.stale || final.finished)) L.push(['Предупреждение об окончании', '✓ ' + D.ru(e.at) + ' ' + notifyUndoButton(sid, 'end')]);
         L.push(['Об окончании', final && !final.stale ? '✓ сообщено ' + D.ru(final.at) + ' ' + notifyUndoButton(sid, final.type) :
-          'Не сообщено' + btns('finished', s.pkg ? 'Пакет разовых использован' : 'Абонемент закончился')]);
+          'Не сообщено' + btns('finished', s.pkg ? 'Пакет разовых использован' : 'Абонемент закончился'),null,!final||final.stale?'notice':'']);
       } else if (e || (s.remaining <= (s.pkg ? 1 : 2) && !c.nextSub)) L.push(['Об окончании', e ? '✓ предупреждён ' + D.ru(e.at) + ' ' + notifyUndoButton(sid, 'end') + (e.stale && !s.pkg ? ` <span class="chip warn">окончание изменилось: теперь ${D.ru(e.now)}</span>` + btns('end', 'Абонемент заканчивается') : '')
-        : '<b style="color:var(--bad)">не предупреждён</b>' + btns('end', s.pkg ? (s.remaining === 0 ? 'Пакет разовых использован' : 'Пакет разовых заканчивается') : s.remaining === 0 ? 'Абонемент закончился' : 'Абонемент заканчивается')]);
+        : '<b style="color:var(--bad)">не предупреждён</b>' + btns('end', s.pkg ? (s.remaining === 0 ? 'Пакет разовых использован' : 'Пакет разовых заканчивается') : s.remaining === 0 ? 'Абонемент закончился' : 'Абонемент заканчивается'),null,!e||(e.stale&&!s.pkg)?'notice':'']);
     }
     const qNext = paidNext(c);
     if (qNext) L.push(['Следующий ' + qNext.kind, 'оплачен · ' + qNext.units + (qNext.r.first ? ', с ' + D.ru(qNext.r.first) : qNext.r.pkg && !qNext.p.visitPlan ? ' · без срока' : ''), 'psum-next']);
   } else L.push(['Абонемент', a.noSub ? 'без абонемента' : a.payPerVisit ? 'оплата разово' : '<span class="muted">нет</span>']);
   for (const p of new Set([c.nextSub, c.sub])) {
     const status = paymentReceiptStatus(p);
-    if (status) L.push(['Оплата от ' + D.ru(p.payDate), status]);
+    if (status) L.push(['Оплата от ' + D.ru(p.payDate), status,null,receiptPending(p)?'notice':'']);
   }
 
   for (const f of freezes) { const fc = calcFreeze(ix, f);
-    if (fc.certAsk) L.push(['Заморозка', `<b style="color:var(--bad)">спросить справку на занятии ${D.ru(fc.askBy)}</b>`]);
-    else if (fc.mode === 'wait') L.push(['Заморозка', freezeState(fc, f) + ': болеет с ' + D.ru(f.from) + ', ждём возвращения до ' + D.ru(fc.returnBy)]);
-    else if (fc.mode === 'prov') L.push(['Заморозка', 'предварительно: болеет с ' + D.ru(f.from) + ', дата «по» не внесена']);
-    else if (fc.mode === 'err' || fc.mode === 'incomplete') L.push(['Заморозка', '<b style="color:var(--bad)">ошибка: ' + h(fc.text) + '</b>']); }
+    if (fc.certAsk) L.push(['Заморозка', `<b style="color:var(--bad)">спросить справку на занятии ${D.ru(fc.askBy)}</b>`,null,'ask',f.id]);
+    else if (fc.mode === 'wait') L.push(['Заморозка', freezeState(fc, f) + ': болеет с ' + D.ru(f.from) + ', ждём возвращения до ' + D.ru(fc.returnBy),null,'open',f.id]);
+    else if (fc.mode === 'prov') L.push(['Заморозка', 'предварительно: болеет с ' + D.ru(f.from) + ', дата «по» не внесена',null,'open',f.id]);
+    else if (fc.mode === 'err' || fc.mode === 'incomplete') L.push(['Заморозка', '<b style="color:var(--bad)">ошибка: ' + h(fc.text) + '</b>',null,'error',f.id]); }
   if (c.med === 'просрочена') L.push(['Медсправка', '<b style="color:var(--bad)">просрочена</b>']); else if (c.med === 'истекает') L.push(['Медсправка', 'до ' + D.ru(a.medUntil)]);
   if (a.status === 'занимается') {
     { const g = noSubGap(a); if (g && g.ack) L.push(['Отметки', `не спрашиваются с ${D.ru(g.ack)}: абонемент закончился ${D.ru(g.end)}, «Не был» <button class="btn sm no-print" data-act="nosub-undo" data-id="${a.id}">Снова спрашивать отметки</button>`]); }   // №34
@@ -9136,6 +9551,7 @@ function personSummary(a, c, freezes) {
     if (!Object.values(k).some(Boolean) && !a.healthConsent) L.push(['Документы', '<span class="muted">не отмечены</span>']);
     else { const miss = docsMissing(a, c); if (miss.length) L.push(['Не хватает', miss.join(', ')]); }
   }
+  if (PHONE_MQ.matches) return profileControl(a,c,L);
   if (!L.length) return '';
   return `<div class="card sec-keep psum" style="padding-top:12px;padding-bottom:12px"><dl class="kv">${L.map(([k, v, cls]) => {
     const attr = cls ? ` class="${cls}"` : '';
@@ -9197,7 +9613,7 @@ function applySections() {                         // разделы карто�
       c.classList.toggle('sec-closed');
       control?.setAttribute('aria-expanded', String(expanded()));
       meta.secOpen = Object.assign({}, meta.secOpen || {}, { [key]: expanded() });
-      writeMeta(); tableTails();
+      writeMeta(); tableTails(); fitProfileNote();
     });
   });
 }
@@ -14013,7 +14429,7 @@ async function exportData(newDir) {
 }
 /* 24.10.2026: «Поделиться копией» — системное меню телефона (Яндекс Диск, Telegram, почта…). Android отправляет только «простые» типы файлов,
    поэтому там копия уходит как «…json.txt» — внутри тот же JSON, программа её загружает так же */
-const APP_VER = '21.12.2026 (v335)';   // показывается в «Данные» и на экране PIN — чтобы видеть, обновилась ли программа
+const APP_VER = '21.12.2026 (v337)';   // показывается в «Данные» и на экране PIN — чтобы видеть, обновилась ли программа
 function canShareFiles() { try { return !!(navigator.share && navigator.canShare && navigator.canShare({ files: [new File(['{}'], 'x.txt', { type: 'text/plain' })] })); } catch (e) { return false; } }
 async function shareCopy() {
   const json = await exportPayload(), name = copyName(false), android = /Android/i.test(navigator.userAgent);
@@ -15713,6 +16129,12 @@ const ACT = {
     db.attnDone = db.attnDone || {}; db.attnDone[g.key] = ix.today; render.keepScroll = true; persist(shortName(a) + ': отметки не спрашиваются до оплаты или прихода'); },
   'nosub-undo': el => { const a = ix.ath.get(el.dataset.id), g = a && noSubGap(a); if (!g || !db.attnDone) return; delete db.attnDone[g.key]; render.keepScroll = true; persist(shortName(a) + ': отметки снова спрашиваются'); },
   'jfs': () => { ui.journal.fs = !ui.journal.fs; resetZoom(); render(); },
+  'profile-weigh': el => profileWeigh(el.dataset.id),
+  'profile-note': el => profileNote(el.dataset.id),
+  'profile-more': el => {
+    const open=el.previousElementSibling.classList.toggle('expanded');
+    el.setAttribute('aria-expanded',String(open));el.textContent=open?'Свернуть':'Показать полностью';
+  },
   'paymode': el => openPayMode(el.dataset.id), 'weigh-quick': el => weighQuick(el),
   'pause-new': el => openPause(el.dataset.id),
   'ext-cert': el => { const a = db.athletes.find(x => x.id === el.dataset.id); closeModal(); const f = a && (db.freezes || []).filter(f => f.athleteId === a.id).sort((x, y) => (y.from || '').localeCompare(x.from || ''))[0]; if (f) setTimeout(() => openFreeze(f.id, a.id), 150); },
@@ -16004,6 +16426,7 @@ const ACT = {
     if (!await ask('Удалить запись об отказе и возврате? Статус «ушёл» и дата прекращения договора останутся — их меняйте кнопкой «Изменить».')) return;
     delete a.refund; render.keepScroll = true; persist('Запись об отказе удалена'); },
   'docs-edit': el => openDocs(el.dataset.id),
+  'pv-session': el => { closeModal(); location.hash = '#session/' + el.dataset.id; },
   'mark-info': el => toast(el.dataset.txt),
   'gsearch': () => openSearch(),
   'notify-mark': el => { const p = db.subs.find(x => x.id === el.dataset.sub); if (!p) return; markNotified(p, el.dataset.type);
