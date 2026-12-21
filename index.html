@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="ru"><head><meta charset="utf-8">
-<meta name="d23-release" content="337">
+<meta name="d23-release" content="338">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="theme-color" content="#1C1F23">
 <meta name="color-scheme" content="light dark">
@@ -674,6 +674,48 @@ details.legend-d .legend{padding:4px 0 6px}
 .pd-card>.sec-head{min-height:40px}
 .pc-todo .pc-item>div>b{color:inherit!important}
 .pd-card .pd-actions .btn{justify-content:center}
+
+.pn,.pd-actions{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+.pn .btn:last-child{margin-left:auto}
+.pn a{font-size:1.35rem;min-width:42px}
+.pmain{margin-top:8px;flex-wrap:nowrap}
+.pmain button{display:block;flex:1;text-align:left;min-width:0;padding:6px;overflow-wrap:anywhere}
+.pmain small{display:block;color:var(--ink-2)}
+main:has([data-profile]) .card{scroll-margin-top:70px;overflow-wrap:anywhere}
+main:has([data-profile]) .sec-head{min-height:46px}
+main:has([data-profile]) .sec-head h2{min-width:0;flex:1}
+main:has([data-profile]) details>summary{min-height:44px;align-content:center;cursor:pointer}
+main:has([data-profile]) .pc-card>summary{list-style:none}
+.pc-card>summary:after{content:'›';margin-left:auto;font-size:1.3rem}
+.pc-card[open]>summary:after{transform:rotate(90deg)}
+[data-profile] .subbox{cursor:pointer;padding:10px;gap:4px 12px;margin:10px 0}
+[data-profile] .subbox .big{font-size:2rem}
+[data-profile] .subbox .l1{font-size:1rem}
+[data-profile] .subbox .l2{font-size:.9rem}
+[data-profile] .person-acts{gap:6px;margin-top:8px}
+[data-profile] .person-acts .btn{padding:8px 10px;min-height:44px}
+[data-profile] .person-acts>button{flex:1}
+[data-profile] .person-head h1{font-size:1.35rem}
+[data-profile] .belt{flex-shrink:0}
+main:has([data-profile]) .p-tasks{padding:0 12px}
+.pcup{padding:0 16px 10px}
+.pdoc{display:block;font-weight:550}
+.plrow{display:grid;grid-template-columns:auto 1fr;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);font-size:.92rem}
+.plrow span:first-child{color:var(--ink-2)}
+body:has([data-profile]) .mtop>b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+main:has([data-profile]) .routes .route-row{padding:10px 0}
+main:has([data-profile]) .pd-actions{margin:8px 0}
+main:has([data-profile]) .pd-actions .btn{min-height:44px}
+main:has([data-profile]) .patt details{margin-top:10px}
+main:has([data-profile]) .patt summary{font-weight:650}
+main:has([data-profile]) .sec-head h2,main:has([data-profile]) h2.sec-head{position:relative;padding-right:20px}
+main:has([data-profile]) .sec-head h2:after,main:has([data-profile]) h2.sec-head:after,main:has([data-profile]) .pc-card>summary:after{content:'';display:block;position:absolute;right:5px;top:50%;width:8px;height:8px;border-right:2px solid var(--ink-3);border-bottom:2px solid var(--ink-3)}
+main:has([data-profile]) .pc-card>summary{position:relative;padding-right:20px}
+main:has([data-profile]) .pc-card>summary:after{transform:rotate(-45deg)}
+main:has([data-profile]) .pc-card[open]>summary:after{transform:translateY(-3px) rotate(45deg)}
+main:has([data-profile]) .sec-closed .pd-mini:not(:empty){display:block;margin:3px 0 0}
+main:has([data-profile]) .sec-head h2 .pdoc{margin-top:3px;font-size:.85rem}
+main:has([data-profile]) .visit-plan-summary{cursor:pointer}
 
 .pv{min-width:0;overflow-wrap:anywhere}
 .pv-line,.pv-stats,.pv-buttons,.pv-pct{display:flex;align-items:center;justify-content:space-between;gap:7px}
@@ -5933,11 +5975,11 @@ function logSetBase() {
   logBase.athSig = new Map(db.athletes.map(a => [a.id, JSON.stringify(a)]));
   logBase.sessSig = db.sessions.map(ss => [ss.id, JSON.stringify(ss)]);
 }
-const LOG_F = { last: 'фамилия', first: 'имя', middle: 'отчество', sex: 'пол', birth: 'дата рождения', weight: 'вес', group: 'группа', group2: 'вторая группа', status: 'статус',
+const LOG_F = { pauseExpect:'перерыв, ждём к', last: 'фамилия', first: 'имя', middle: 'отчество', sex: 'пол', birth: 'дата рождения', weight: 'вес', group: 'группа', group2: 'вторая группа', status: 'статус',
   phone: 'телефон', motherName: 'ФИО матери', motherPhone: 'телефон матери', fatherName: 'ФИО отца', fatherPhone: 'телефон отца', mainContact: 'основной контакт',
   medUntil: 'медсправка', addedAt: 'в клубе с', endedAt: 'договор прекращён', note: 'примечание', healthConsent: 'согласие 2.1', noSub: 'без абонемента',
   payPerVisit: 'оплата разово', payPerVisitFrom: 'оплата разово с', otherTeam: 'другая команда', teamName: 'команда', docs: 'документы', publish: 'публикация фото', refund: 'отказ и возврат', briefings: 'инструктаж по ТБ', transfers: 'переводы', manualAdmit: 'допуск вручную' };
-const LOG_SHOW = new Set(['group', 'group2', 'status', 'endedAt', 'addedAt', 'weight', 'mainContact', 'publish', 'noSub', 'payPerVisit', 'payPerVisitFrom', 'otherTeam', 'healthConsent']);
+const LOG_SHOW = new Set(['pauseExpect','group', 'group2', 'status', 'endedAt', 'addedAt', 'weight', 'mainContact', 'publish', 'noSub', 'payPerVisit', 'payPerVisitFrom', 'otherTeam', 'healthConsent']);
 const SUB_F = { pending: 'ждём оплату', payDate: 'дата оплаты', start: 'дата начала', count: 'занятий', amount: 'сумма', onlyGroup: 'группа', refundPrice: 'цена для возврата', acc: 'способ оплаты', payer: 'плательщик', check: 'чек', notified: 'отметка об уведомлении', bonus: 'продление тренером', bonusNote: 'причина продления', carryWas: 'перенос', carryMissed: 'перенос', note: 'примечание', waitFrom: 'ждём с' };
 function logVal(v) { if (v === true) return 'да'; if (v === false || v == null || v === '') return '—'; if (/^\d{4}-\d\d-\d\d$/.test(v)) return D.ru(v); return String(v); }
 function logRefund(x, y) {
@@ -6501,14 +6543,14 @@ function renderNow(calculated) {
   const navKey = v === 'plan' ? 'today' : v === 'session' ? 'journal' : v === 'person' || v === 'archive' ? 'people' : v === 'year' || v === 'metrics' ? 'report' : v;
   let body;
   try { body = fn(arg); } catch (e) { console.error(e); body = `<div class="card"><h2>Ошибка отображения</h2><p class="muted">${h(e.message)}</p></div>`; }
-  const scroll = window.scrollY, keep = render.keep, main0 = document.querySelector('main');
+  const scroll = window.scrollY, keep = render.keep, main0 = document.querySelector('main'); pRemember(); let pY;
   let patched = false;
   if (keep && main0 && main0.contains(keep)) { const t = document.createElement('main'); t.innerHTML = body; patched = patchKeep(main0, t, keep); }
   if (!patched) document.getElementById('app').innerHTML = `<div class="shell">${navHTML(navKey)}<main>${body}</main></div>`;
   mountSessionReceipt(v, arg);
   tabbarObserver?.disconnect();
   if (tabbarObserver) tabbarObserver.observe(document.querySelector('.tabbar'), {box:'border-box'});
-  if (v === 'person') { applySections(); mountVisits(); fitProfileNote(); }
+  if (v === 'person') { applySections(); mountVisits(); fitProfileNote(); pY=pMount(arg); }
   nfFit(); foldHints(); segTails(); tableTails(); document.querySelectorAll('input[data-mixed]').forEach(i => { i.indeterminate = true; }); { const cm = document.querySelector('details[data-catmenu][open]'); if (cm) catFit(cm); }
   { const mn = document.querySelector('main'); if (mn) dateClear(mn, 'input[type=date]:not([required]):not([data-noclr]):not([disabled])'); }   // 26.10.2026: «✕» у дат и на страницах (настройки, выезды…), не только в окнах
   const jm = v === 'journal' && ui.journal.tab === 'month';
@@ -6517,7 +6559,7 @@ function renderNow(calculated) {
   if (jm && (!render.keepScroll || render.forceFocus) && render.monthFocus != null) { const sc = document.querySelector('.mscroll'), th = sc && sc.querySelectorAll('thead th')[render.monthFocus + 1];
     if (sc && th) { const nw = sc.querySelector('thead th').offsetWidth; sc.scrollLeft = Math.max(0, th.offsetLeft + th.offsetWidth - nw - (sc.clientWidth - nw) * 0.75); } }
   render.monthFocus = null; render.forceFocus = false;
-  if (render.keepScroll) window.scrollTo(0, scroll); else window.scrollTo(0, 0);
+  if (render.keepScroll) window.scrollTo(0, pY??scroll); else window.scrollTo(0, 0);
   monthHeaderObserver?.disconnect();
   watchMonthGrids(jm);
   cashBarObserver?.disconnect();
@@ -8864,9 +8906,9 @@ function personSubBox(a, c, ix) {
       const tot = (+c.sub.count || 0) + (+c.sub.bonus || 0); if (tot > 0) pct = Math.max(0, Math.min(100, Math.round(s.remaining / tot * 100))); }
     l2 = s.end ? (s.endKind === 'fact' ? 'последнее занятие ' : 'до ') + D.ru(s.end) : '';
     if (s.pkg) { l1 = s.remaining === 0 ? 'пакет разовых использован' : plural(s.remaining, 'занятие осталось', 'занятия осталось', 'занятий осталось') + ' в пакете'; l2 = `пакет разовых: ${subTotal(c.sub)} зан., использовано ${Math.max(0, subTotal(c.sub) - s.remaining)}, без срока` + (s.end ? ' · последнее ' + D.ru(s.end) : ''); }
-    if (paidNext(c)) l2 += (l2 ? ' · ' : '') + paidNext(c).text;
+    if(PHONE_MQ.matches&&!s.pkg&&s.remaining>0)l1='осталось из '+subTotal(c.sub); if (paidNext(c)) l2 += (l2 ? ' · ' : '') + paidNext(c).text;
     if (s.provSick && s.certEnd && !s.pkg) l2 += (l2 ? ' · ' : '') + certHint(s);   // 23.10.2026
-  } else return '';
+  } else if(PHONE_MQ.matches&&paidNext(c)){big=String(paidNext(c).r.remaining);l1=paidNext(c).text;l2=paidNext(c).r.pkg?'Без срока':'Не активирован'}else return '';
   return `<div class="subbox${tone ? ' ' + tone : ''}"><span class="big num">${h(big)}</span><span class="l1">${h(l1)}</span><span class="l2">${h(l2)}</span>${pct != null ? `<span class="meter" aria-hidden="true"><i style="width:${pct}%"></i></span>` : ''}</div>`;
 }
 function personContacts(a, c) {
@@ -8969,16 +9011,19 @@ function openWeigh(id, onDone) {
       if (onDone) setTimeout(onDone, 50);
     } });
 }
-function personTasksCard(a) {                            // 14.11.2026: задачи по спортсмену — невыполненные (просроченные и ближайшие)
+function pOpenTasks(a) {                            // 14.11.2026: задачи по спортсмену — невыполненные (просроченные и ближайшие)
   const t = ix.today, L = [];
   for (const ev of db.events || []) { if (!ev.task || ev.aid !== a.id || !calById(ev.cal)) continue;
     const c = taskCarry(ev); if (c) { L.push({ ...c, over: c.date }); continue; }
-    const n = calOcc(ev, t, D.add(t, 400)).filter(o => o.date >= t && !o.done).sort((x, y) => x.date.localeCompare(y.date))[0]; if (n) L.push(n); }
-  if (!L.length) return '';
+    const n = pFuture(ev,t).filter(o => o.date >= t && !o.done).sort((x, y) => x.date.localeCompare(y.date))[0]; if (n) L.push(n); }
+  return L; }
+function personTasksCard(a) {
+  const L=pOpenTasks(a), done=pTaskDone(a);
+  if(!L.length&&!PHONE_MQ.matches&&!done)return '';
   L.sort((x, y) => (x.over || x.date).localeCompare(y.over || y.date) || x.time.localeCompare(y.time));
-  return `<div class="card flat p-tasks sec-keep"><div class="row" style="padding:14px 16px 6px"><h2 style="margin:0">Задачи <span class="muted small">${L.length}</span></h2><span class="spacer"></span><button class="btn sm no-print" data-act="task-new" data-aid="${a.id}">+ Задача</button></div>
+  return `<div class="card flat p-tasks"><div class="row" style="padding:14px 16px 6px"><h2 style="margin:0">Задачи  ${PHONE_MQ.matches?pMini(L.length?'Открыто · '+L.length:'Открытых нет'):L.length}</h2><span class="spacer"></span><button class="btn sm no-print" data-act="task-new" data-aid="${a.id}">+ Задача</button></div>
     <ul class="list">${L.map(o => { const c = calById(o.cal); return `<li class="click cl-it tk-it${o.over ? ' tk-late' : ''}" data-act="task-open" data-id="${h(o.id)}" data-key="${h(o.key)}" style="--c:${c.color}"><button type="button" class="tk-cb" data-act="task-set" data-id="${h(o.id)}" data-key="${h(o.key)}" data-on="1" aria-label="Отметить выполненной" title="Выполнено"></button>
-      <div class="who"><b>${h(o.title || 'Без названия')}</b><span class="small">${h([taskWhenTxt(o), c.name, o.rep ? 'повторяется' : ''].filter(Boolean).join(' · '))}</span></div></li>`; }).join('')}</ul></div>`;
+      <div class="who"><b>${h(o.title || 'Без названия')}</b><span class="small">${h([taskWhenTxt(o), c.name, o.rep ? 'повторяется' : ''].filter(Boolean).join(' · '))}</span></div></li>`; }).join('')}</ul>${done}</div>`;
 }
 function mobileSubscriptions(a, subs, filters, SS, perFrom) {
   const debt = currentLessonDebt(a), live = [], later = [], past = [];
@@ -9337,6 +9382,7 @@ function profileControl(a,c,rows){
   function add(list,k,v,buttons='',cls=''){
     list.push(`<div class="pc-item ${cls}"><strong>${h(k)}</strong><div>${v}</div>${buttons?'<div class="pd-actions">'+buttons+'</div>':''}</div>`);
   }
+  for(const o of pOpenTasks(a))if(o.over)add(urgent,'Просрочена задача',h(o.title)+' · '+D.ru(o.over),`<button class="btn sm" data-act="task-open" data-id="${h(o.id)}" data-key="${h(o.key)}">Открыть задачу</button>`);
   if(debt)add(urgent,'Долг · '+lessonDebtText(debt),lessonDebtDetails(debt),
     (left?'':c.pendingSub?action('sub-edit','Открыть оплату',c.pendingSub.id):action('sub-new','Оплата'))+action('msg','Написать'));
   if(a.status==='приостановил')add(info,'Перерыв',a.pauseFrom?'С '+D.ru(a.pauseFrom):'Дата начала не указана');
@@ -9386,6 +9432,167 @@ function profileBalance(c){
   if(s && !s.terminated)return s.remaining<0?'Долг · '+(-s.remaining):'Использован';
   return '';
 }
+function pausePlan(a){
+ return F('pauseExpect','Ждём примерно к (необязательно)',a.pauseExpect||'','date');
+}
+function invalidPlan(fd){
+ if(fd.pauseExpect && (!backupDate(fd.pauseExpect)||fd.pauseExpect<=fd.from)){
+  notice('Дата возвращения должна быть позже начала перерыва.'); return true;
+ }
+}
+function pMini(text){return ` <span class="pd-mini">${h(text)}</span>`}
+function profileNav(id){
+ const list=filteredPeople(),i=list.findIndex(x=>x.id===id);
+ const link=(p,t,label)=>list[p]?`<a class="btn sm" aria-label="${label} · ${h(shortName(list[p]))}" href="#person/${encodeURIComponent(list[p].id)}">${t}</a>`:'';
+ return `<div class="pn no-print">${i<0?'':link(i-1,'‹','Предыдущий')+'<small>'+ (i+1)+' из '+list.length+'</small>'+link(i+1,'›','Следующий')}<button class="btn sm" data-pclose>Свернуть всё</button></div>`
+}
+function pContact(a,c){
+ const p=routeFor(a),ph=cleanPhone(p.phone),f=openFreezeOf(a);
+ return `${f?'<div class="small">Заморозка с '+D.ru(f.from)+(f.expect?' · ждём к '+D.ru(f.expect):'')+'</div>':''}
+ ${a.status==='приостановил'?'<button class="btn sm" data-act="pause-date" data-id="'+h(a.id)+'">'+(a.pauseExpect?'Ждём к '+D.ru(a.pauseExpect):'Указать дату возвращения')+'</button>':''}
+ <div class="pn pmain"><button class="btn ghost" data-pjump="Связь">${h(p.role)} · ${h(p.name||'ФИО не указаны')}<small>${h(p.ways[0]?.type||'Способ связи не указан')}${ph?'':' · нет телефона'}</small></button>
+ ${ph?'<a class="btn call" href="tel:+7'+ph+'" aria-label="Позвонить">'+I.phone+'</a>':''}</div>
+ ${c.noParentPhone?'<span class="chip bad">Нет телефона родителя</span>':''}`
+}
+function pRoutes(a,log){
+ const main=routeFor(a),all=contactsOf(a).sort((x,y)=>+(y.id===main.id)-+(x.id===main.id));
+ const filled=p=>p.phone||p.ways.length||p.name&&p.id!=='спортсмен';
+ const edit=(p,t)=>`<button class="btn sm" data-act="route-edit" data-id="${h(a.id)}" data-person="${h(p.id)}">${h(t)}</button>`;
+ const row=p=>{
+  const ph=cleanPhone(p.phone);
+  return `<div class="route-row"><b>${p.id===main.id?'★ ':''}${h(p.role)} · ${h(p.name||'ФИО не указаны')}</b>
+   <div>${h(ph?fmtPhone(ph):p.phone||'Нет телефона')}</div>
+   ${p.ways.map((w,i)=>'<div class="small">'+(i?'Запасной':'Основной')+' · '+h(w.type)+' '+h(w.handle||'')+'</div>').join('')||'Способ связи не указан'}
+   <div class="pd-actions"><button class="btn sm" data-pmsg="${h(p.id)}">Написать</button>
+   ${ph?'<a class="btn sm" href="tel:+7'+ph+'">Позвонить</a><button class="btn sm" data-pcopy="+7'+ph+'">Копировать номер</button>':''}
+   ${edit(p,'Изменить')}</div></div>`
+ };
+ const entries=log.slice().reverse().map(e=>`<div class="route-row small">${h(e.date)} ${h(e.time)} · ${h(e.type||'Способ не указан')}<br>${h(e.role)} · ${h(e.name||'ФИО не указаны')}<br>${h(e.label)}</div>`);
+ return `<div class="card routes"><h2>Связь${pMini(all.some(filled)?main.role+' · '+(main.name||'ФИО не указаны')+' · '+main.type:'Добавить контакт')}</h2>
+ ${all.filter(filled).map(row).join('')}
+ <details class="padd" ${all.some(filled)?'':'open'}><summary>Добавить контакт</summary><div class="pd-actions">${all.filter(p=>!filled(p)).map(p=>edit(p,p.role)).join('')}${edit({id:''},'+ Представитель')}</div></details>
+ <h3>История отправок · ${entries.length}</h3>${entries.slice(0,2).join('')}${entries.length>2?'<details><summary>Вся история сообщений</summary>'+entries.slice(2).join('')+'</details>':''}</div>`
+}
+function pDocs(a,c){
+ const n=docsMissing(a,c).length, problems=[];
+ if(c.med==='просрочена')problems.push('Справка просрочена');
+ else if(c.med==='истекает')problems.push('Справка до '+D.ru(a.medUntil)+' ('+D.diff(ix.today,a.medUntil)+' дн.)');
+ else if(!backupDate(a.medUntil))problems.push('Срок справки не указан');
+ if(n)problems.push(!a.docs?.b1&&!a.healthConsent&&!a.docs?.b21&&!a.docs?.b3?'Бланки не отмечены':'Не хватает бланков · '+n);
+ if(c.age==null)problems.push('Уточнить возраст');
+ if(briefNeed(a,ix.today))problems.push('Проверить инструктаж');
+ return `<span class="pdoc small" style="color:var(--${problems.length?c.med==='просрочена'?'bad':'warn':'ok'})">${problems[0]||'✓ Всё в порядке'}${problems.length>1?' · ещё '+(problems.length-1):''}</span>`
+}
+function pCup(list,id){
+ const future=list.filter(t=>t.date>ix.today).reverse(),past=list.filter(t=>backupDate(t.date)&&t.date<=ix.today);
+ const medals=[0,0,0];let podium=0;
+ for(const t of past){
+  let won=false;
+  for(const e of tCats(t,id))if([1,2,3].includes(+e.pl)){medals[e.pl-1]++;won=true}
+  if(won)podium++;
+ }
+ const score=past.length?'Участий '+past.length+' · '+medals.map((n,i)=>['🥇','🥈','🥉'][i]+n).join(' '):'';
+ const next=future.map(t=>'Заявка · '+D.ru(t.date)+' · '+h(t.name||'Турнир'));
+ return {mini:pMini(future.length?'Заявка · '+D.ru(future[0].date):score||'Нет результатов'),
+ body:`<div class="pcup">${next.join('<br>')}${past.length?'<div>'+score+'</div>Турниров с призовыми местами · '+podium:''}</div>`}
+}
+const pFilters={'Все':/./,'Оплаты и абонементы':/абонемент|оплат|возврат средств|пакет разовых/i,'Посещения':/^отметка /i,'Перерывы и заморозки':/перерыв|замороз|ждём к/i,'Группа и статус':/групп|статус|ушёл|перевод/i,'Личные данные и связь':/^карточка|добавлен в базу|телефон|контакт/i,'Аттестация':/присво|пояс|аттест|норматив/i,'Турниры':/турнир/i};
+function pLogRows(log,key,n){
+ let last='';
+ const items=log.filter(x=>key==='Все'||pFilters[key].test(x.t));
+ return items.slice(0,n).map(x=>{
+  const d=new Date(x.at),day=d.toLocaleDateString('ru-RU'),header=day===last?'':'<h3>'+day+'</h3>';last=day;
+  return header+'<div class="plrow"><span>'+d.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'})+'</span><span>'+h(x.t)+'</span></div>'
+ }).join('')+(items.length>n?'<button class="btn sm" data-pmore="'+(n+20)+'">Показать ещё</button>':'')||'Нет записей'
+}
+function pLog(log){
+ return `<div class="card no-print plog"><h2>История изменений${pMini(String(log.length))}</h2><select aria-label="Фильтр истории">${Object.keys(pFilters).map(k=>'<option>'+k+'</option>').join('')}</select><div class="plrows">${pLogRows(log,'Все',20)}</div></div>`
+}
+
+function pFuture(e,t){
+ // A moved occurrence can precede the next ordinary date.
+ const candidates=Object.entries(e.ex||{}).filter(([k,v])=>v&&!v.del&&v.date>=t&&!e.done?.[k]).map(([k,v])=>calMk(e,k,v.date,v.end||v.date,v));
+ const r=e.rep;
+ if(!e.date)return candidates;
+ if(!r?.f)return candidates.concat(e.ex?.[e.date]?[]:[calMk(e,e.date,e.date,e.end||e.date)]);
+ let count=0;
+ for(const date of calGen(e.date,r)){
+  if(++count>40000||(r.until&&date>r.until)||(r.count>0&&count>r.count)||date.length!==10)break;
+  if(date<t||e.ex?.[date]||e.done?.[date])continue;
+  candidates.push(calMk(e,date,date,date));break;
+ }
+ return candidates;
+}
+function pTaskDone(a){
+ const rows=[];
+ for(const e of db.events||[])if(e.task&&e.aid===a.id&&calById(e.cal)){
+  for(const [key,day] of Object.entries(e.done||{}))if(day&&!e.ex?.[key]?.del)rows.push({e,key,day});
+ }
+ if(!rows.length)return '';
+ return `<details><summary>Выполненные · ${rows.length}</summary>${rows.sort((x,y)=>String(y.day).localeCompare(String(x.day))).map(({e,key,day})=>`<button class="btn ghost" data-act="task-open" data-id="${h(e.id)}" data-key="${h(key)}">${backupDate(day)?D.ru(day):D.ru(key)} · ${h(e.ex?.[key]?.title||e.title||'Задача')}</button>`).join('')}</details>`
+}
+let pLast=null,pWatch;
+function pRemember(){
+ pWatch?.disconnect();
+ const card=document.querySelector('main [data-profile]');
+ if(!card)return;
+ const b=document.querySelector('main .plog');
+ const anchor=[...document.querySelectorAll('main .sec,main .pc-card')].find(c=>c.getBoundingClientRect().bottom>72);
+ pLast={anchor:anchor?.querySelector('h2')?.firstChild.textContent,top:anchor?.getBoundingClientRect().top,id:card.dataset.profile,y:scrollY,filter:b?.querySelector('select').value,n:+b?.querySelector('[data-pmore]')?.dataset.pmore-20||b?.querySelectorAll('.plrow').length||20,
+ details:new Map([...document.querySelectorAll('main details:not(.menu)')].map(d=>[pKey(d),d.open]))};
+}
+function pKey(d){
+ return d.classList.contains('pc-card')?'Контроль '+d.querySelector('summary').textContent:d.closest('.card')?.querySelector('h2')?.firstChild.textContent+'|'+d.querySelector('summary')?.textContent;
+}
+function pMount(id){
+ const main=document.querySelector('main'),head=main.querySelector('[data-profile]');
+ if(!head)return;
+ const a=ix.ath.get(id),bar=document.querySelector('.mtop b'),prior=pLast?.id===id?pLast:null;
+ pLast=null;
+ const control=main.querySelector('.pc-card');
+ if(control)head.after(control);
+ const tasks=main.querySelector('.p-tasks'),subs=main.querySelector('.sub-head')?.closest('.card');
+ if(tasks&&subs)subs.after(tasks);
+ const jump=k=>{
+  const card=[...main.querySelectorAll('.sec')].find(c=>c.querySelector('h2').textContent.startsWith(k));
+  if(!card)return;
+  if(card.classList.contains('sec-closed'))(card.querySelector('.sub-section-toggle')||card.querySelector('.sec-head')).click();
+  card.scrollIntoView({block:'start',behavior:'instant'});
+ };
+ for(const b of main.querySelectorAll('[data-pjump]'))b.onclick=()=>jump(b.dataset.pjump);
+ for(const b of main.querySelectorAll('[data-pmsg]'))b.onclick=()=>openMsg(id,undefined,{},null,'',false,b.dataset.pmsg);
+ for(const b of main.querySelectorAll('[data-pcopy]'))b.onclick=()=>copyText(b.dataset.pcopy,'Номер скопирован');
+ main.querySelector('[data-pclose]').onclick=()=>{
+  for(const c of main.querySelectorAll('.sec:not(.sec-closed)'))(c.querySelector('.sub-section-toggle')||c.querySelector('.sec-head')).click();
+  for(const d of main.querySelectorAll('details[open]'))d.open=false;
+  window.scrollTo(0,0);
+ };
+ const box=head.querySelector('.subbox,.visit-plan-summary');
+ if(box&&!box.querySelector('button,a')){
+  box.tabIndex=0;box.setAttribute('role','button');box.onclick=()=>jump('Абонементы');
+  box.onkeydown=e=>{if(['Enter',' '].includes(e.key)){e.preventDefault();box.click()}};
+ }
+ const log=main.querySelector('.plog');
+ if(log){
+  const pick=log.querySelector('select'),draw=n=>log.querySelector('.plrows').innerHTML=pLogRows((db.log||[]).filter(x=>x.aid===id).reverse(),pick.value,n);
+  pick.onchange=()=>draw(20);
+  log.onclick=e=>{if(e.target.dataset.pmore)draw(+e.target.dataset.pmore)};
+  if(prior?.filter){pick.value=prior.filter;draw(Math.max(20,prior.n))}
+ }
+ if(prior){
+  for(const d of main.querySelectorAll('details:not(.menu)'))if(prior.details.has(pKey(d)))d.open=prior.details.get(pKey(d));
+  render.keepScroll=true;
+ }
+ if(bar&&window.IntersectionObserver){
+  pWatch=new IntersectionObserver(([e])=>{bar.textContent=e.boundingClientRect.bottom<60?shortName(a):'Club D23'},{rootMargin:'-60px 0px 0px'});
+  pWatch.observe(head.querySelector('h1'));
+ }
+ if(prior?.anchor&&prior.y>60){
+  const anchor=[...main.querySelectorAll('.sec')].find(c=>c.querySelector('h2')?.firstChild.textContent===prior.anchor);
+  if(anchor)return scrollY+anchor.getBoundingClientRect().top-prior.top;
+ }
+ return prior?.y;
+}
 function vPerson(id) {
   const a = ix.ath.get(id);
   if (!a) return '<div class="card"><p>Спортсмен не найден.</p><a class="btn" href="#people">К списку</a></div>';
@@ -9427,7 +9634,7 @@ function vPerson(id) {
   const debt = currentLessonDebt(a);
   const kv = (k, v) => v ? `<dt>${k}</dt><dd>${v}</dd>` : '';
   const R = a.refund, dk = a.docs || {}, minor = c.age != null && c.age < 18;
-  const myT = (db.tourneys || []).filter(T => T.res && id in T.res).sort((x, y) => (y.date || '').localeCompare(x.date || ''));
+  const myT = (db.tourneys || []).filter(T => T.res && id in T.res).sort((x, y) => (x.date>ix.today?y.date>ix.today?x.date.localeCompare(y.date):-1:y.date>ix.today?1:(y.date||'').localeCompare(x.date||''))); const mobile=PHONE_MQ.matches,cup=pCup(myT,id);
   const myLog = (db.log || []).filter(x => x.aid === id).reverse();
   const no = t => `<span class="chip ${t ? 'bad' : 'muted'}">нет</span>`;
   const refundCard = R ? `<dl class="kv">${kv('Заявление получено', D.ru(R.date) + (refundHow(R) ? ' (' + h(refundHow(R)) + ')' : ''))}
@@ -9453,28 +9660,37 @@ function vPerson(id) {
   const alert = (() => { const cc = c, pf = provFreeze(id, ix.today, ix.today);   // 23.10.2026: разделы с проблемой открыты сами
     return { subs: !!((cc.debtDates || []).length || cc.pendingSub || (cc.subCalc && cc.subCalc.remaining < 0) || pf), docs: a.status !== 'ушёл' && (docsMissing(a, cc).length > 0 || cc.med === 'просрочена'),
       visits: !!briefNeed(a, ix.today), data: false }; })();
-  const docsCard = `<div class="card${alert.docs ? ' sec-alert' : ''}"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Документы</h2><button class="btn sm no-print" data-act="docs-edit" data-id="${id}">Отметить</button></div><dl class="kv" style="margin-top:8px">
+  const docsCard = `<div class="card${alert.docs ? ' sec-alert' : ''}"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Документы ${PHONE_MQ.matches?pDocs(a,c):''}</h2><button class="btn sm no-print" data-act="docs-edit" data-id="${id}">Отметить</button></div><dl class="kv" style="margin-top:8px">
     ${kv('Согласие на сведения о здоровье', a.healthConsent ? 'получено' : '<span class="muted">не отмечено</span>')}${kv('Медсправка', a.medUntil ? (c.med === 'просрочена' ? '<b style="color:var(--bad)">просрочена — до ' + D.ru(a.medUntil) + '</b>' : 'до ' + D.ru(a.medUntil)) : '<span class="muted">не внесена</span>')}${kv('Пакет «домой» выдан', dk.pack ? D.ru(dk.pack) : '')}${kv('Бланк 1 — заявление, анкета', dk.b1 ? D.ru(dk.b1) : no(true))}${kv('Бланк 2.1 — здоровье', dk.b21 ? D.ru(dk.b21) : a.healthConsent ? 'получен' : no(true))}
-    ${kv('Бланк 2.3 — фото', dk.b23 ? D.ru(dk.b23) : '<span class="muted">нет (необязательный)</span>')}${kv('Фото и видео', pubTxt)}${minor || dk.b3 ? kv('Бланк 3 — законный представитель', dk.b3 ? D.ru(dk.b3) : no(true)) : ''}</dl>
+    ${kv('Бланк 2.3 — фото', dk.b23 ? D.ru(dk.b23) : '<span class="muted">нет (необязательный)</span>')}${kv('Фото и видео', pubTxt)}${minor || dk.b3 ? kv('Бланк 3 — законный представитель', dk.b3 ? D.ru(dk.b3) : no(true)) : ''}</dl>${PHONE_MQ.matches?`<button class="btn sm" data-act="msg" data-id="${id}">Написать</button>`:''}
     <div class="row" style="justify-content:space-between;margin-top:14px"><h3 style="margin:0">Инструктаж по ТБ</h3><button class="btn sm no-print" data-act="brief-new" data-id="${id}">Инструктаж проведён</button></div>
     ${(a.briefings || []).length ? `<ul class="list">${[...a.briefings].reverse().map(b => `<li style="padding:6px 0"><div class="who small"><b>${D.ru(b.date)} — ${h(b.kind)}</b>${b.reason ? h(b.reason) : ''}${b.by ? (b.reason ? ' · ' : '') + h(b.by) : ''}</div><button class="btn sm ghost no-print" data-act="brief-del" data-id="${id}" data-bid="${b.id}" aria-label="Удалить запись">✕</button></li>`).join('')}</ul>`
       : `<p class="small muted" style="margin:6px 0 0">${(ix.marks.get(id) || []).length && !(ix.marks.get(id) || []).some(m => m.date >= (S.briefFrom || '9999')) ? 'Записей в программе нет — смотрите бумажный журнал.' : 'Записей нет. Первичный — до первого занятия.'}</p>`}</div>`;
   const PL = { '1': '1 место', '2': '2 место', '3': '3 место' };
-  const tournCard = `<div class="card flat"><div style="padding:14px 16px 6px"><h2>Турниры</h2>${c.ageForEntry != null && S.competition.date && S.competition.date >= ix.today ? `<div class="small" style="margin-top:4px">Возраст на «${h(S.competition.name)}» (${D.ru(S.competition.date)}): <b>${c.ageForEntry} ${plural(c.ageForEntry, 'год', 'года', 'лет')}</b></div>` : ''}</div>${myT.length ? `<div class="tlist">${myT.map(T => { const E = tCats(T, id), best = tBest(T.res[id]);
-    return `<details class="tdet"><summary><span class="who"><b>${h(T.name || 'Турнир')}</b><span class="small">${D.ru(T.date)}${T.city ? ', ' + h(T.city) : ''}</span></span>${tMedals(T, id)}</summary>
+  const tournCard = `<div class="card flat"><div style="padding:14px 16px 6px"><h2>Турниры${PHONE_MQ.matches?cup.mini:''}</h2>${PHONE_MQ.matches?cup.body:''}${c.ageForEntry != null && S.competition.date && S.competition.date >= ix.today ? `<div class="small" style="margin-top:4px">Возраст на «${h(S.competition.name)}» (${D.ru(S.competition.date)}): <b>${c.ageForEntry} ${plural(c.ageForEntry, 'год', 'года', 'лет')}</b></div>` : ''}</div>${myT.length ? `<div class="tlist">${myT.map(T => { const E = tCats(T, id), best = tBest(T.res[id]);
+    return `<details class="tdet"><summary><span class="who"><b>${h(T.name || 'Турнир')}</b><span class="small">${D.ru(T.date)}${T.city ? ', ' + h(T.city) : ''}</span></span>${T.date>ix.today?'<span class="chip">заявка</span>':tMedals(T, id)}</summary>
       <div class="tdet-b"><h3>${h(T.name || 'Турнир')}</h3><div class="muted">${D.ru(T.date)}${T.city ? ', ' + h(T.city) : ''}</div>
-      ${E.map(e => `<div class="tdet-e"><div class="tdet-r"><b>${e.div ? tDivName(e.div) + ' — ' : ''}${tPlaceText(e.pl)}${e.cnt ? (e.pl ? ' из ' : ', в категории ') + e.cnt : ''}</b></div>${e.cnt || String(e.fights ?? '') !== '' ? `<div class="small">${[e.cnt ? 'Участников в категории: ' + e.cnt : '', String(e.fights ?? '') !== '' ? 'Схваток: ' + e.fights : ''].filter(Boolean).join(' · ')}</div>` : ''}${tAgeText(T, e) || e.masters ? `<div class="small">Возрастная категория: ${h([tAgeText(T, e), e.masters].filter(Boolean).join(', '))}</div>` : ''}${e.level ? `<div class="small">${tLevelName(T)}: ${h(e.level)}</div>` : ''}${tWeightText(e) ? `<div class="small">Весовая категория: ${h(tWeightText(e))}</div>` : ''}</div>`).join('')}
+      ${E.map(e => `<div class="tdet-e"><div class="tdet-r"><b>${e.div ? tDivName(e.div) + ' — ' : ''}${(T.date>ix.today?'заявка':tPlaceText(e.pl))}${e.cnt ? (e.pl ? ' из ' : ', в категории ') + e.cnt : ''}</b></div>${e.cnt || String(e.fights ?? '') !== '' ? `<div class="small">${[e.cnt ? 'Участников в категории: ' + e.cnt : '', String(e.fights ?? '') !== '' ? 'Схваток: ' + e.fights : ''].filter(Boolean).join(' · ')}</div>` : ''}${tAgeText(T, e) || e.masters ? `<div class="small">Возрастная категория: ${h([tAgeText(T, e), e.masters].filter(Boolean).join(', '))}</div>` : ''}${e.level ? `<div class="small">${tLevelName(T)}: ${h(e.level)}</div>` : ''}${tWeightText(e) ? `<div class="small">Весовая категория: ${h(tWeightText(e))}</div>` : ''}</div>`).join('')}
       <div class="row no-print" style="margin-top:10px"><button class="btn sm" data-act="tcat-edit" data-id="${T.id}" data-aid="${id}">Категории и вес</button><a class="btn sm ghost" href="#tourn">Все турниры</a></div></div></details>`; }).join('')}</div>` : '<div class="empty">Нет записей. Турниры вносятся в разделе «Турниры».</div>'}</div>`;
   const logCard = myLog.length ? `<details class="card no-print"><summary><b>История изменений</b> <span class="small muted">${myLog.length}</span></summary><ul class="list" style="margin-top:8px">${myLog.slice(0, 150).map(x => `<li style="padding:6px 0"><span class="small num" style="min-width:110px">${new Date(x.at).toLocaleString('ru', { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' })}</span><span class="who small">${h(x.t)}</span></li>`).join('')}</ul>${myLog.length > 150 ? '<p class="small muted">Показаны последние 150.</p>' : ''}</details>` : '';
-  return `<div class="topline">${todayReturnButton()}<div><a href="#people" class="small no-print">← Спортсмены</a></div></div>
-  <div class="card person-card"><div class="person-head"><div style="flex:1;min-width:0"><h1>${h(fullName(a))}</h1>
-    <div class="row" style="gap:6px;margin-top:6px">${a.status === 'ушёл' ? `<span class="chip bad">${a.cand ? 'не продолжил после пробного' : 'ушёл'}${leftDate(a) ? ' ' + D.short(leftDate(a)) : ''}${a.refund ? ' · отказ от договора' : ''}</span>` : `<span class="chip ${a.status === 'занимается' ? 'ok' : a.status === 'приостановил' ? 'warn' : a.status === 'кандидат' ? 'cand' : 'muted'}">${a.status === 'приостановил' ? 'на перерыве' + (a.pauseFrom ? ' с ' + D.short(a.pauseFrom) : '') : h(a.status)}</span>`}${isGuest(db, a) ? '<span class="chip">гость</span>' : ''}<span class="chip">${h(a.group || 'без группы')}${a.group2 ? ' / ' + h(a.group2) : ''}</span>${c.age != null ? `<span class="chip">${c.age} ${plural(c.age, 'год', 'года', 'лет')}</span>` : ''}${a.otherTeam ? `<span class="chip warn">другая команда${a.teamName ? ': ' + h(a.teamName) : ''}</span>` : ''}${a.refund || a.status === 'ушёл' || (c.subCalc?.pkg && !c.sub?.visitPlan && packChips(c)) ? '' : chipSub(c)}${chipMed(c.med)}</div>
-    <div class="row" style="gap:12px;margin-top:12px">${beltHTML(c.belt, c.stripes, true)}<span class="small muted">${c.belt ? h(c.belt) + (c.stripes ? ', ' + c.stripes + ' ' + plural(c.stripes, 'страйп', 'страйпа', 'страйпов') : '') + (c.beltSet ? ' с ' + D.ru(c.beltDate) + (c.monthsSince != null ? ' (' + c.monthsSince + ' мес.)' : '') : ' — запись о присвоении не внесена') : 'Пояс не присвоен'}</span></div></div></div>
-    ${debt ? lessonDebtBanner(debt) : ""}${candBoxHTML(a)}${personSubBox(a, c, ix)}${review ? reviewBox(review) : ''}
-    <div class="row no-print person-acts">${a.status === 'ушёл' ? '' : `<button class="btn primary" data-act="sub-new" data-id="${id}">Оплата</button>`}<button class="btn" data-act="msg" data-id="${id}">Написать</button><button class="btn" data-act="attest-report" data-id="${id}">Отчёт об аттестации</button>
-      <details class="menu"><summary class="btn" aria-label="Другие действия">⋯ Ещё</summary><div class="menu-pop"><button class="btn" data-act="transfer-new" data-id="${id}">Перевести в другую группу</button><button class="btn" data-act="person-edit" data-id="${id}">Изменить данные</button><button class="btn" data-act="task-new" data-aid="${id}">Новая задача</button></div></details></div>
 
-    ${(() => { const html = personContacts(a, c); if (!html || !/class="contact[ "]/.test(html) || /chip bad/.test(html) && !/btn call/.test(html)) return `<div class="contacts">${html}</div>`;   // 23.10.2026: «Родители» свёрнуты
+  const exam=`<div class="card patt"><h2>Аттестация${pMini((c.beltSet?c.belt+(c.stripes?' · '+c.stripes+' стр.':'')+' · ':'')+adm.status)}</h2>
+  <div>${beltHTML(c.belt,c.stripes)} ${h(c.belt||'Пояс не присвоен')}${c.stripes?' · '+c.stripes+' стр.':''}${c.beltSet?' с '+D.ru(c.beltDate)+(c.monthsSince!=null?' · '+c.monthsSince+' мес.':''):''}</div>
+      <div class="small">Допуск к аттестации ${D.ru(S.attest.next)}: <b>${h(adm.status)}</b> <button class="btn sm no-print" data-act="manual-admit" data-id="${id}">Допуск и этапы</button>${adm.pct != null ? ` — ${Math.round(adm.pct * 100)}% посещений` : ''}${adm.adult && !adm.late && !adm.other && !adm.manual ? '<br>С 16 лет посещаемость для допуска не требуется.' : adm.total && !adm.adult ? `<br>${h(admLine(adm))}` : ''}${admT3(adm) ? `<br>${h(admT3(adm))}` : ''}</div>
+  <button class="btn sm" data-act="attest-report" data-id="${id}">Отчёт об аттестации</button>
+  <div><h3>Последняя сдача нормативов</h3>${tests.length?D.ru(tests[0].date)+' · '+h(calcTest(ix,tests[0]).result):'Нет записей'}</div>
+  <details><summary>Результаты нормативов · ${tests.length}</summary>  ${tests.length ? `<ul class="list">${tests.map(t => { const r = calcTest(ix, t); return `<li class="click" data-go="#attest/tests" data-act="set-test-date" data-date="${t.date}"><div class="who"><b>${D.ru(t.date)} — на ${h(t.target)}</b><span class="small">${h(r.track || '')}</span></div><span class="chip ${/^СДАН/.test(r.result) ? 'ok' : r.result === 'НЕ СДАН' || r.bad ? 'bad' : 'muted'}">${h(r.result)}</span></li>`; }).join('')}</ul>` : '<div class="empty">Не сдавал</div>'}</details>
+  <details><summary>История поясов · ${awards.length}</summary>  ${awards.length ? `<ul class="list">${awards.map(w => `<li class="click" data-act="award-edit" data-id="${w.id}">${beltHTML(w.belt, w.stripes)}<div class="who"><b>${h(w.belt)}${w.stripes ? ', ' + w.stripes + ' стр.' : ''}</b><span class="small">${D.ru(w.date)} · ${h(w.by)}</span></div></li>`).join('')}</ul>` : '<div class="empty">Присвоений нет</div>'}</details>
+  <button class="btn sm" data-act="award-new" data-id="${id}">Присвоить пояс или страйп</button></div>`;
+  return `<div class="topline">${todayReturnButton()}<div><a href="#people" class="small no-print">← Спортсмены</a></div>${mobile?profileNav(id):""}</div>
+  <div class="card person-card" ${mobile?'data-profile="'+h(id)+'"':""}><div class="person-head"><div style="flex:1;min-width:0"><h1>${h(fullName(a))}</h1>
+    <div class="row" style="gap:6px;margin-top:6px">${a.status === 'ушёл' ? `<span class="chip bad">${a.cand ? 'не продолжил после пробного' : 'ушёл'}${leftDate(a) ? ' ' + D.ru(leftDate(a)) : ''}${a.refund ? ' · отказ от договора' : ''}</span>` : `<span class="chip ${a.status === 'занимается' ? 'ok' : a.status === 'приостановил' ? 'warn' : a.status === 'кандидат' ? 'cand' : 'muted'}">${a.status === 'приостановил' ? 'на перерыве' + (a.pauseFrom ? ' с ' + D.ru(a.pauseFrom) : '') : h(a.status)}</span>`}${isGuest(db, a) ? '<span class="chip">гость</span>' : ''}<span class="chip">${h(a.group || 'без группы')}${a.group2 ? ' / ' + h(a.group2) : ''}</span>${c.age != null ? `<span class="chip">${c.age} ${plural(c.age, 'год', 'года', 'лет')}</span>` : ''}${a.otherTeam ? `<span class="chip warn">другая команда${a.teamName ? ': ' + h(a.teamName) : ''}</span>` : ''}${mobile&&personSubBox(a,c,ix) || a.refund || a.status === 'ушёл' || (c.subCalc?.pkg && !c.sub?.visitPlan && packChips(c)) ? '' : chipSub(c)}${chipMed(c.med)}</div>
+    <div class="row" style="gap:12px;margin-top:12px">${beltHTML(c.belt, c.stripes, !mobile)}<span class="small muted">${c.belt ? h(c.belt) + (c.stripes ? ', ' + c.stripes + ' ' + plural(c.stripes, 'страйп', 'страйпа', 'страйпов') : '') + (c.beltSet ? ' с ' + D.ru(c.beltDate) + (c.monthsSince != null ? ' (' + c.monthsSince + ' мес.)' : '') : ' — запись о присвоении не внесена') : 'Пояс не присвоен'}</span></div></div></div>
+    ${debt ? lessonDebtBanner(debt) : ""}${candBoxHTML(a)}${personSubBox(a, c, ix)}${review ? reviewBox(review) : ''}
+    <div class="row no-print person-acts">${a.status === 'ушёл' ? (mobile?`<button class="btn primary" data-act="arch-return" data-id="${id}">Вернуть из архива</button>`:'') : `<button class="btn primary" data-act="sub-new" data-id="${id}">Оплата</button>`}<button class="btn" data-act="msg" data-id="${id}">Написать</button>${mobile?'':`<button class="btn" data-act="attest-report" data-id="${id}">Отчёт об аттестации</button>`}
+      <details class="menu"><summary class="btn" aria-label="Другие действия">⋯ Ещё</summary><div class="menu-pop">${mobile?`<button class="btn" data-act="attest-report" data-id="${id}">Отчёт об аттестации</button>`:""}<button class="btn" data-act="transfer-new" data-id="${id}">Перевести в другую группу</button><button class="btn" data-act="person-edit" data-id="${id}">Изменить данные</button><button class="btn" data-act="task-new" data-aid="${id}">Новая задача</button></div></details></div>
+
+    ${mobile?pContact(a,c):(() => { const html = personContacts(a, c); if (!html || !/class="contact[ "]/.test(html) || /chip bad/.test(html) && !/btn call/.test(html)) return `<div class="contacts">${html}</div>`;   // 23.10.2026: «Родители» свёрнуты
       const who = [cleanPhone(a.motherPhone) ? 'мать' : '', cleanPhone(a.fatherPhone) ? 'отец' : '', cleanPhone(a.phone) ? 'спортсмен' : '', ...contactsOf(a).filter(x=>kin.includes(x.role)&&cleanPhone(x.phone)).map(x=>x.role)].filter(Boolean).join(', ');   // те, у кого есть телефон
       return `<details class="contacts contacts-d"${ui.contactsOpen === a.id ? ' open' : ''} data-contacts data-id="${a.id}"><summary><b>Родители и телефоны</b><span class="small muted">${h(who)}${c.contact ? ' · основной: ' + h(fmtPhone(cleanPhone(c.contact))) : ''}</span>${c.noParentPhone ? '<span class="chip bad">нет телефона родителя</span>' : ''}</summary>${html}</details>`; })()}</div>
   ${profileRoutes(a)}
@@ -9490,9 +9706,9 @@ function vPerson(id) {
     ${(a.transfers || []).length ? `<h3 style="margin-top:14px">Переводы</h3><ul class="list">${[...a.transfers].sort((x, y) => y.date.localeCompare(x.date)).map(t => `<li style="padding:6px 0"><div class="who small">с ${D.ru(t.date)}: ${h(t.from || '—')} → <b style="display:inline">${h(t.to)}</b></div><button class="btn sm ghost no-print" data-act="transfer-del" data-id="${id}" data-tid="${t.id}" aria-label="Удалить перевод">✕</button></li>`).join('')}</ul>` : ''}</div>`}
   ${personSummary(a, c, freezes)}
   <div class="card${alert.visits ? ' sec-alert' : ''}"><div class="row" style="justify-content:space-between"><h2>Посещения <span class="pd-mini pd-rate"></span></h2><button class="btn sm no-print hide-m" data-act="athlete-report" data-id="${id}">Печать за период</button></div><div class="show-m no-print pv" data-id="${h(id)}"><div class="pv-main"></div>
-    <details class="pv-adm"><summary>Аттестация · ${adm.pct == null ? '' : Math.round(adm.pct*100)+'% · '}${adm.status.startsWith('допущен')?'Допущен':adm.status.startsWith('нет:')?'Нет допуска':h(adm.status)}</summary>
-    <div class="small">Допуск к аттестации ${D.ru(S.attest.next)}: <b>${h(adm.status)}</b> <button class="btn sm no-print" data-act="manual-admit" data-id="${id}">Допуск и этапы</button>${adm.pct != null ? ` — ${Math.round(adm.pct * 100)}% посещений` : ''}${adm.adult && !adm.late && !adm.other && !adm.manual ? '<br>С 16 лет посещаемость для допуска не требуется.' : adm.total && !adm.adult ? `<br>${h(admLine(adm))}` : ''}${admT3(adm) ? `<br>${h(admT3(adm))}` : ''}</div>
-    </details><div class="pv-buttons"><button class="btn sm" data-pv="journal">Открыть журнал</button><button class="btn sm" data-act="athlete-report" data-id="${id}">Печать</button></div>
+    <button class="btn sm" data-pjump="Аттестация">Аттестация · ${h(adm.status)} ›</button>
+
+    <div class="pv-buttons"><button class="btn sm" data-pv="journal">Открыть журнал</button><button class="btn sm" data-act="athlete-report" data-id="${id}">Печать</button></div>
     </div><div class="hide-m pv-desktop"><div class="stats" style="margin-bottom:10px"><div class="stat"><b>${cnt('+')}</b><span class="small muted">был, 90 дней</span></div><div class="stat"><b>${cnt('н')}</b><span class="small muted">не был</span></div><div class="stat"><b>${cnt('б')}</b><span class="small muted">болел</span></div></div>
     <div class="small">Допуск к аттестации ${D.ru(S.attest.next)}: <b>${h(adm.status)}</b> <button class="btn sm no-print" data-act="manual-admit" data-id="${id}">Допуск и этапы</button>${adm.pct != null ? ` — ${Math.round(adm.pct * 100)}% посещений` : ''}${adm.adult && !adm.late && !adm.other && !adm.manual ? '<br>С 16 лет посещаемость для допуска не требуется.' : adm.total && !adm.late && !adm.other ? `<br>${h(admLine(adm))}` : ''}${admT3(adm) ? `<br>${h(admT3(adm))}` : ''}</div>
     ${ringsAhead}<div class="small muted" style="margin-top:10px">Последние ${Math.min(24, marks.length) || ''} ${plural(Math.min(24, marks.length), 'отметка', 'отметки', 'отметок')}, новые слева · нажмите — дата и группа</div><div class="row" style="gap:6px 4px;margin-top:4px;flex-wrap:wrap">${marks.slice(0, 24).map(m => { const rg = ringOf(m); return `<button type="button" class="mlast" data-act="mark-info" data-txt="${h(D.ru(m.date) + ', ' + DOW_FULL[D.dow(m.date)] + (m.group ? ' · ' + m.group : '') + ' — ' + (m.mark === 'б' && isBS(ix, id, m.date) ? 'болел, справка внесена (бс)' : MARKS[m.mark] ? MARKS[m.mark].label : m.mark) + (m.trial ? ' (пробное)' : '') + (rg ? ' · ' + rg[1] : ''))}" title="${D.ru(m.date)} ${h(m.group)}${rg ? ' — ' + rg[1] : ''}"><span class="cell-m ${{ '+': 'm-plus', 'н': 'm-n', 'б': 'm-b', 'о': 'm-o', 'с': 'm-s' }[m.mark] || ''}${rg ? ' ' + rg[0] : ''}">${h(m.mark === 'б' && isBS(ix, id, m.date) ? 'бс' : m.mark)}</span><small>${D.short(m.date)}</small></button>`; }).join('') || '<span class="muted">Отметок нет</span>'}</div>${marks.length > 24 ? `<div class="small muted" style="margin-top:6px">Все отметки — «Печать за период» или «Посещения» → «Месяц».</div>` : ''}</div></div>
@@ -9500,11 +9716,11 @@ function vPerson(id) {
   ${mobileSubscriptions(a,subs,subsCtl,SS,perFrom)}<div class="hide-m mc-desktop">${subsCtl}${subs.length ? `<div class="scroll tail-x"><table class="t"><thead><tr><th>Действует с</th><th class="r">Занятий</th><th class="r">Сумма</th><th class="r">Был</th><th class="r">Не был</th><th class="r">Болел</th><th class="r">Остаток</th><th>Окончание</th><th></th></tr></thead><tbody>
   ${shownSubs.map(p => { const r = ix.subCalc.get(p.id); return `<tr class="click" data-act="sub-edit" data-id="${p.id}"><td class="num">${startLabel(p, r)}${p.onlyGroup ? ' <span class="chip">' + h(p.onlyGroup) + '</span>' : ''}</td><td class="r num">${p.count}${+p.bonus > 0 ? ` <span class="chip ok" title="${h(p.bonusNote || 'решение тренера')}">+${p.bonus}</span>` : ''}</td><td class="r num">${amountCell(p)}</td><td class="r num">${r.was}</td><td class="r num">${r.missed}</td><td class="r num">${r.sick}${r.sickCharged ? ' (спис. ' + r.sickCharged + ')' : ''}</td><td class="r num"><b>${r.remaining}</b></td><td class="num">${r.end ? D.ru(r.end) + (r.baseEnd ? `<div class="small muted" title="${h('Срок ' + extNote(r))}">было ${D.short(r.baseEnd)}, +${r.extDates.length}</div>` : '') : (r.endKind === 'nosched' ? '<span class="small muted">нет расписания</span>' : r.endKind === 'pkg' ? '<span class="small muted">пакет, без срока</span>' : '')}</td><td><span class="chip ${r.tone}">${h(r.status)}</span>${notifyBadges(p, r)}</td></tr>`; }).join('')}</tbody></table></div>${subsMore}` : '<div class="empty">Абонементов нет</div>'}</div>
   ${freezes.length ? `<div style="padding:8px 16px 14px"><h3>Заморозки по болезни</h3>${[...new Set(freezes.map(f => f.subId))].map(sid => sid === review?.p.id ? review : periodReview(subs.find(p => p.id === sid))).filter(Boolean).map(reviewBox).join('')}<ul class="list">${freezes.map(f => { const fc = calcFreeze(ix, f); return `<li class="click" data-act="freeze-edit" data-id="${f.id}"><div class="who"><b>${D.ru(f.from)} — ${f.to ? D.ru(f.to) : '…'}</b><span class="small">${h(fc.text)}</span></div><span class="chip ${{ 'прекращена': 'bad', 'ошибка': 'bad', 'предварительно': 'warn', 'оформлена': 'ok' }[freezeState(fc, f)] || 'sick'}">${freezeState(fc, f)}</span></li>`; }).join('')}</ul></div>` : ''}</div>
-  <div class="grid2"><div class="card flat"><div class="row" style="padding:14px 16px 6px"><h2 style="margin:0">Пояса</h2><span class="spacer"></span><button class="btn sm no-print" data-act="award-new" data-id="${id}">Присвоить</button></div>
+  ${mobile?exam:`  <div class="grid2"><div class="card flat"><div class="row" style="padding:14px 16px 6px"><h2 style="margin:0">Пояса</h2><span class="spacer"></span><button class="btn sm no-print" data-act="award-new" data-id="${id}">Присвоить</button></div>
   ${awards.length ? `<ul class="list">${awards.map(w => `<li class="click" data-act="award-edit" data-id="${w.id}">${beltHTML(w.belt, w.stripes)}<div class="who"><b>${h(w.belt)}${w.stripes ? ', ' + w.stripes + ' стр.' : ''}</b><span class="small">${D.ru(w.date)} · ${h(w.by)}</span></div></li>`).join('')}</ul>` : '<div class="empty">Присвоений нет</div>'}</div>
   <div class="card flat"><div style="padding:14px 16px 6px"><h2>Сдача нормативов</h2></div>
-  ${tests.length ? `<ul class="list">${tests.map(t => { const r = calcTest(ix, t); return `<li class="click" data-go="#attest/tests" data-act="set-test-date" data-date="${t.date}"><div class="who"><b>${D.ru(t.date)} — на ${h(t.target)}</b><span class="small">${h(r.track || '')}</span></div><span class="chip ${/^СДАН/.test(r.result) ? 'ok' : r.result === 'НЕ СДАН' || r.bad ? 'bad' : 'muted'}">${h(r.result)}</span></li>`; }).join('')}</ul>` : '<div class="empty">Не сдавал</div>'}</div></div>
-  <div class="grid2">${docsCard}${tournCard}</div>${logCard}`;
+  ${tests.length ? `<ul class="list">${tests.map(t => { const r = calcTest(ix, t); return `<li class="click" data-go="#attest/tests" data-act="set-test-date" data-date="${t.date}"><div class="who"><b>${D.ru(t.date)} — на ${h(t.target)}</b><span class="small">${h(r.track || '')}</span></div><span class="chip ${/^СДАН/.test(r.result) ? 'ok' : r.result === 'НЕ СДАН' || r.bad ? 'bad' : 'muted'}">${h(r.result)}</span></li>`; }).join('')}</ul>` : '<div class="empty">Не сдавал</div>'}</div></div>`}
+  <div class="grid2">${docsCard}${tournCard}</div>${mobile?pLog(myLog):logCard}`;
 }
 
 /* ---------- сводка вверху карточки ---------- */
@@ -9915,7 +10131,7 @@ function openPerson(id, pre = {}, onNew = null, convId = '') {
       if (t.status === 'ушёл' && !t.endedAt && !wasLeft) t.endedAt = ix.today;          // п. 12.3.1: от этой даты — 3 года хранения
       if (t.status !== 'ушёл') t.endedAt = '';
       if (t.status === 'приостановил') t.pauseFrom = fd.pauseFrom || (wasPaused ? t.pauseFrom || '' : ix.today);   // №28: дата перерыва — из поля «На перерыве с» (по умолчанию сегодня)
-      if (rows) { t.pauses = rows; delete t.pauseFrom; if (wasPaused && t.status === 'занимается') setTimeout(() => debtRemind(t.id, ix.today), 300); }
+      if(t.pauseExpect&&t.pauseExpect<=t.pauseFrom)delete t.pauseExpect; if (rows) { t.pauses = rows; delete t.pauseFrom; delete t.pauseExpect; if (wasPaused && t.status === 'занимается') setTimeout(() => debtRemind(t.id, ix.today), 300); }
       if (!id) t.healthConsent = !!fd.healthConsent;
       if (!id) { t.noSub = !!fd.noSub; { const wasPV = !!t.payPerVisit; t.payPerVisit = !!fd.payPerVisit || (t.group === 'Разово' && wasGroup !== 'Разово' && !t.noSub);   // №13-Б: дата, с которой действует «оплата разово»
         const hist = !!id && ((ix.subsByAth.get(id) || []).some(q => (+q.count || 0) > 1) || (ix.marks.get(id) || []).length > 0);
@@ -10784,7 +11000,7 @@ function routePicker(a,p) {
     '<p class="small muted">Выбор только для этого сообщения.</p><button type="button" class="btn sm" data-edit-route>Настроить в карточке</button></details>';
 }
 function profileRoutes(a) {
-  const log=Array.isArray(a.sendLog)?a.sendLog:[];
+  const log=Array.isArray(a.sendLog)?a.sendLog:[]; if(PHONE_MQ.matches)return pRoutes(a,log);
   return '<details class="card no-print routes"><summary><b>Связь и история сообщений</b></summary>'+
     contactsOf(a).map(p=>'<div class="route-row"><b>'+h(p.role)+'</b>'+(p.id===a.mainContact?' · основной контакт':'')+'<div>'+h(p.name||'ФИО не указаны')+'</div>'+
     (p.phone?'<div>'+h(fmtPhone(p.phone))+'</div>':'')+
@@ -11126,7 +11342,7 @@ async function copyIndividualMessage() {
   status.scrollIntoView({block:'nearest',behavior:'instant'});
 }
 
-function openMsg(aid, tplTitle, extra = {}, subId = null, attnK = '', planSaved = false) {
+function openMsg(aid, tplTitle, extra = {}, subId = null, attnK = '', planSaved = false, recipient) {
   msgAttnKey = attnK; msgCtx = { aid, subId };
   const a = ix.ath.get(aid), c = ix.athCalc.get(aid);
   const settings = db.settings.templates;
@@ -11195,7 +11411,7 @@ function openMsg(aid, tplTitle, extra = {}, subId = null, attnK = '', planSaved 
   };
   $('#msg-tpl').onchange = e => { chosenLesson = ''; drawLesson(); $('#msg-text').value = fill(+e.target.value); upd(); recUpd(); }; recUpd(); drawLesson();
   $('#msg-lesson').onchange = e => { chosenLesson = e.target.value; $('#msg-text').value = fill(+$('#msg-tpl').value); upd(); };
-  $('#msg-text').oninput = upd; drawRoute();
+  $('#msg-text').oninput = upd; drawRoute(recipient);
   for (const id of ['#msg-sms', '#msg-max']) { const x = $(id); if (x) {
     x.addEventListener('keydown', e => {
       if (!x.hasAttribute('href') && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); x.click(); }
@@ -14429,7 +14645,7 @@ async function exportData(newDir) {
 }
 /* 24.10.2026: «Поделиться копией» — системное меню телефона (Яндекс Диск, Telegram, почта…). Android отправляет только «простые» типы файлов,
    поэтому там копия уходит как «…json.txt» — внутри тот же JSON, программа её загружает так же */
-const APP_VER = '21.12.2026 (v337)';   // показывается в «Данные» и на экране PIN — чтобы видеть, обновилась ли программа
+const APP_VER = '21.12.2026 (v338)';   // показывается в «Данные» и на экране PIN — чтобы видеть, обновилась ли программа
 function canShareFiles() { try { return !!(navigator.share && navigator.canShare && navigator.canShare({ files: [new File(['{}'], 'x.txt', { type: 'text/plain' })] })); } catch (e) { return false; } }
 async function shareCopy() {
   const json = await exportPayload(), name = copyName(false), android = /Android/i.test(navigator.userAgent);
@@ -15340,7 +15556,7 @@ function editPause(el) {
   const open = i === 'open', before = JSON.stringify(pauseEntries(a));
   modal('Перерыв · ' + shortName(a), '<div class="fgrid">' +
     F('from','На перерыве с',p.from || '', 'date','required') +
-    (open ? '' : F('to','Окончание перерыва',p.to || '', 'date','required')) +
+    (open ? pausePlan(a) : F('to','Окончание перерыва',p.to || '', 'date','required')) +
     '</div><p class="small muted">' + (open ? 'Чтобы завершить перерыв, нажмите «Вернулся» в карточке.' : 'Окончание — дата возвращения или ухода. Этот день в перерыв не входит.') + '</p>',
     {async onSubmit(fd) {
       if (!db.athletes.includes(a) || before !== JSON.stringify(pauseEntries(a))) { notice('Запись изменилась. Откройте её заново.'); return false; }
@@ -15352,12 +15568,12 @@ function editPause(el) {
         const issue = pauseProblem(a,next);
         if (issue) { notice(issue); return false; }
       }
-      const old = a.pauses, start = a.pauseFrom;
-      if (open) a.pauseFrom = fd.from;
+      if(open&&invalidPlan(fd))return false; const previousPlan=a.pauseExpect; const old = a.pauses, start = a.pauseFrom;
+      if(open){a.pauseFrom=fd.from;a.pauseExpect=fd.pauseExpect||''}
       else a.pauses = remove ? old.filter((_,n) => n !== i) : old.map((q,n) => n === i ? {...q,from:fd.from,to:fd.to} : q);
       render.keepScroll = true;
       if (!await persist(remove ? 'Перерыв отменён' : 'Даты перерыва сохранены',null,true)) {
-        if (open) a.pauseFrom = start; else a.pauses = old;
+        if(open){a.pauseFrom=start;a.pauseExpect=previousPlan} else a.pauses = old;
         render.ixKey = null; render(); return false;
       }
     }});
@@ -15372,24 +15588,24 @@ async function undoPause(el) {
   if (!await uiDialog(`${shortName(a)}. Убрать перерыв из истории?\n${pauseLabel(p)}.\n\n${effect} Отметки, оплаты и заморозки сохранятся.`,
     {ok:'Убрать', cancelText:'Оставить', danger:true})) return;
   if (!db.athletes.includes(a) || (current ? a.status !== 'приостановил' || a.pauseFrom !== p.from : a.pauses?.[i] !== p)) return;
-  const old = a.pauses;
-  if (current) { delete a.pauseFrom; a.status = 'занимается'; }
+  const old = a.pauses; const previousPlan=a.pauseExpect;
+  if (current) { delete a.pauseFrom; delete a.pauseExpect; a.status = 'занимается'; }
   else a.pauses = old.filter((_, n) => n !== Number(i));
   render.keepScroll = true;
   if (!await persist('Перерыв отменён', null, true)) {
-    if (current) { a.status = 'приостановил'; a.pauseFrom = p.from; }
+    if (current) { a.status = 'приостановил'; a.pauseFrom = p.from;a.pauseExpect=previousPlan; }
     else a.pauses = old;
     render.ixKey = null; render();
   }
 }
 function openPause(id) {
   const a = db.athletes.find(x => x.id === id); if (!a || a.status !== 'занимается') return;
-  modal('Перерыв: ' + shortName(a), `${owedBox(a.id, 'Запросите оплату — на перерыве долг останется в «Требует внимания» на «Сегодня».')}<div class="fgrid">${F('from', 'На перерыве с', ix.today, 'date', 'required')}</div>
+  modal('Перерыв: ' + shortName(a), `${owedBox(a.id, 'Запросите оплату — на перерыве долг останется в «Требует внимания» на «Сегодня».')}<div class="fgrid">${F('from', 'На перерыве с', ix.today, 'date', 'required')}${pausePlan(a)}</div>
     <p class="small muted">Статус станет «приостановил»: с этой даты человек не показывается в списке группы. Занятия по абонементу во время перерыва списываются, как и раньше (заморозка — только по болезни). Вернулся — кнопка «Вернулся» в «Абонементах».</p>`,
-  { submit: 'На перерыв', async onSubmit(fd) { const pe = pauseFromCheck(a, fd.from); if (pe) { notice(pe); return false; }
+  { submit: 'На перерыв', async onSubmit(fd) { if(invalidPlan(fd))return false; const pe = pauseFromCheck(a, fd.from); if (pe) { notice(pe); return false; }
     const fo = openFreezeOf(a), cl = fo && fo.from < fd.from ? D.add(fd.from, -1) : '';
     if (fo && cl && await ask(`Заморозка с ${D.ru(fo.from)}${fo.note ? ' (' + fo.note + ')' : ''} ещё открыта. Закрыть её ${D.ru(cl)} — днём раньше перерыва?\n\nТогда он не будет одновременно «болеет» и «на перерыве». Занятия болезни останутся в карточке; продлить абонемент за них можно будет при возвращении.`, { ok: 'Закрыть заморозку', cancelText: 'Оставить открытой' })) fo.to = cl;
-    a.status = 'приостановил'; a.pauseFrom = fd.from; render.keepScroll = true; persist(shortName(a) + ': на перерыве с ' + D.ru(fd.from)); } });
+    a.status = 'приостановил'; a.pauseFrom = fd.from; a.pauseExpect=fd.pauseExpect||''; render.keepScroll = true; persist(shortName(a) + ': на перерыве с ' + D.ru(fd.from)); } });
 }
 /* 08.11.2026 (вариант А): одно окно «Уход / отказ»: заявление об отказе (расчёт возврата) или просто перестал ходить */
 function openLeave(id) {
@@ -15405,7 +15621,7 @@ function openLeave(id) {
       if (a.addedAt && fd.date < a.addedAt) { notice('Дата раньше даты «В клубе с» (' + D.ru(a.addedAt) + ')'); return false; }
       const lr = leaveReasonCheck(fd); if (lr) { notice(lr); return false; }
       const rows = await pausesForExit(a, fd.date, true); if (!rows) return false;
-      a.pauses = rows; delete a.pauseFrom;
+      a.pauses = rows; delete a.pauseFrom; delete a.pauseExpect;
       a.status = 'ушёл'; a.endedAt = fd.date; a.leaveReason = fd.leaveReason; a.leaveNote = String(fd.leaveNote || '').trim();
       render.keepScroll = true; persist(shortName(a) + ': ушёл ' + D.ru(fd.date)); } });
   const d = document.getElementById('dlg'), box = d.querySelector('#lv-left'), sb = d.querySelector('button[type=submit]');
@@ -15479,7 +15695,7 @@ function openRefuse(id) {
     if (sum < P.total && !await ask(`Сумма меньше расчётной (${P.total.toLocaleString('ru')} ₽). Удерживать можно только фактические расходы, подтверждённые документами (п. 10.4.1, 10.4.6.1). Продолжить?`)) return false;
     if (sum > P.total && !await ask(`Сумма больше расчётной (${P.total.toLocaleString('ru')} ₽). Вернуть больше по своему решению?`)) return false;
     const rows = await pausesForExit(a, fd.date, true); if (!rows) return false;
-    a.pauses = rows; delete a.pauseFrom;
+    a.pauses = rows; delete a.pauseFrom; delete a.pauseExpect;
     a.status = 'ушёл'; a.endedAt = fd.date; a.leaveReason = fd.leaveReason; a.leaveNote = String(fd.leaveNote || '').trim();
     if (a.refund) { a.refundsPast = [...(a.refundsPast || []), a.refund]; }   // 13.11.2026: прежний отказ (до возвращения из архива) не теряем
     a.refund = { date: fd.date, how: fd.how, howNote: String(fd.howNote || '').trim(), sum, calcSum: P.total, due: D.add(fd.date, 10), lines: P.rows, paidAt: sum > 0 ? '' : fd.date, checkAt: sum > 0 ? '' : fd.date };
@@ -16143,10 +16359,10 @@ const ACT = {
   'pause-edit': el => editPause(el),
   'pause-undo': el => undoPause(el),
   'pause-date': el => { const a = db.athletes.find(x => x.id === el.dataset.id); if (!a) return;   // №28
-    modal('Перерыв: ' + shortName(a), `<div class="fgrid">${F('from', 'На перерыве с', a.pauseFrom || '', 'date', 'required')}</div>
+    modal('Перерыв: ' + shortName(a), `<div class="fgrid">${F('from', 'На перерыве с', a.pauseFrom || '', 'date', 'required')}${pausePlan(a)}</div>
       <p class="small muted">С этой даты человек не показывается в списке группы. Занятия по абонементу во время перерыва списываются, как и раньше.</p>`,
-    { onSubmit(fd) { const pe = pauseFromCheck(a, fd.from); if (pe) { notice(pe); return false; }
-      a.pauseFrom = fd.from; render.keepScroll = true; persist(shortName(a) + ': на перерыве с ' + D.ru(fd.from)); } }); },
+    { onSubmit(fd) { if(invalidPlan(fd))return false; const pe = pauseFromCheck(a, fd.from); if (pe) { notice(pe); return false; }
+      a.pauseFrom = fd.from; a.pauseExpect=fd.pauseExpect||''; render.keepScroll = true; persist(shortName(a) + ': на перерыве с ' + D.ru(fd.from)); } }); },
   'pause-return': el => { const a = db.athletes.find(x => x.id === el.dataset.id); if (!a) return;
     modal('Вернулся: ' + shortName(a), `<div class="fgrid">${F('from', 'На перерыве с', a.pauseFrom || '', 'date', 'required max="' + ix.today + '"')}${F('to', 'Вернулся с', ix.today, 'date', 'required')}</div>
       <p class="small muted">С этой даты человек снова в списке группы и в отметках. Занятия во время перерыва по абонементу списываются, как и раньше («приостановил»).</p>`,
@@ -16158,11 +16374,11 @@ const ACT = {
       if (fd.to < from) { notice('Возвращение раньше начала перерыва. Проверьте даты.'); return false; }
       if (fd.to === from) {
         if (!await ask('Начало и возвращение совпадают (' + D.ru(from) + '). Отменить перерыв и вернуть статус «занимается»?', {ok:'Убрать'})) return false;
-        delete a.pauseFrom; a.status = 'занимается'; render.keepScroll = true;
+        delete a.pauseFrom; delete a.pauseExpect; a.status = 'занимается'; render.keepScroll = true;
         persist('Перерыв отменён'); return;
       }
       const q = sickToExtend(a);
-      a.pauses = [...(a.pauses || []), { from, to: fd.to }]; delete a.pauseFrom; a.status = 'занимается';
+      a.pauses = [...(a.pauses || []), { from, to: fd.to }]; delete a.pauseFrom; delete a.pauseExpect; a.status = 'занимается';
       render.keepScroll = true; persist(shortName(a) + ': вернулся с ' + D.ru(fd.to) + ' — снова в списке группы');
       if (q) setTimeout(() => extendDlg(a, q, fd.to), 250); else payAskAfter(a.id, fd.to, `Вернулся с ${D.ru(fd.to)}.`); } }); },
   'lead-new': () => openLead(null), 'lead-edit': el => openLead(el.dataset.id), 'lead-convert': el => leadToCand(el.dataset.id),
