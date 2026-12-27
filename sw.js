@@ -1,10 +1,10 @@
 // Club D23. Только файлы этой установки. Базу данных worker не открывает.
-const RELEASE = '339';
+const RELEASE = '340';
 const ROOT = self.registration.scope;
 const INDEX = ROOT + 'index.html';
 const MAIN = 'd23-app-v' + RELEASE;
 const COPY = 'd23-reserve-v' + RELEASE;
-const hashes = {"index.html":"bcbf7a7a0083573e313c79796a7c748ef7fb6ff7d69359b476531b7b6d5ae8fd","manifest.webmanifest":"a0ee1a276ee9e8e4e858f5cf862707a6c6116f61ee55d445f2b018682a7d8519","icon-192.png":"7d37a3ff37c0fe8b965e4cc214f2a2c8d60659eff01c369e63cf339673529bff","icon-512.png":"86a868340e4c2d0fad7a5451babc426f75a945e9e7f18a375fe17145cd059a25"};
+const hashes = {"index.html":"57d3b84eaa2843e132ed7cc75501b6163464f25fcf5ed81634baa51203500938","manifest.webmanifest":"a0ee1a276ee9e8e4e858f5cf862707a6c6116f61ee55d445f2b018682a7d8519","icon-192.png":"7d37a3ff37c0fe8b965e4cc214f2a2c8d60659eff01c369e63cf339673529bff","icon-512.png":"86a868340e4c2d0fad7a5451babc426f75a945e9e7f18a375fe17145cd059a25"};
 const assets = Object.keys(hashes).filter(k=>k!=='index.html');
 const sources = new Map();
 function remember(id,source) {
@@ -85,7 +85,7 @@ function recovery(reason,old) {
     '<h1>Club D23</h1><p id="msg">Проверяем, можно ли восстановить программу…</p><p>База не открывалась. Не очищайте данные браузера.</p>'+
     '<button onclick="location.replace(location.pathname)">Повторить</button><button onclick="repair(true)">Восстановить файлы программы</button>'+
     (old?'<a href="?d23-previous=338">Открыть сохранённую v338</a>':'')+
-    '<details><summary>Технические сведения</summary>v339 · '+reason+' · обе копии v339 недоступны</details>'+
+    '<details><summary>Технические сведения</summary>v340 · '+reason+' · обе копии v340 недоступны</details>'+
     '<script>('+recover.toString()+')('+JSON.stringify(ROOT)+','+JSON.stringify(reason)+')</script></html>',
     {headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'}});
 }

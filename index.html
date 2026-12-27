@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="ru"><head><meta charset="utf-8">
-<meta name="d23-release" content="339">
+<meta name="d23-release" content="340">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="theme-color" content="#1C1F23">
 <meta name="color-scheme" content="light dark">
@@ -1862,6 +1862,28 @@ textarea.op-note{resize:vertical;line-height:1.45;min-height:6em}
   .belt-filter + .card table.t td:nth-child(2){overflow-wrap:anywhere}
   .belt-count{display:block;white-space:nowrap;margin-top:4px;color:var(--ink-2)}
 }
+
+
+.gm{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+.gm [hidden]{display:none!important}
+.gm-modes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.gm .btn{white-space:normal;min-height:44px;padding-inline:10px}
+.gm .fgrid{align-items:end;grid-template-columns:repeat(auto-fit,minmax(min(100%,185px),1fr))}
+.gm .f,.gm select,.gm .row,.gm input,.gm textarea{min-width:0;max-width:100%}
+.gm .row{flex-wrap:wrap;gap:8px;overflow-wrap:anywhere}
+.gm input[type=checkbox]{width:20px;height:20px;flex:none}
+.gm .gm-preview{background:var(--sunk);border-radius:var(--r-s);white-space:pre-wrap;overflow-wrap:anywhere;padding:12px;margin:10px 0;user-select:text}
+.gm #gm-list>.btn,.gm-mark{margin-top:12px;width:100%;min-height:44px;justify-content:center;font-weight:600}
+.gm-mark{background:var(--sunk);border-radius:var(--r-s);cursor:pointer}
+.gm .route-row{border-top:1px solid var(--line);padding:14px 0}
+.gm .route-row>.row b{min-width:0;flex:1}
+.gm .route-switch{margin-block:8px}
+.gm .route-switch summary{cursor:pointer;color:var(--accent-btn)}
+.gm .route-info{margin:6px 0}
+.gm #gm-list h3{margin:18px 0 6px}
+.gm #gm-list{overflow-wrap:anywhere}
+@media(max-width:380px){.gm .btn{font-size:.875rem;padding-inline:6px}#dlg:has(.gm) .dlg-f{padding-inline:10px;gap:4px}#dlg:has(.gm) .dlg-f .btn{padding-inline:7px;font-size:.875rem}}
+
 
 </style></head>
 <body><div id="app"></div>
@@ -14199,97 +14221,300 @@ function trialsCard() {                             // «Сегодня»: пр�
 }
 
 /* ---------- СООБЩЕНИЕ ГРУППЕ ---------- */
-function openGroupMsg(group) {
-  const T = db.settings.templates, G = db.settings.groups.map(g => g.name);
-  const st = ui.gmsg = ui.gmsg || { sent: new Set() };
-  st.group = group || st.group || G[0] || ''; st.date = st.date || ix.today;
-  const ti = Math.max(0, T.findIndex(x => x.title === (st.tpl || 'Занятие отменено')));
-  modal('Сообщение группе', `<div class="fgrid"><label class="f"><span>Группа</span><select id="gm-group">${G.map(g => opt(g, st.group)).join('')}</select></label>
-    <label class="f"><span>Шаблон</span><select id="gm-tpl">${T.map((x, i) => opt(i, ti, x.title)).join('')}</select></label>
-    <label class="f"><span>Дата занятия — для {дата_занятия}</span><input type="date" id="gm-date" value="${st.date}"></label>
-    <label class="row small" style="gap:8px;align-self:end"><input type="checkbox" id="gm-paused" ${st.paused ? 'checked' : ''} style="width:20px;height:20px">и «приостановил»</label></div>
-    <div id="gm-move" class="fgrid" style="display:none">
-      <label class="f"><span>Прежнее время занятия</span><input type="time" id="gm-old-time"></label>
-      <label class="f"><span>Новая дата занятия</span><input type="date" id="gm-new-date"></label>
-      <label class="f"><span>Новое время занятия</span><input type="time" id="gm-new-time"></label>
-    </div>
-    <label class="f" style="margin-top:10px"><span>Текст ({имя}, {фи} и другие подстановки заполнятся для каждого)</span><textarea id="gm-text" style="min-height:120px"></textarea></label>
-    <div id="gm-list" style="margin-top:12px"></div>`, { wide: true, watch: '#gm-text,#gm-date,#gm-move input', extraBtn: '<button type="button" class="btn" data-act="gm-copy-all">Скопировать общий текст</button><button type="button" class="btn" data-act="gm-phones">Скопировать номера</button>' });
-  const fillText = () => { const x = T[+$('#gm-tpl').value]; $('#gm-text').value = x ? x.text : ''; };
-  const people = () => db.athletes.filter(a => (a.status === 'занимается' || (st.paused && a.status === 'приостановил')) && inGroupOn(a, st.group, ix.today)).sort((a, b) => fullName(a).localeCompare(fullName(b), 'ru'));
-  const groupFields = () => ({
-    группа: st.group, дата_занятия: D.ru(st.date), прежнее_время: $('#gm-old-time').value,
-    новая_дата: D.ru($('#gm-new-date').value), новое_время: $('#gm-new-time').value
-  });
-  const textFor = a => fillTemplate($('#gm-text').value, ix, a, groupFields());
-  st.commonText = () => {
-    const fields = groupFields();
-    return $('#gm-text').value.replace(/\{(фи|фио|имя)\}\.?\n?/gi, '').replace(/\{([а-яё_]+)\}/gi, (m, k) => fields[k] || m);
-  };
-  const choices=new Map(), receipts=new Map();
-  const route=a=>routeFor(a,choices.get(a.id));
-  const key=a=>JSON.stringify([st.group,st.date,document.querySelector('#gm-tpl').value,a.id]);
-  st.route=route;
-  const draw = () => { if(!document.querySelector('#gm-list'))return;
-    $('#gm-move').style.display = /\{(прежнее_время|новая_дата|новое_время)\}/.test($('#gm-text').value) ? 'grid' : 'none';
-    const P=people(), buckets=new Map();
-    for(const a of P){
-      const p=receipts.get(key(a))?.person||route(a);
-      if(!buckets.has(p.type))buckets.set(p.type,[]);
-      buckets.get(p.type).push({a,p});
+function openGroupMsg(group, date) {
+  const groups = db.settings.groups.map(g => g.name);
+  const templates = db.settings.templates;
+  const first = templates.find(t => t.title === 'Занятие отменено') || templates[0];
+  const saved = () => Array.isArray(db.groupMail) ? db.groupMail : [];
+  const last = saved().at(-1);
+  let mode = last?.mode || 'chat';
+  let name = [group, last?.group, groups[0]].find(g => groups.includes(g)) || '';
+  let draft, dirty = false;
+  const watch = '#gm-dirty,#gm-text,#gm-date,#gm-move input,#gm-paused';
+  modal('Сообщение группе', `
+    <div class="gm"><input type="hidden" id="gm-dirty">
+      <div class="gm-modes">
+        <button type="button" class="btn" data-mode="chat">В общий чат</button>
+        <button type="button" class="btn" data-mode="personal">Каждому лично</button>
+      </div>
+      <div class="fgrid">
+        <label class="f"><span>Группа</span><select id="gm-group">${groups.map(g => opt(g,name)).join('')}</select></label>
+        <label class="f"><span>Шаблон</span><select id="gm-tpl">${templates.map((t,i)=>opt(i,-1,t.title)).join('')}<option value="-1">Свой текст</option></select></label>
+        <label class="f"><span>Дата занятия</span><input type="date" id="gm-date"></label>
+        <label class="row small" id="gm-extra"><input type="checkbox" id="gm-paused"> Включить тех, кто на перерыве</label>
+      </div>
+      <div class="fgrid" id="gm-move">
+        <label class="f"><span>Прежнее время занятия</span><input type="time" id="gm-old-time"></label>
+        <label class="f"><span>Новая дата занятия</span><input type="date" id="gm-new-date"></label>
+        <label class="f"><span>Новое время занятия</span><input type="time" id="gm-new-time"></label>
+      </div>
+      <label class="f"><span>Текст сообщения</span><textarea id="gm-text" rows="4"></textarea></label>
+      <div id="gm-help" class="small muted"></div>
+      <div class="row"><button type="button" class="btn sm" id="gm-new">Новое сообщение</button>
+        <span id="gm-state" class="small muted" role="status"></span></div>
+      <div id="gm-list"></div>
+    </div>`, {wide:true,watch,extraBtn:'<button type="button" class="btn" id="gm-save">Сохранить черновик</button>'});
+  const form = activeForm(), root = $('#gm-list');
+  const fields = {date:'date', oldTime:'old-time', newDate:'new-date', newTime:'new-time', text:'text'};
+  const people = () => db.athletes.filter(a => (a.status === 'занимается' || (draft.paused && a.status === 'приостановил'))
+    && inGroupOn(a,name,ix.today)).sort((a,b) => fullName(a).localeCompare(fullName(b),'ru'));
+  const same = d => d.group === name && d.mode === mode;
+  const receipt = a => a.sendLog?.find(e => e.mailing === draft.id);
+  const confirmed = () => mode === 'chat' ? !!draft.sent : db.athletes.some(receipt);
+  const route = a => routeFor(a,draft.choices[a.id]);
+  function load(fresh = false) {
+    const previous = saved().find(same);
+    draft = !fresh && previous && (!date || previous.date === date) ? structuredClone(previous) :
+      {id:uid('mail'),group:name,mode,date:date || ix.today,title:first?.title || '',text:first?.text || '',
+       paused:false,excluded:[],choices:{}};
+    for (const [key,id] of Object.entries(fields)) $('#gm-'+id).value = draft[key] || '';
+    $('#gm-tpl').value = String(templates.findIndex(t => t.title === draft.title));
+    $('#gm-paused').checked = draft.paused;
+    $('#gm-state').textContent = previous?.id === draft.id ? 'Сохранено' : '';
+    dirty = false;
+    watchForm(form,watch);
+    draw();
+  }
+  async function save(changes = []) {
+    if (dlgBusy || !name) return false;
+    const old = db.groupMail;
+    const logs = changes.map(({a}) => [a,a.sendLog]);
+    dlgBusy = true;
+    form.inert = true;
+    let ok = false;
+    try {
+      db.groupMail = [...saved().filter(d => !same(d)),structuredClone(draft)];
+      for (const {a,entry} of changes) {
+        const list = (a.sendLog || []).filter(e => e.mailing !== draft.id);
+        a.sendLog = entry ? [...list,entry] : list;
+      }
+      render.keepScroll = true;
+      ok = await persist('',null,true);
+      if (ok) {
+        dirty = false;
+        watchForm(form,watch);
+        $('#gm-state').textContent = 'Сохранено';
+      }
+      return ok;
+    } catch {
+      return false;
+    } finally {
+      dlgBusy = false;
+      form.inert = false;
+      if (!ok) {
+        if (old) db.groupMail = old; else delete db.groupMail;
+        for (const [a,log] of logs) {
+          if (log) a.sendLog = log; else delete a.sendLog;
+        }
+        render.ixKey = null;
+        notice('Не удалось сохранить. Повторите попытку.');
+      }
     }
-    const root=$('#gm-list');
-    root.innerHTML='<p class="small">Подтверждено '+P.filter(a=>receipts.has(key(a))).length+' из '+P.length+'. «Текст» только копирует сообщение. После отправки поставьте галочку.</p>';
-    if(!P.length)root.innerHTML+='<p>В группе никого</p>';
-    for(const [type,rows] of buckets) {
-      const heading=document.createElement('h3');
-      heading.textContent=type+' · '+rows.length;
+  }
+  function preview(a) {
+    const data = {группа:name, дата_занятия:D.ru(draft.date), прежнее_время:draft.oldTime,
+      новая_дата:D.ru(draft.newDate || ''), новое_время:draft.newTime};
+    if (!draft.date) data.дата_занятия = '{дата_занятия}';
+    if (a) return fillTemplate(draft.text,ix,a,data);
+    return draft.text.replace(/\{(фи|фио|имя)\}\.?\n?/gi,'').replace(/\{([а-яё_]+)\}/gi,(m,k)=>data[k] || m).trim();
+  }
+  function action(parent,title,fn,primary=false) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'btn' + (primary ? ' primary' : '');
+    button.textContent = title;
+    button.onclick = fn;
+    parent.append(button);
+    return button;
+  }
+  function transfer(parent,text,person) {
+    const box = document.createElement('div');
+    box.className = 'gm-preview';
+    box.textContent = text || 'Введите текст сообщения';
+    const buttons = document.createElement('div');
+    buttons.className = 'row';
+    const feedback = document.createElement('div');
+    feedback.className = 'small';
+    feedback.setAttribute('role','status');
+    parent.append(box,buttons,feedback);
+    action(buttons,'Скопировать текст',async () => {
+      if (!readyMessage(text)) return;
+      try {
+        await navigator.clipboard.writeText(text);
+        feedback.textContent = 'Скопировано. Вставьте текст в чат и отправьте.';
+      } catch {
+        const range = document.createRange();
+        range.selectNodeContents(box);
+        const selection = window.getSelection();
+        selection.removeAllRanges();
+        selection.addRange(range);
+        feedback.textContent = 'Скопируйте выделенный текст вручную.';
+      }
+    },true);
+    const link = (label,url) => {
+      const el = document.createElement('a');
+      el.className = 'btn';
+      el.textContent = label;
+      el.href = url;
+      if (url.startsWith('https:')) { el.target = '_blank'; el.rel = 'noopener noreferrer'; }
+      el.onclick = e => { if (!readyMessage(text)) e.preventDefault(); else extMark(); };
+      buttons.append(el);
+    };
+    const encoded = encodeURIComponent(text);
+    if (mobileUA() && (!person || person.type === 'MAX')) link('MAX','https://max.ru/:share?text='+encoded);
+    if (!person || person.type === 'Telegram') link('Telegram','https://t.me/share/url?url=&text='+encoded);
+    const phone = cleanPhone(person?.phone || '');
+    if (person?.type === 'WhatsApp' && phone) link('WhatsApp','https://wa.me/7'+phone+'?text='+encoded);
+    if (person?.type === 'СМС' && phone) link('СМС','sms:+7'+phone+'?body='+encoded);
+    if (navigator.share) action(buttons,'Поделиться',async () => {
+      if (!readyMessage(text)) return;
+      extMark();
+      try { await navigator.share({text}); }
+      catch (err) { if (err.name !== 'AbortError') feedback.textContent = 'Скопируйте текст и вставьте его в чат.'; }
+    });
+  }
+  async function markChat() {
+    const old = draft.sent;
+    const members = people();
+    if (!old && (!readyMessage(preview()) || !await ask('Вы отправили сообщение в общий чат группы «'+name+'»? В истории '+members.length+' спортсменов появится отметка об общем чате.',{ok:'Подтвердить'}))) return;
+    draft.sent = old ? null : {date:D.ru(ix.today),count:members.length};
+    const changes = old ? db.athletes.filter(receipt).map(a=>({a})) : members.map(a=>({
+      a,entry:{...deliveryRecord({name,role:'Группа',type:'Общий чат'},draft.title || 'Свой текст'),mailing:draft.id}
+    }));
+    if (!await save(changes)) draft.sent = old;
+    draw();
+  }
+  function draw() {
+    const chat = mode === 'chat', locked = confirmed();
+    for (const button of form.querySelectorAll('[data-mode]')) {
+      button.classList.toggle('primary',button.dataset.mode === mode);
+      button.setAttribute('aria-pressed',String(button.dataset.mode === mode));
+    }
+    $('#gm-extra').hidden = chat;
+    $('#gm-help').textContent = locked ? 'Чтобы изменить текст после отправки, начните новое сообщение.' :
+      chat ? 'Имя спортсмена в общий текст не попадёт.' : 'Для каждого спортсмена программа подставит его данные.';
+    $('#gm-move').hidden = !/\{(прежнее_время|новая_дата|новое_время)\}/.test(draft.text);
+    for (const field of form.querySelectorAll('#gm-tpl,#gm-date,#gm-text,#gm-move input')) field.disabled = locked;
+    $('#gm-save').hidden = chat && locked;
+    $('#gm-save').disabled = !name;
+    root.replaceChildren();
+    if (chat) {
+      root.innerHTML = '<b>Предпросмотр для общего чата</b><p class="small muted">Выберите чат в мессенджере и отправьте сообщение. Затем подтвердите отправку здесь.</p>';
+      if (locked) {
+        root.innerHTML += '<div class="gm-preview">'+h(preview())+'</div><b>✓ Отправлено в чат '+h(draft.sent.date)+'</b>';
+        action(root,'Снять отметку',markChat);
+      } else {
+        transfer(root,preview());
+        action(root,'Отправлено в чат',markChat).disabled = !name;
+      }
+      return;
+    }
+    const all = people(), selected = all.filter(a => receipt(a) || !draft.excluded.includes(a.id));
+    const sentCount = selected.filter(receipt).length;
+    root.innerHTML = '<b>Подтверждено '+sentCount+' из '+selected.length+'</b>'+
+      '<p class="small muted">Проверьте получателя и текст. После отправки в мессенджере поставьте галочку.</p>';
+    if (!all.length) { root.innerHTML += '<p>В группе никого</p>'; return; }
+    const tools = document.createElement('div');
+    tools.className = 'row';
+    root.append(tools);
+    action(tools,'Выбрать всех',()=>{ draft.excluded=[]; change(); });
+    action(tools,'Снять выбор',()=>{ draft.excluded=all.filter(a=>!receipt(a)).map(a=>a.id); change(); });
+    action(tools,'Скопировать номера',()=>{
+      const lines = selected.map(a=>{
+        const p=route(a);
+        return shortName(a)+' — '+(cleanPhone(p.phone) ? fmtPhone(p.phone)+' ('+p.role+')' : 'нет телефона');
+      });
+      copyText(lines.join('\n'),'Номера скопированы: '+lines.length);
+    }).disabled = !selected.length;
+    const buckets = new Map();
+    for (const a of all) {
+      const type = receipt(a) ? 'Отправлено' : route(a).type;
+      if (!buckets.has(type)) buckets.set(type,[]);
+      buckets.get(type).push(a);
+    }
+    for (const [type,rows] of buckets) {
+      const heading = document.createElement('h3');
+      heading.textContent = type+' · '+rows.length;
       root.append(heading);
-      for(const {a,p} of rows){
-        const k=key(a),sent=receipts.get(k),ph=cleanPhone(p.phone);
-        const row=document.createElement('div');
-        row.className='route-row';row.dataset.aid=a.id;
-        row.innerHTML='<b>'+h(fullName(a))+'</b><div class="route-info">'+routeView(p)+'</div>'+
-          (sent?'':routePicker(a,p)+'<div class="row"><button type="button" class="btn sm" data-act="gm-one" data-id="'+h(a.id)+'">Текст</button>'+
-          (p.type==='СМС'&&ph?'<a class="btn sm" data-gm-sms="'+h(a.id)+'" href="sms:+7'+ph+'">СМС</a>':'')+'</div>')+
-          '<label class="row small"><input type="checkbox" data-gm-sent="'+h(a.id)+'" '+(sent?'checked':'')+'> Отправлено</label>';
+      for (const a of rows) {
+        const sent = receipt(a), p = route(a);
+        const row = document.createElement('div');
+        row.className = 'route-row';
+        row.dataset.aid = a.id;
         root.append(row);
-        const redraw=(id,type)=>{
-          choices.set(a.id,{id,type});draw();
-          const el=[...root.querySelectorAll('[data-aid]')].find(x=>x.dataset.aid===a.id);
-          if(el){el.querySelector('details').open=true;el.scrollIntoView({block:'nearest'})}
-        };
-        if(!sent)bindPicker(row,a,p,redraw);
-        const sms=row.querySelector('[data-gm-sms]');
-        if(sms)sms.onclick=e=>{
-          const text=textFor(a);
-          if(!readyMessage(text)){e.preventDefault();return}
-          sms.href='sms:+7'+ph+'?body='+encodeURIComponent(text);
-        };
-        const cb=row.querySelector('[data-gm-sent]');
-        cb.onchange=async()=>{
-          if(!sent&&!readyMessage(textFor(a))){cb.checked=false;return}
-          const entry=sent?.entry||deliveryRecord(p,'Группа · '+st.group+' · '+D.ru(st.date)+' · '+(st.tpl||T[+$('#gm-tpl').value]?.title||'Сообщение'));
-          cb.disabled=true;
-          render.keepScroll=true;
-          if(await saveDelivery(a,entry,()=>persist(),!!sent)){
-            if(sent)receipts.delete(k);else receipts.set(k,{entry,person:p});
-          }else notice('Не удалось сохранить отметку.');
-          if(root.isConnected)draw();
+        const included = selected.includes(a);
+        row.innerHTML = '<label class="row"><input type="checkbox" class="gm-include" '+(included?'checked ':'')+(sent?'disabled':'')+'><b>'+h(fullName(a))+'</b></label>';
+        if (included) {
+          const text = preview(a);
+          if (sent) row.innerHTML += '<div>'+h(sent.name)+' · '+h(sent.type)+' · '+h(sent.date)+' '+h(sent.time)+'</div>';
+          else {
+            row.innerHTML += '<div class="route-info">'+routeView(p)+'</div>'+routePicker(a,p);
+            bindPicker(row,a,p,(id,type)=>{
+              draft.choices[a.id]={id,type};
+              change();
+              const target = [...root.querySelectorAll('[data-aid]')].find(x=>x.dataset.aid===a.id);
+              target.querySelector('details').open=true;
+              target.scrollIntoView({block:'nearest'});
+            });
+            transfer(row,text,p);
+          }
+          const label = document.createElement('label');
+          label.className = 'row gm-mark';
+          label.innerHTML = '<input type="checkbox" '+(sent?'checked':'')+'> Отправлено';
+          row.append(label);
+          label.firstChild.onchange = async () => {
+            label.firstChild.checked = !!sent;
+            if (!sent && !readyMessage(text)) return;
+            const entry = sent ? null : {...deliveryRecord(p,'Группа · '+name+' · '+D.ru(draft.date)+' · '+(draft.title || 'Свой текст')),mailing:draft.id};
+            if (await save([{a,entry}])) draw();
+          };
+        }
+        row.querySelector('.gm-include').onchange = e => {
+          draft.excluded = draft.excluded.filter(id=>id!==a.id);
+          if (!e.target.checked) draft.excluded.push(a.id);
+          change();
         };
       }
     }
+  }
+  function change() {
+    dirty = true;
+    $('#gm-dirty').value = uid('change');
+    $('#gm-state').textContent = 'Есть изменения';
+    draw();
+  }
+  async function switchTo(nextGroup,nextMode) {
+    $('#gm-group').value=name;
+    if (nextGroup === name && nextMode === mode) return;
+    if (dirty && !await save()) return;
+    name=nextGroup;
+    mode=nextMode;
+    $('#gm-group').value=name;
+    load();
+  }
+  for (const button of form.querySelectorAll('[data-mode]')) button.onclick = () => switchTo(name,button.dataset.mode);
+  $('#gm-group').onchange = e => switchTo(e.target.value,mode);
+  $('#gm-save').onclick = () => save();
+  $('#gm-new').onclick = async () => {
+    if (!await ask('Начать новое сообщение для группы «'+name+'»? Прежние отметки останутся в истории спортсменов.',{ok:'Начать'})) return;
+    load(true);
+    if (!await save()) load();
   };
-
-  $('#gm-move').oninput = draw;
-  st.textFor = textFor; st.people = people; st.draw = draw;
-  fillText(); draw();
-  $('#gm-group').onchange = e => { st.group = e.target.value; draw(); };
-  $('#gm-tpl').onchange = e => { st.tpl = T[+e.target.value] ? T[+e.target.value].title : ''; fillText(); draw(); };
-  $('#gm-date').onchange = e => { st.date = e.target.value || ix.today; draw(); };
-  $('#gm-paused').onchange = e => { st.paused = e.target.checked; draw(); };
-  $('#gm-text').oninput = () => { clearTimeout(st.tm); st.tm = setTimeout(draw, 300); };
+  $('#gm-tpl').onchange = e => {
+    const t = templates[+e.target.value];
+    draft.title = t?.title || '';
+    $('#gm-text').value = draft.text = t?.text || '';
+    change();
+  };
+  $('#gm-paused').onchange = e => { draft.paused=e.target.checked; change(); };
+  for (const [key,id] of Object.entries(fields)) $('#gm-'+id).oninput = e => {
+    draft[key]=e.target.value;
+    change();
+  };
+  load();
 }
+
+
 function copyText(text, msg) { (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(() => toast(msg || 'Скопировано')).catch(() => { const x = document.createElement('textarea'); x.value = text; document.body.appendChild(x); x.select(); document.execCommand('copy'); x.remove(); toast(msg || 'Скопировано'); }); }
 
 /* ---------- ИТОГИ ГОДА ---------- */
@@ -14646,7 +14871,7 @@ async function exportData(newDir) {
 }
 /* 24.10.2026: «Поделиться копией» — системное меню телефона (Яндекс Диск, Telegram, почта…). Android отправляет только «простые» типы файлов,
    поэтому там копия уходит как «…json.txt» — внутри тот же JSON, программа её загружает так же */
-const APP_VER = '27.12.2026 (v339)';   // показывается в «Данные» и на экране PIN — чтобы видеть, обновилась ли программа
+const APP_VER = '27.12.2026 (v340)';   // показывается в «Данные» и на экране PIN — чтобы видеть, обновилась ли программа
 function canShareFiles() { try { return !!(navigator.share && navigator.canShare && navigator.canShare({ files: [new File(['{}'], 'x.txt', { type: 'text/plain' })] })); } catch (e) { return false; } }
 async function shareCopy() {
   const json = await exportPayload(), name = copyName(false), android = /Android/i.test(navigator.userAgent);
@@ -16320,7 +16545,7 @@ function renameGroup(oldN, newN) {
   ((db.settings.fin || {}).coaches || []).forEach(c => { c.groups = (c.groups || []).map(g => g === oldN ? newN : g); });
   (db.ops || []).forEach(o => { if (o.group === oldN) o.group = newN; });
   (db.leads || []).forEach(L => { if (L.group === oldN) L.group = newN; });
-  if (ui.journal.mgroup === oldN) ui.journal.mgroup = newN; if (ui.attest.group === oldN) ui.attest.group = newN; if (ui.gmsg && ui.gmsg.group === oldN) ui.gmsg.group = newN;
+  if (ui.journal.mgroup === oldN) ui.journal.mgroup = newN; if (ui.attest.group === oldN) ui.attest.group = newN; for (const mail of db.groupMail || []) if (mail.group === oldN) mail.group = newN;
   db.athletes.forEach(a => (a.transfers || []).forEach(t => { if (t.from === oldN) t.from = newN; if (t.to === oldN) t.to = newN; }));
 }
 const ACT = {
@@ -16390,10 +16615,7 @@ const ACT = {
   'leads-anon': async () => { const L = oldLeads(); if (!L.length || !await ask(`Удалить имена и телефоны в ${L.length} ${plural(L.length, 'заявке', 'заявках', 'заявках')}? В статистике они останутся (дата, источник, этап).`)) return;
     for (const x of L) { for (const k of ['name', 'contactName', 'phone', 'note', 'lostReason']) delete x[k]; x.anon = true; }
     render.keepScroll = true; persist('Заявки обезличены'); },
-  'gmsg': el => { if (el.dataset.date) { ui.gmsg = ui.gmsg || { sent: new Set() }; ui.gmsg.date = el.dataset.date; } openGroupMsg(el.dataset.group); },
-  'gm-one': el => { const st = ui.gmsg, a = ix.ath.get(el.dataset.id); if (!st || !a || !readyMessage(st.textFor(a))) return; copyText(st.textFor(a), 'Текст для ' + shortName(a) + ' скопирован'); },
-  'gm-copy-all': () => { const st = ui.gmsg; if (!st) return; const text = st.commonText(); if (readyMessage(text)) copyText(text, 'Общий текст скопирован'); },
-  'gm-phones': () => { const st = ui.gmsg; if (!st) return; const L = st.people().map(a => { const person=st.route(a), c = {contact:person.phone,contactWho:person.role}; return shortName(a) + ' — ' + (cleanPhone(c.contact) ? fmtPhone(c.contact) + ' (' + c.contactWho + ')' : 'нет телефона'); }); copyText(L.join('\n'), 'Номера скопированы: ' + L.length); },
+  'gmsg': el => openGroupMsg(el.dataset.group,el.dataset.date),
   'metrics-print': () => openPrint('Показатели клуба', metricsDoc(), 'h3{margin:12pt 0 3pt}td,th{font-size:8.5pt;padding:2px 4px}'),
   'metrics-word': () => { downloadBlob('D23_показатели_' + ix.today + '.docx', docxBlob(htmlDocx(metricsDoc()))); toast('Показатели сохранены в Word (.docx)'); },
   'metrics-xlsx': () => { downloadBlob('D23_показатели_' + ix.today + '.xlsx', xlsxBlob(htmlDocx(metricsDoc()), 'Показатели')); toast('Показатели сохранены в Excel (.xlsx)'); },
@@ -18536,7 +18758,7 @@ function d23WorkerInfo(worker=navigator.serviceWorker?.controller, command='d23-
     }
     if(data.source==='direct'){
       const sum=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(code.textContent));
-      if(Array.from(new Uint8Array(sum),n=>n.toString(16).padStart(2,'0')).join('')!=='5c6a1d2896ee9f7ab5c2f6310066a084ca86085c79340cad05f8051e0ccdc53f')return reopen();
+      if(Array.from(new Uint8Array(sum),n=>n.toString(16).padStart(2,'0')).join('')!=='acd5ff2a5092b6f17fe662fba6d344718c6aabf5ce187bad0951fc1e66356de1')return reopen();
       if(service.controller!==worker||id!==sequence)return;
     }
     launch();
