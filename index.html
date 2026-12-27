@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="ru"><head><meta charset="utf-8">
-<meta name="d23-release" content="340">
+<meta name="d23-release" content="341">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="theme-color" content="#1C1F23">
 <meta name="color-scheme" content="light dark">
@@ -1883,6 +1883,28 @@ textarea.op-note{resize:vertical;line-height:1.45;min-height:6em}
 .gm #gm-list h3{margin:18px 0 6px}
 .gm #gm-list{overflow-wrap:anywhere}
 @media(max-width:380px){.gm .btn{font-size:.875rem;padding-inline:6px}#dlg:has(.gm) .dlg-f{padding-inline:10px;gap:4px}#dlg:has(.gm) .dlg-f .btn{padding-inline:7px;font-size:.875rem}}
+
+
+
+#dlg-form.gm-reading .gm > :not(#gm-list),#dlg-form.gm-reading .dlg-f,.gm-dock[hidden]{display:none}
+#dlg-form.gm-reading .dlg-b{min-height:0;overscroll-behavior:contain}
+#dlg-form.gm-reading .dlg-h h2{font-size:1rem}
+.gm-dock{flex:none;display:grid;gap:6px;padding:10px 16px calc(10px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--line-strong);background:var(--surface);box-shadow:0 -5px 16px #0001;overflow-wrap:anywhere}
+.gm-dock .row,.gm-step{display:flex;gap:6px;flex-wrap:wrap}
+.gm-dock .btn{flex:1;min-height:44px;min-width:0;padding:6px;font-size:.9rem;white-space:normal;line-height:1.2}
+.gm-dock .small:empty,.gm-feedback:empty{display:none}
+.gm-step .primary{flex-basis:100%}
+.gm-identity{font-size:.9rem;text-align:center}
+.gm-progress{font-size:.9rem;font-weight:600}
+.gm-progress progress{display:block;width:100%;height:10px;accent-color:var(--accent-btn);margin-top:6px}
+.gm-feedback:not(:empty){padding:8px 10px;margin-bottom:10px;border-radius:var(--r-s);background:var(--chip-ok-bg);color:var(--chip-ok-ink);font-size:.875rem}
+.gm-tools{margin-block:12px}
+.gm-summary{display:grid;grid-template-columns:1fr auto;gap:10px;padding:14px;background:var(--sunk);border-radius:var(--r-s)}
+.gm-item{display:flex;gap:12px;align-items:center;border-top:1px solid var(--line)}
+.gm-person{flex:1;min-width:0;text-align:left;color:var(--ink);display:grid;gap:3px;background:transparent;overflow-wrap:anywhere;border:0;padding:10px 0;cursor:pointer}
+.gm-person span{color:var(--ink-2)}
+@media(min-width:620px){.gm-step .primary{flex-basis:35%}}
+@media(max-height:520px){.gm-dock{padding:4px 8px;gap:3px}.gm-step .primary{flex-basis:30%}.gm-dock .btn{font-size:.8rem;min-height:36px}#dlg-form.gm-reading .dlg-h{padding-block:0;min-height:40px}}
 
 
 </style></head>
@@ -14255,6 +14277,10 @@ function openGroupMsg(group, date) {
       <div id="gm-list"></div>
     </div>`, {wide:true,watch,extraBtn:'<button type="button" class="btn" id="gm-save">Сохранить черновик</button>'});
   const form = activeForm(), root = $('#gm-list');
+  let page = 'compose';
+  const dock = document.createElement('div');
+  dock.className = 'gm-dock';
+  form.append(dock);
   const fields = {date:'date', oldTime:'old-time', newDate:'new-date', newTime:'new-time', text:'text'};
   const people = () => db.athletes.filter(a => (a.status === 'занимается' || (draft.paused && a.status === 'приостановил'))
     && inGroupOn(a,name,ix.today)).sort((a,b) => fullName(a).localeCompare(fullName(b),'ru'));
@@ -14267,6 +14293,8 @@ function openGroupMsg(group, date) {
     draft = !fresh && previous && (!date || previous.date === date) ? structuredClone(previous) :
       {id:uid('mail'),group:name,mode,date:date || ix.today,title:first?.title || '',text:first?.text || '',
        paused:false,excluded:[],choices:{}};
+    draft.skipped ||= [];
+    page = mode === 'personal' && (draft.started || confirmed()) ? 'reader' : 'compose';
     for (const [key,id] of Object.entries(fields)) $('#gm-'+id).value = draft[key] || '';
     $('#gm-tpl').value = String(templates.findIndex(t => t.title === draft.title));
     $('#gm-paused').checked = draft.paused;
@@ -14274,6 +14302,7 @@ function openGroupMsg(group, date) {
     dirty = false;
     watchForm(form,watch);
     draw();
+    form.querySelector('.dlg-b').scrollTop = 0;
   }
   async function save(changes = []) {
     if (dlgBusy || !name) return false;
@@ -14327,7 +14356,7 @@ function openGroupMsg(group, date) {
     parent.append(button);
     return button;
   }
-  function transfer(parent,text,person) {
+  function transfer(parent,text,person,controls=parent) {
     const box = document.createElement('div');
     box.className = 'gm-preview';
     box.textContent = text || 'Введите текст сообщения';
@@ -14336,8 +14365,9 @@ function openGroupMsg(group, date) {
     const feedback = document.createElement('div');
     feedback.className = 'small';
     feedback.setAttribute('role','status');
-    parent.append(box,buttons,feedback);
-    action(buttons,'Скопировать текст',async () => {
+    parent.append(box);
+    controls.append(buttons,feedback);
+    action(buttons,person?'Скопировать':'Скопировать текст',async () => {
       if (!readyMessage(text)) return;
       try {
         await navigator.clipboard.writeText(text);
@@ -14366,7 +14396,7 @@ function openGroupMsg(group, date) {
     const phone = cleanPhone(person?.phone || '');
     if (person?.type === 'WhatsApp' && phone) link('WhatsApp','https://wa.me/7'+phone+'?text='+encoded);
     if (person?.type === 'СМС' && phone) link('СМС','sms:+7'+phone+'?body='+encoded);
-    if (navigator.share) action(buttons,'Поделиться',async () => {
+    if (navigator.share && (!person || buttons.children.length === 1)) action(buttons,'Поделиться',async () => {
       if (!readyMessage(text)) return;
       extMark();
       try { await navigator.share({text}); }
@@ -14385,6 +14415,11 @@ function openGroupMsg(group, date) {
     draw();
   }
   function draw() {
+    dock.hidden = true;
+    dock.replaceChildren();
+    form.classList.toggle('gm-reading',page !== 'compose');
+    form.querySelector('.dlg-h h2').textContent = page === 'compose' ? 'Сообщение группе' :
+      (page === 'reader' ? 'Каждому лично · ' : 'Получатели · ')+name;
     const chat = mode === 'chat', locked = confirmed();
     for (const button of form.querySelectorAll('[data-mode]')) {
       button.classList.toggle('primary',button.dataset.mode === mode);
@@ -14409,16 +14444,140 @@ function openGroupMsg(group, date) {
       }
       return;
     }
-    const all = people(), selected = all.filter(a => receipt(a) || !draft.excluded.includes(a.id));
-    const sentCount = selected.filter(receipt).length;
-    root.innerHTML = '<b>Подтверждено '+sentCount+' из '+selected.length+'</b>'+
-      '<p class="small muted">Проверьте получателя и текст. После отправки в мессенджере поставьте галочку.</p>';
-    if (!all.length) { root.innerHTML += '<p>В группе никого</p>'; return; }
+    drawPersonal();
+  }
+
+  // Очередь строится из текущего состава. Источник подтверждений — история спортсмена.
+  function audience() {
+    const all = people();
+    const selected = all.filter(a => receipt(a) || !draft.excluded.includes(a.id));
+    const pending = selected.filter(a => !receipt(a));
+    const missing = pending.filter(a => !hasContact(route(a)));
+    const reachable = pending.filter(a => !missing.includes(a));
+    const skipped = reachable.filter(a => draft.skipped.includes(a.id));
+    const queue = reachable.filter(a => !draft.skipped.includes(a.id));
+    return {all,selected,pending,missing,skipped,queue};
+  }
+  function hasContact(p) {
+    return !!(cleanPhone(p.phone) || (p.type !== 'СМС' && p.handle?.trim()));
+  }
+  function currentPerson({pending,queue}) {
+    return pending.find(a => a.id === draft.current) || queue[0];
+  }
+  function showPage(next) {
+    page = next;
+    draw();
+    form.querySelector('.dlg-b').scrollTop = 0;
+  }
+  async function commitStep(patch,changes=[],nextPage='reader') {
+    if (dlgBusy) return false;
+    const before = draft;
+    draft = {...draft,...patch};
+    if (!await save(changes)) {
+      draft = before;
+      return false;
+    }
+    const top = form.querySelector('.dlg-b').scrollTop;
+    showPage(nextPage);
+    if (nextPage === 'list') form.querySelector('.dlg-b').scrollTop = top;
+    return true;
+  }
+  async function visit(a) {
+    if (!readyMessage(preview(a))) return;
+    await commitStep({started:true,current:a.id});
+  }
+  async function advance(a,send) {
+    if (dlgBusy || receipt(a) || draft.current !== a.id) return;
+    if (send && !readyMessage(preview(a))) return;
+    const {selected,queue} = audience();
+    const index = selected.indexOf(a);
+    const after = selected.slice(index+1).concat(selected.slice(0,index));
+    const next = after.find(person => queue.includes(person));
+    const skipped = draft.skipped.filter(id => id !== a.id);
+    const changes = [];
+    if (send) {
+      const entry = deliveryRecord(route(a),'Группа · '+name+' · '+D.ru(draft.date)+' · '+(draft.title || 'Свой текст'));
+      changes.push({a,entry:{...entry,mailing:draft.id}});
+    } else skipped.push(a.id);
+    if (!await commitStep({current:next?.id || '',skipped},changes)) return;
+    const feedback = root.querySelector('.gm-feedback');
+    if (!feedback) return;
+    feedback.textContent = fullName(a)+(send ? ' — отправлено' : ' — пропущено')+
+      (next ? '. Далее — '+fullName(next) : '');
+    setTimeout(()=>feedback.remove(),3800);
+  }
+  function progress({selected,pending}) {
+    const done = selected.length - pending.length;
+    return `<div class="gm-progress">Отправлено ${done} из ${selected.length} · Осталось ${pending.length}
+      <progress aria-label="Отправлено" value="${done}" max="${selected.length || 1}"></progress></div>`;
+  }
+  function drawPersonal() {
+    const state = audience();
+    const {all,selected,pending,missing,skipped,queue} = state;
+    const active = currentPerson(state);
+    if (page === 'reader') {
+      root.innerHTML = '<div class="gm-feedback" role="status"></div>'+progress(state);
+      if (!active) {
+        root.insertAdjacentHTML('beforeend',`<h3>${pending.length ? 'Остались неотправленные сообщения' : 'Рассылка завершена'}</h3>
+          <div class="gm-summary">Всего получателей <b>${selected.length}</b>
+          Отправлено <b>${selected.length-pending.length}</b>
+          Пропущено <b>${skipped.length}</b>
+          Нет контактных данных <b>${missing.length}</b>
+          Осталось отправить <b>${pending.length}</b></div>`);
+        if (skipped.length) action(root,'Вернуться к пропущенным',()=>commitStep({skipped:[],current:skipped[0].id}),true);
+        if (missing.length) action(root,'Проверить контакты',()=>visit(missing[0]));
+        action(root,'Весь список',()=>showPage('list'));
+        action(root,'К настройкам сообщения',()=>showPage('compose'));
+        return;
+      }
+      draft.current = active.id;
+      const p = route(active);
+      root.insertAdjacentHTML('beforeend','<h3>'+h(fullName(active))+'</h3><div class="route-info">'+
+        routeView(p)+'</div>'+routePicker(active,p));
+      bindPicker(root,active,p,async (id,type)=>{
+        const choices = {...draft.choices,[active.id]:{id,type}};
+        if (await commitStep({choices})) root.querySelector('details').open=true;
+      });
+      if (!hasContact(p)) root.insertAdjacentHTML('beforeend','<p class="small">Укажите контакт в карточке или выберите другого получателя.</p>');
+      dock.hidden = false;
+      dock.innerHTML = '<div class="gm-identity"><b>'+h(fullName(active))+'</b> · '+h(p.role)+' · '+h(p.type)+'</div>';
+      transfer(root,preview(active),p,dock);
+      const buttons = document.createElement('div');
+      buttons.className = 'gm-step';
+      dock.append(buttons);
+      action(buttons,'Отправлено →',()=>advance(active,true),true);
+      action(buttons,'Пропустить',()=>advance(active,false));
+      action(buttons,'Весь список',()=>showPage('list'));
+      return;
+    }
+    if (page === 'list') {
+      root.innerHTML = progress(state);
+      action(root,'Назад к рассылке',()=>showPage('reader'),true);
+      action(root,'К настройкам',()=>showPage('compose'));
+    } else {
+      root.innerHTML = '<b>Получатели · '+selected.length+'</b>';
+      if (selected.length) {
+        const start = action(root,draft.started?'Продолжить рассылку':'Начать рассылку',async ()=>{
+          if (active) await visit(active);
+          else await commitStep({started:true,current:''});
+        },true);
+        start.id = 'gm-start';
+      }
+    }
+    if (!all.length) {
+      root.insertAdjacentHTML('beforeend','<p>В группе никого</p>');
+      return;
+    }
     const tools = document.createElement('div');
-    tools.className = 'row';
+    tools.className = 'row gm-tools';
     root.append(tools);
-    action(tools,'Выбрать всех',()=>{ draft.excluded=[]; change(); });
-    action(tools,'Снять выбор',()=>{ draft.excluded=all.filter(a=>!receipt(a)).map(a=>a.id); change(); });
+    const choose = async excluded => {
+      const current = excluded.includes(draft.current) ? '' : draft.current;
+      if (page === 'list') await commitStep({excluded,current},[],'list');
+      else { draft.excluded = excluded; draft.current = current; change(); }
+    };
+    action(tools,'Выбрать всех',()=>choose([]));
+    action(tools,'Снять выбор',()=>choose(all.filter(a=>!receipt(a)).map(a=>a.id)));
     action(tools,'Скопировать номера',()=>{
       const lines = selected.map(a=>{
         const p=route(a);
@@ -14428,55 +14587,45 @@ function openGroupMsg(group, date) {
     }).disabled = !selected.length;
     const buckets = new Map();
     for (const a of all) {
-      const type = receipt(a) ? 'Отправлено' : route(a).type;
+      const type = receipt(a)?.type || route(a).type;
       if (!buckets.has(type)) buckets.set(type,[]);
       buckets.get(type).push(a);
     }
     for (const [type,rows] of buckets) {
-      const heading = document.createElement('h3');
-      heading.textContent = type+' · '+rows.length;
-      root.append(heading);
+      root.insertAdjacentHTML('beforeend','<h3>'+h(type)+' · '+rows.length+'</h3>');
       for (const a of rows) {
-        const sent = receipt(a), p = route(a);
+        const sent = receipt(a), included = selected.includes(a);
         const row = document.createElement('div');
-        row.className = 'route-row';
+        row.className = 'gm-item';
         row.dataset.aid = a.id;
         root.append(row);
-        const included = selected.includes(a);
-        row.innerHTML = '<label class="row"><input type="checkbox" class="gm-include" '+(included?'checked ':'')+(sent?'disabled':'')+'><b>'+h(fullName(a))+'</b></label>';
-        if (included) {
-          const text = preview(a);
-          if (sent) row.innerHTML += '<div>'+h(sent.name)+' · '+h(sent.type)+' · '+h(sent.date)+' '+h(sent.time)+'</div>';
-          else {
-            row.innerHTML += '<div class="route-info">'+routeView(p)+'</div>'+routePicker(a,p);
-            bindPicker(row,a,p,(id,type)=>{
-              draft.choices[a.id]={id,type};
-              change();
-              const target = [...root.querySelectorAll('[data-aid]')].find(x=>x.dataset.aid===a.id);
-              target.querySelector('details').open=true;
-              target.scrollIntoView({block:'nearest'});
-            });
-            transfer(row,text,p);
-          }
-          const label = document.createElement('label');
-          label.className = 'row gm-mark';
-          label.innerHTML = '<input type="checkbox" '+(sent?'checked':'')+'> Отправлено';
-          row.append(label);
-          label.firstChild.onchange = async () => {
-            label.firstChild.checked = !!sent;
-            if (!sent && !readyMessage(text)) return;
-            const entry = sent ? null : {...deliveryRecord(p,'Группа · '+name+' · '+D.ru(draft.date)+' · '+(draft.title || 'Свой текст')),mailing:draft.id};
-            if (await save([{a,entry}])) draw();
-          };
-        }
-        row.querySelector('.gm-include').onchange = e => {
-          draft.excluded = draft.excluded.filter(id=>id!==a.id);
-          if (!e.target.checked) draft.excluded.push(a.id);
-          change();
+        const status = sent ? '✓ Отправлено · '+sent.date+' '+sent.time :
+          !included ? 'Не выбран' : missing.includes(a) ? 'Нет контакта' :
+          skipped.includes(a) ? 'Пропущено' : active === a ? 'Текущий получатель' : 'Ожидает';
+        const check = document.createElement('input');
+        check.type='checkbox';
+        check.className='gm-include';
+        check.checked=included;
+        check.disabled=!!sent;
+        check.setAttribute('aria-label','Выбрать · '+fullName(a));
+        check.onchange=()=>{
+          check.checked=included;
+          choose(included ? [...draft.excluded,a.id] : draft.excluded.filter(id=>id!==a.id));
         };
+        row.append(check);
+        const open = action(row,'',async ()=>{
+          if (sent) {
+            if (await ask('Снять отметку об отправке для '+fullName(a)+'?',{ok:'Снять отметку'}))
+              await commitStep({current:a.id,started:true},[{a}]);
+          } else if (included) await visit(a);
+          else check.click();
+        });
+        open.className='gm-person';
+        open.innerHTML='<b>'+h(fullName(a))+'</b><span class="small">'+h(status)+(sent?' · Снять отметку':'')+'</span>';
       }
     }
   }
+
   function change() {
     dirty = true;
     $('#gm-dirty').value = uid('change');
@@ -14871,7 +15020,7 @@ async function exportData(newDir) {
 }
 /* 24.10.2026: «Поделиться копией» — системное меню телефона (Яндекс Диск, Telegram, почта…). Android отправляет только «простые» типы файлов,
    поэтому там копия уходит как «…json.txt» — внутри тот же JSON, программа её загружает так же */
-const APP_VER = '27.12.2026 (v340)';   // показывается в «Данные» и на экране PIN — чтобы видеть, обновилась ли программа
+const APP_VER = '27.12.2026 (v341)';   // показывается в «Данные» и на экране PIN — чтобы видеть, обновилась ли программа
 function canShareFiles() { try { return !!(navigator.share && navigator.canShare && navigator.canShare({ files: [new File(['{}'], 'x.txt', { type: 'text/plain' })] })); } catch (e) { return false; } }
 async function shareCopy() {
   const json = await exportPayload(), name = copyName(false), android = /Android/i.test(navigator.userAgent);
@@ -18758,7 +18907,7 @@ function d23WorkerInfo(worker=navigator.serviceWorker?.controller, command='d23-
     }
     if(data.source==='direct'){
       const sum=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(code.textContent));
-      if(Array.from(new Uint8Array(sum),n=>n.toString(16).padStart(2,'0')).join('')!=='acd5ff2a5092b6f17fe662fba6d344718c6aabf5ce187bad0951fc1e66356de1')return reopen();
+      if(Array.from(new Uint8Array(sum),n=>n.toString(16).padStart(2,'0')).join('')!=='3a98560cb6bacf002ff9d140a5b5c14ec18717680cee71aff0f7e6aa64f92a3e')return reopen();
       if(service.controller!==worker||id!==sequence)return;
     }
     launch();
