@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="ru"><head><meta charset="utf-8">
-<meta name="d23-release" content="341">
+<meta name="d23-release" content="342">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="theme-color" content="#1C1F23">
 <meta name="color-scheme" content="light dark">
@@ -8127,13 +8127,76 @@ function remBig(c) {                              // крупный остато
   return c.subCalc.remaining >= 1 ? c.subCalc.remaining : null;
 }
 const MARK_SHORT = { '+': 'был', 'н': 'не был', 'б': 'болел', 'о': 'отменено', 'с': 'соревн.' };
+// Проверяем реальное распределение платежа при добавлении «+», в том числе задним числом.
+function onePaymentGap(index, s, a) {
+  if (!a || a.noSub || a.status === 'кандидат' || !perVisitOn(a,s.date) || s.cancelCharge) return;
+  const p = index.subsByAth.get(a.id)?.find(p => +p.count === 1 && subTotal(p) === 1 &&
+    !p.pending && +p.amount > 0 && p.payDate && p.payDate < s.date && !p.start &&
+    !p.visitSession && !p.visitPlan && index.subCalc.get(p.id)?.plusList?.some(m => m.sid === s.id && m.n === 1));
+  if (!p || p.oneAdvance === JSON.stringify([p.payDate,s.id,s.date]) ||
+      index.marks.get(a.id)?.some(m => m.date === p.payDate && m.mark === '+')) return;
+  const previous = index.sessionsSorted.filter(x => x.date === p.payDate && !x.cancelCharge &&
+    (!p.onlyGroup || p.onlyGroup === x.group) && inGroupOn(a,x.group,x.date) && !x.marks[a.id] &&
+    (x.finished || Object.values(x.marks).includes('+')) && !Object.values(x.marks).includes('о'));
+  if (previous.length) return {p,previous};
+}
+function onePaymentChip(s,a) {
+  const gap = s.marks[a.id] === '+' && onePaymentGap(ix,s,a);
+  return gap ? '<button type="button" class="btn sm" style="color:var(--warn);white-space:normal" data-act="check-one" data-aid="'+h(a.id)+'" data-sid="'+h(s.id)+'">Проверить оплату от '+D.short(gap.p.payDate)+'</button>' : '';
+}
+async function checkOnePayment(s, aid) {
+  const a = ix.ath.get(aid), had = s.marks[aid] === '+';
+  if (!a || !perVisitOn(a,s.date) || a.noSub || a.status === 'кандидат' ||
+      !(ix.subsByAth.get(aid)||[]).some(p => +p.count===1 && p.payDate && p.payDate<s.date && !p.pending)) return true;
+  const preview = (prior, reserved) => buildIndex({...db,
+    sessions:db.sessions.map(x => x===s || x===prior ? {...x,marks:{...x.marks,[aid]:'+'}} : x),
+    subs:reserved ? db.subs.map(q=>q===reserved.p ? {...q,visitSession:visitSlot(reserved.old)} : q) : db.subs
+  },ix.today);
+  const gap = onePaymentGap(had ? ix : preview(),s,a);
+  if (!gap) return true;
+  const {p,previous} = gap, rev = saveRequest, date = D.ru(p.payDate), visit = D.ru(s.date);
+  const current = () => rev===saveRequest && db.sessions.includes(s) && db.subs.includes(p) && !staleTab && readRev()===revMark;
+  const action = await choose('Проверьте разовую оплату\n'+fullName(a)+' · '+rub(p.amount)+' от '+date+
+    '\n\nВ журнале за '+date+' нет отметки. '+(had?'Оплата учтена':'Без уточнения оплата пойдёт')+' за '+visit+'.',[
+    ['use','Использовать оплату за '+visit],['review','Проверить посещение '+date],
+    ['debt','Занятие '+visit+' в долг']]);
+  if (!action || !current()) return false;
+  if (action==='use') {
+    p.oneAdvance = JSON.stringify([p.payDate,s.id,s.date]);
+    return true;
+  }
+  const sid = previous.length===1 ? previous[0].id : await choose('Выберите занятие за '+date,
+    previous.map(x=>[x.id,x.group+' · '+sessionLabel(x)]));
+  const old = previous.find(x=>x.id===sid);
+  if (!old || !current()) return false;
+  const review = action==='review';
+  const test = review ? preview(old) : preview(null,{p,old});
+  const owed = test.athCalc.get(aid).debtSessions.has(s.id);
+  const moved = test.subCalc.get(p.id)?.plusList?.some(m=>m.sid===old.id);
+  const canApply = review ? moved : owed;
+  const question = review ? 'Был ли спортсмен на тренировке '+date+'?\n'+old.group+' · '+sessionLabel(old)+
+    '\n\nПри подтверждении поставим «+» за '+date+' и зачтём оплату за эту тренировку.' :
+    'Закрепить '+rub(p.amount)+' за тренировкой '+date+'? Отметка за неё останется пустой до проверки.';
+  const result = await choose(fullName(a)+'\n'+(canApply ? question+'\n\nПосещение '+visit+' будет '+(owed?'в долг.':'оплачено.') :
+    'Распределение оплат требует отдельной проверки. Откройте журнал за '+date+'.'),
+    [...(canApply ? [['apply',review?'Да, был '+D.short(old.date)+' · сохранить':'Закрепить оплату и отметить долг']] : []),
+      ['open','Открыть журнал за '+D.short(old.date)+(had?'':' без сохранения новой отметки')]]);
+  if (!current()) return false;
+  if (result==='open') { location.hash='#session/'+old.id; return false; }
+  if (result!=='apply' || !canApply) return false;
+  if (review) old.marks[aid]='+';
+  else p.visitSession=visitSlot(old);
+  return true;
+}
+
+
 function markRow(s, a, showGroup) {
   const m = s.marks[a.id] || '', ac = ix.athCalc.get(a.id), dbt = m === '+' && debtOn(a.id, s.id);
   const mode = visitMode(a,s), arrival = !m && mode?.arrival;
   const trial = !!(s.trial && s.trial[a.id]), nd = m === '+' || !m ? briefNeed(a, s.date) : null, rb = mode ? 0 : remBig(ac);
   const auto = ix.autoCharges.get(s.id)?.get(a.id);
   const keys = (perVisitOn(a, s.date) || mode?.kind === 'Пакет разовых' || mode?.kind === 'Разовая оплата') ? (m && m !== '+' ? ['+', m] : ['+']) : m === 'о' ? ['+', 'н', 'б', 'о', 'с'] : ['+', 'н', 'б', 'с'];   // №13: разовику — только «+» (чужую отметку можно снять)
-  const chips = [arrival ? arrivalNotice(mode) : rb ? (paidNext(ac,s) ? paidChip(paidNext(ac,s)) : '') : chipSub(ac,s), chipMed(ac.med),
+  const chips = [onePaymentChip(s,a),arrival ? arrivalNotice(mode) : rb ? (paidNext(ac,s) ? paidChip(paidNext(ac,s)) : '') : chipSub(ac,s), chipMed(ac.med),
     a.status === 'приостановил' ? '<span class="chip warn">приостановил</span>' : '',
     a.status === 'кандидат' ? '<span class="chip cand" title="Пришёл на пробное. В составе группы и статистике его нет, пока не решите: «В группу» или «В архив»">кандидат</span>' : '',
 
@@ -8482,6 +8545,7 @@ async function addSessionGuest(s, id) {
   if (staleTab || readRev() !== revMark) { markStale(); notice('Данные изменились в другой вкладке. Обновите страницу.'); return; }
   const a = sessionChoices(s).find(x => x.id === id);
   if (!a) { toast('Проверьте состав и отметки занятия.'); return; }
+  if (!await checkOnePayment(s,id)) return;
   debtRemind(id, s.date);
   s.marks[id] = '+'; ui.openOthers = s.id;
   const r = guestReceipt = { s, a, owner: db, token: ++guestSerial, context: guestContext(s, a), saved: false };
@@ -15020,7 +15084,7 @@ async function exportData(newDir) {
 }
 /* 24.10.2026: «Поделиться копией» — системное меню телефона (Яндекс Диск, Telegram, почта…). Android отправляет только «простые» типы файлов,
    поэтому там копия уходит как «…json.txt» — внутри тот же JSON, программа её загружает так же */
-const APP_VER = '27.12.2026 (v341)';   // показывается в «Данные» и на экране PIN — чтобы видеть, обновилась ли программа
+const APP_VER = '28.12.2026 (v342)';   // показывается в «Данные» и на экране PIN — чтобы видеть, обновилась ли программа
 function canShareFiles() { try { return !!(navigator.share && navigator.canShare && navigator.canShare({ files: [new File(['{}'], 'x.txt', { type: 'text/plain' })] })); } catch (e) { return false; } }
 async function shareCopy() {
   const json = await exportPayload(), name = copyName(false), android = /Android/i.test(navigator.userAgent);
@@ -17126,6 +17190,12 @@ const ACT = {
   },
   'session-missing': el => { if (ui.unmarkedSession === el.dataset.id) { endReview(); rerender(); } else reviewSession(el.dataset.id); },
   'session-full': () => { endReview(); rerender(); },
+  'check-one': async el => {
+    const s=db.sessions.find(x=>x.id===el.dataset.sid), aid=el.dataset.aid;
+    if (s?.marks[aid]==='+' && onePaymentGap(ix,s,ix.ath.get(aid)) && await checkOnePayment(s,aid)) {
+      render.keepScroll=true; await persist('Распределение оплаты уточнено');
+    }
+  },
   'mark': async el => { const s = db.sessions.find(x => x.id === el.dataset.sid); if (!s) return;
     const cur = s.marks[el.dataset.aid];
     if (!cur && ['н','б','с'].includes(el.dataset.m)) {
@@ -17136,6 +17206,7 @@ const ACT = {
         if (revision !== saveRequest || !db.sessions.includes(s) || s.marks[a.id]) return;
       }
     }
+    if (cur !== '+' && el.dataset.m === '+' && !await checkOnePayment(s,el.dataset.aid)) return;
     if (cur === el.dataset.m) delete s.marks[el.dataset.aid]; else s.marks[el.dataset.aid] = el.dataset.m;
     const cA = ix.ath.get(el.dataset.aid), isC = cA && cA.status === 'кандидат';   // 19.11.2026: кандидат — «был» = пробное
     if (isC && el.dataset.m === '+' && cur !== '+') { s.trial = s.trial || {}; if (!s.trial[cA.id]) s.trial[cA.id] = cA.candPay === 'free' ? 'free' : 'paid';
@@ -18907,7 +18978,7 @@ function d23WorkerInfo(worker=navigator.serviceWorker?.controller, command='d23-
     }
     if(data.source==='direct'){
       const sum=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(code.textContent));
-      if(Array.from(new Uint8Array(sum),n=>n.toString(16).padStart(2,'0')).join('')!=='3a98560cb6bacf002ff9d140a5b5c14ec18717680cee71aff0f7e6aa64f92a3e')return reopen();
+      if(Array.from(new Uint8Array(sum),n=>n.toString(16).padStart(2,'0')).join('')!=='f2bfae5e615490e808beb6397823de5230b68f9600acfffd263d795160d2921e')return reopen();
       if(service.controller!==worker||id!==sequence)return;
     }
     launch();
